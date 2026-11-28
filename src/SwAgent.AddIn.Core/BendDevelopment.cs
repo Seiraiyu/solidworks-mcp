@@ -39,7 +39,7 @@ public sealed class DevelopedBend
 /// volume by: the bend arithmetic's w·T·(BA − θ·(R + T/2)) summed over the bends, flattening; the same the other way,
 /// folding. Exact when every bend is whole. When one is cut into, the cut takes its share of the bend's folded and flat
 /// material, and SOLIDWORKS folds the cut's walls a little off that share (0.2 to 0.9 mm³ for a 4 to 6 mm hole on 2026
-/// SP4, 6.C's live run), so the change lies between nothing and the whole bends' sum, widened by no more than the
+/// SP4, 6.C's live run; 0.755 mm³ for the 4 mm hole on 2027 SP0, 7.B), so the change lies between nothing and the whole bends' sum, widened by no more than the
 /// material the cut took out of the bends.
 /// </summary>
 public sealed class BendVolumeChange

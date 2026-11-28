@@ -177,7 +177,7 @@ public sealed partial class SheetMetalSuite
         var (path, folded, unfold, cut) = await UnfoldedWithHole("unfold-cut-fold", 2, 55);
         double hole = Math.PI * 4 * 2;
         var fold = await Call<SheetMetalFoldRequest, SheetMetalFeatureResult>(new SheetMetalFoldRequest { Document = path });
-        // SOLIDWORKS folds the hole's walls a little off its flat volume (0.756 mm³ measured on 2026 SP4): within the hole itself.
+        // SOLIDWORKS folds the hole's walls a little off its flat volume (0.756 mm³ measured on 2026 SP4, 0.755 mm³ on 2027 SP0, 7.B): within the hole itself.
         Assert.True(Math.Abs(folded - hole - fold.Change.VolumeAfterMm3) <= hole, $"the part folded with the hole in its bend: expected {folded - hole:0.###} ± {hole:0.###} mm³, got {fold.Change.VolumeAfterMm3:0.###}");
         Near(27, Size(await BoxOf(path)).Z, "the part's height folded again", 1e-5);
         var tree = await Call<ModelTreeRequest, ModelTreeResult>(new ModelTreeRequest { Document = path });

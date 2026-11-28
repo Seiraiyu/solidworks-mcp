@@ -10,7 +10,8 @@ namespace SwAgent.AddIn;
 /// Edge flanges, miter flanges and hems (design 454, Flanges and hems), through the calls CADapter measured building on
 /// 2026 SP4: InsertSketchForEdgeFlange with a profile drawn into it and the one-edge InsertSheetMetalEdgeFlange; the miter
 /// flange's sketch selected and its edge appended; InsertSheetMetalHem2 on the selected edges. Proven by the sheet-metal
-/// live suite, not by unit tests, and never trusted on their answer: the operations measure what was made.
+/// live suite, not by unit tests, and never trusted on their answer: the operations measure what was made. The
+/// sheet-metal live suite proved the same calls on SOLIDWORKS 2027 SP0 (7.B).
 /// </summary>
 internal sealed partial class SolidWorksDocument
 {

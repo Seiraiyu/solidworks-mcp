@@ -19,7 +19,7 @@ public static class SheetMetalParts
     public const string SheetMetalType = "SheetMetal";
     public const string FlatPatternType = "FlatPattern";
 
-    /// <summary>The cut-list properties that give the flat pattern's size (SOLIDWORKS 2026's names, measured by CADapter).</summary>
+    /// <summary>The cut-list properties that give the flat pattern's size (SOLIDWORKS 2026's names, measured by CADapter; the same on 2027 SP0, 7.B).</summary>
     public const string LengthProperty = "Bounding Box Length";
     public const string WidthProperty = "Bounding Box Width";
 
