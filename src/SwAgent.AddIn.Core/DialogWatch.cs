@@ -14,8 +14,9 @@ namespace SwAgent.AddIn.Core;
 /// Watches for SOLIDWORKS' modal dialogs from a background thread (never the UI thread), every 200 ms, through Win32
 /// only. Each dialog gets an id that is never reused, and raises dialog.opened and dialog.closed. A dialog that opens
 /// while a request runs answers that request dialog_open (the request goes on waiting on the dialog; its outcome
-/// follows as operation.completed). A dialog the allow-list knows is answered at once. Nothing else is ever pressed
-/// except through <see cref="Respond"/>, on the agent's request.
+/// follows as operation.completed). A dialog the allow-list knows is answered at once, and one an operation said it
+/// expects (<see cref="Expect"/>, within its wait) is closed with Cancel. Nothing else is ever pressed except through
+/// <see cref="Respond"/>, on the agent's request.
 /// </summary>
 public sealed class DialogWatch : IDisposable
 {
