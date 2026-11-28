@@ -16,6 +16,18 @@ tools and their parameters.
 - `addin.state` reports `sw_revision`, `interop_built` and `interop_loaded`.
 - `sw_api_call` also refuses `AddIns`, the macro feature's `MacroFileName`, `PropertyManagerHandleMacroFileName` and
   `SecurityHandleMacroFileName`, and `ShowBatchSaveTo3DExperienceDlg` (they run code), found by sweeping the 2027 API.
+- Every live suite passes on SOLIDWORKS 2027 SP0, and the canary was run on it. Behaviours measured on 2026 SP4 were
+  measured again, and messages, tool descriptions and the README say what 2027 showed.
+- `sw_api_call` passes a JSON `null` for an interface-typed argument as a null object, which SOLIDWORKS takes (it
+  refused an empty value, for example `SelectByID2`'s `Callout`).
+- `sw_sheetmetal_fold` folds a cut that reaches past a bend into the side that turns: SOLIDWORKS 2027 makes that Fold,
+  and the fold's checks hold for it.
+- Teardrop and rolled hems stay refused. SOLIDWORKS 2027 makes a rolled hem through its API, and a later release adds
+  it (#42).
+- `sw_document_open` of an assembly with missing component files: SOLIDWORKS 2027 then asks to locate them, which
+  2026 SP4 did not. The add-in cancels that prompt, so the components stay missing as before, and adds
+  `missing_references_prompt_cancelled` to `warnings`.
+
 ## 0.4.0 (2026-11-14)
 
 The drawings release: an agent can now make a drawing of a saved part or assembly, from its sheets and views to its
