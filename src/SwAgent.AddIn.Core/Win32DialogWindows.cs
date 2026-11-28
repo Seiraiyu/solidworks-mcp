@@ -90,7 +90,7 @@ public sealed class Win32DialogWindows : IDialogWindows
         };
         EnumChildWindows(dialog, visit, IntPtr.Zero);
         GC.KeepAlive(visit);
-        return new NativeDialog(dialog, TextOf(dialog), text, buttons);
+        return new NativeDialog(dialog, TextOf(dialog), text, buttons, ClassOf(dialog));
     }
 
     public bool IsOpen(IntPtr dialog) => IsWindow(dialog) && IsWindowVisible(dialog);

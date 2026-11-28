@@ -14,7 +14,14 @@ public sealed class AddInServices
         QueuedRequests = () => Runtime.Ledger.QueuedCount;
         References = new ReferenceService(Runtime.Renames);
         ShowBox = box => DiagBoxes.Show(Runtime.MainWindow, box);
+        CancelMissingReferencesPrompt = path => MissingReferencesPrompt.WaitAndCancel(Runtime.Dialogs, path, Runtime.UtcNow);
     }
+
+    /// <summary>
+    /// After an open that listed missing files: waits for SOLIDWORKS 2027's "Unable to locate references" prompt and
+    /// closes it with Cancel; true when it did (<see cref="MissingReferencesPrompt"/>). Replaced by tests.
+    /// </summary>
+    public Func<string, bool> CancelMissingReferencesPrompt { get; set; }
 
     /// <summary>Shows diag.arm_dialog's message box and waits for its answer (ok, cancel, yes, no); replaced by tests.</summary>
     public Func<SwAgent.Contracts.DiagDialogRequest, string> ShowBox { get; set; }

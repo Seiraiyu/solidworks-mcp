@@ -35,6 +35,7 @@ public sealed class DialogWatch : IDisposable
     readonly object _gate = new object();
     readonly object _tickGate = new object();
     readonly Dictionary<IntPtr, Tracked> _open = new Dictionary<IntPtr, Tracked>();
+    readonly List<DialogExpectation> _expected = new List<DialogExpectation>();
     readonly ManualResetEventSlim _stop = new ManualResetEventSlim(false);
     long _counter;
     Thread? _thread;
@@ -82,6 +83,18 @@ public sealed class DialogWatch : IDisposable
     {
         _stop.Set();
         _thread?.Join(TimeSpan.FromSeconds(2));
+    }
+
+    /// <summary>
+    /// Any thread. Until <paramref name="untilUtc"/>, or until disposed, the first dialog that opens and
+    /// <paramref name="matches"/> is closed with Cancel (pressed when readable, else WM_CLOSE) instead of being reported to
+    /// the running request. Only one dialog is closed per expectation; sign-in and licence windows never are.
+    /// </summary>
+    public DialogExpectation Expect(string reason, Func<NativeDialog, bool> matches, DateTime untilUtc)
+    {
+        var expectation = new DialogExpectation(reason, matches, untilUtc, e => { lock (_gate) _expected.Remove(e); });
+        lock (_gate) _expected.Add(expectation);
+        return expectation;
     }
 
     /// <summary>One pass: dialogs that closed, then dialogs that opened.</summary>
@@ -263,6 +276,7 @@ public sealed class DialogWatch : IDisposable
         _events.Publish("dialog.opened", new DialogEvent { Dialog = info });
 
         if (info.NeedsPerson) _log.Warn($"dialogs: {info.Id} \"{info.Title}\" is a sign-in or licence window; only a person answers it");
+        if (!info.NeedsPerson && CloseExpected(native, info, now)) return;
         var rule = info.NeedsPerson ? null : _allowList.Match(native);
         if (rule != null)
         {
@@ -282,6 +296,25 @@ public sealed class DialogWatch : IDisposable
             if (running.TryAnswer(RpcCodec.Failure(running.Request.Id, RpcErrorCodes.ServerError, error), "dialog_open"))
                 _log.Info($"request {running.Request.Id} {running.Request.Method}: dialog_open ({info.Id}); it goes on waiting on the dialog");
         }
+    }
+
+    /// <summary>Closes the dialog with Cancel when an expectation still waiting matches it; false when none does or the close could not be posted.</summary>
+    bool CloseExpected(NativeDialog native, DialogInfo info, DateTime now)
+    {
+        DialogExpectation? expectation;
+        lock (_gate) expectation = _expected.FirstOrDefault(e => !e.Fulfilled && now <= e.UntilUtc && e.Matches(native));
+        if (expectation == null) return false;
+        var cancel = DialogButtons.Find(native, "Cancel");
+        bool posted = cancel != null ? _windows.Press(native, cancel) : _windows.Close(native);
+        if (!posted)
+        {
+            _log.Warn($"dialogs: {info.Id} \"{info.Title}\" was expected ({expectation.Reason}) but Cancel could not be posted; it is reported as any other");
+            return false;
+        }
+        expectation.Fulfil(info, now);
+        _log.Info($"dialogs: {info.Id} \"{info.Title}\" closed with Cancel at {now.ToString("o", CultureInfo.InvariantCulture)} ({(cancel != null ? "pressed" : "WM_CLOSE")}), as expected: {expectation.Reason}");
+        _events.Publish("dialog.answered", new DialogAnsweredEvent { Dialog = info.Id, Title = info.Title, Button = "Cancel", By = DialogAnsweredBy.AllowList });
+        return true;
     }
 
     void Loop()
@@ -315,4 +348,41 @@ public sealed class DialogWatch : IDisposable
         public LedgerEntry? Request { get; }
         public long Sequence { get; }
     }
+}
+
+/// <summary>A dialog the watch closes with Cancel when it shows within a wait (<see cref="DialogWatch.Expect"/>). Dispose it when the wait ends.</summary>
+public sealed class DialogExpectation : IDisposable
+{
+    readonly Func<NativeDialog, bool> _matches;
+    readonly Action<DialogExpectation> _end;
+    volatile DialogInfo? _closed;
+    DateTime? _closedAt;
+
+    internal DialogExpectation(string reason, Func<NativeDialog, bool> matches, DateTime untilUtc, Action<DialogExpectation> end)
+    {
+        Reason = reason;
+        _matches = matches;
+        UntilUtc = untilUtc;
+        _end = end;
+    }
+
+    public string Reason { get; }
+    public DateTime UntilUtc { get; }
+    public bool Fulfilled => _closed != null;
+
+    /// <summary>The dialog closed, or null.</summary>
+    public DialogInfo? Closed => _closed;
+
+    /// <summary>When it was closed, UTC, or null.</summary>
+    public DateTime? ClosedAt => _closedAt;
+
+    internal bool Matches(NativeDialog dialog) => _matches(dialog);
+
+    internal void Fulfil(DialogInfo info, DateTime now)
+    {
+        _closedAt = now;
+        _closed = info;
+    }
+
+    public void Dispose() => _end(this);
 }
