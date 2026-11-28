@@ -1084,12 +1084,20 @@ public sealed class AssembliesSuite : IClassFixture<AssembliesSuiteRun>
         Assert.Equal(made.View.Name, listed.Name);
         Assert.Equal(3, listed.Steps!.Count);
         Assert.Equal(new[] { b, p }.OrderBy(n => n), listed.Steps[1].Components.OrderBy(n => n));
+        // 7.C probe, report only: can SOLIDWORKS 2027 select an exploded view through its API? 2026 SP4 could not (plan
+        // 4.E live run), which is why explode.delete leaves the view empty and explode.create refuses a name.
+        var selected = await Call<ApiCallRequest, ApiCallResult>(new ApiCallRequest
+        {
+            Document = asm, Target = "document", Member = "Extension.SelectByID2", Rebuild = false,
+            Args = new List<object?> { made.View.Name, "EXPLODEVIEWS", 0.0, 0.0, 0.0, false, 0L, null, 0L },
+        });
+        await Call<ApiCallRequest, ApiCallResult>(new ApiCallRequest { Document = asm, Target = "document", Member = "ClearSelection2", Args = new List<object?> { true }, Rebuild = false });
         await Call<DocumentSaveRequest, DocumentSaveResult>(new DocumentSaveRequest { Document = asm });
-        return $"{made.View.Name}: senses {string.Join(", ", made.Steps.Select(s => s.Sense + (s.TurnSense == null ? "" : "/" + s.TurnSense)))}; pin {pin1} then {pin2}; block {block2} then {block3}; collapsed after; a turn refused at {turnRefused.Error.Details["field"]}; {made.Tried}";
+        return $"{made.View.Name}: senses {string.Join(", ", made.Steps.Select(s => s.Sense + (s.TurnSense == null ? "" : "/" + s.TurnSense)))}; pin {pin1} then {pin2}; block {block2} then {block3}; collapsed after; a turn refused at {turnRefused.Error.Details["field"]}; {made.Tried}; report only, SelectByID2 of {made.View.Name} as EXPLODEVIEWS through api.call: {selected.Result}";
     });
 
     [SkippableFact, Step(28)]
-    public Task An_exploded_view_is_shown_collapsed_refused_and_deleted() => _run.CaseAsync(28, "explode.show exploded and collapsed; a step along a cylinder refused with nothing made; explode.delete empties the view (SP4 leaves it, empty, and says so)", async () =>
+    public Task An_exploded_view_is_shown_collapsed_refused_and_deleted() => _run.CaseAsync(28, "explode.show exploded and collapsed; a step along a cylinder refused with nothing made; explode.delete deletes the view, or empties it and says so where SOLIDWORKS cannot select it", async () =>
     {
         await _run.RequireOnlyOwnDocumentsAsync();
         string asm = LiveScratchPath("explode", ".SLDASM");
@@ -1115,11 +1123,20 @@ public sealed class AssembliesSuite : IClassFixture<AssembliesSuiteRun>
 
         var deleted = await Call<ExplodeDeleteRequest, ExplodeDeleteResult>(new ExplodeDeleteRequest { Document = asm, View = view });
         Assert.Equal(3, deleted.Steps);
-        // SOLIDWORKS 2026 SP4's API cannot delete an exploded view: its steps go and the view is left, empty, and said to be.
-        Assert.True(deleted.ViewLeftEmpty);
-        var left = Assert.Single((await Views(asm)).Views);
-        Assert.Equal(view, left.Name);
-        Assert.Equal(true, left.Empty);
+        // SOLIDWORKS 2026 SP4's API could not delete an exploded view (plan 4.E live run): its steps went and the view was
+        // left, empty, and said to be. explode.delete selects the view first, so a SOLIDWORKS that can (case 27's 7.C
+        // probe) deletes it, and view_left_empty is false.
+        var remaining = (await Views(asm)).Views;
+        if (deleted.ViewLeftEmpty)
+        {
+            var left = Assert.Single(remaining);
+            Assert.Equal(view, left.Name);
+            Assert.Equal(true, left.Empty);
+        }
+        else
+        {
+            Assert.Empty(remaining);
+        }
         SamePlaces(collapsed, await Placements(asm), "after the delete");
         await Call<DocumentSaveRequest, DocumentSaveResult>(new DocumentSaveRequest { Document = asm });
         return $"{view} shown exploded then collapsed (before {back.Before}); a cylinder as direction refused at {refused.Error.Details["field"]}; {deleted.Deleted} emptied of {deleted.Steps} steps, view_left_empty {deleted.ViewLeftEmpty}";
