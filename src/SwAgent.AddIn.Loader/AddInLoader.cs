@@ -42,7 +42,7 @@ public sealed class AddInLoader : ISwAddin
 
             bool diagnostics = DiagnosticsSetting.Enabled(Registry.CurrentUser);
             var resolver = new InteropResolver(version.FileMajorPart, diagnostics, Path.GetDirectoryName(module.FileName)!,
-                AppDomain.CurrentDomain.GetAssemblies, Assembly.LoadFrom, first.Info);
+                AppDomain.CurrentDomain.GetAssemblies, Assembly.LoadFrom, ResolverLog(FileLog.DefaultDirectory));
             resolver.Install(AppDomain.CurrentDomain);
 
             string here = Path.GetDirectoryName(typeof(AddInLoader).Assembly.Location)!;
@@ -85,6 +85,23 @@ public sealed class AddInLoader : ISwAddin
         log($"loader: refused (process {processId}): {SupportedSolidWorks.Refusal(major, found)}");
         return true;
     }
+
+    /// <summary>
+    /// Where the resolver writes. The add-in's SOLIDWORKS references bind only as its code runs, after the loader has
+    /// closed its own log (a closed FileLog drops what it is given), so each line goes through a short-lived log of its own.
+    /// </summary>
+    internal static Action<string> ResolverLog(string directory) => line =>
+    {
+        try
+        {
+            using var log = new FileLog(directory, "addin");
+            log.Info(line);
+        }
+        catch (Exception)
+        {
+            // Nothing may reach SOLIDWORKS.
+        }
+    };
 
     /// <summary>Writes through <paramref name="open"/> if given, else a log of its own; a log that fails is dropped.</summary>
     static void Write(Action<ILog> write, FileLog? open = null)

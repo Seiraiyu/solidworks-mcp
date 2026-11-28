@@ -39,4 +39,24 @@ public class AddInLoaderTests
 
     [Fact]
     public void Disconnect_without_a_connection_answers_true() => Assert.True(new AddInLoader().DisconnectFromSW());
+
+    [Fact]
+    public void The_resolvers_lines_reach_the_add_in_log_after_the_loaders_own_log_is_closed()
+    {
+        string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "swagent-loader-log-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var first = new SwAgent.AddIn.Core.FileLog(dir, "addin");
+            first.Info("loader: ConnectToSW (process 1, sldworks 35.0.0.5115, loader test)");
+            first.Dispose();
+            AddInLoader.ResolverLog(dir)("loader: SolidWorks.Interop.sldworks, Version=34.4.0.78 resolved to 35.0.0.5115 (already loaded)");
+            string text = System.IO.File.ReadAllText(System.IO.Directory.GetFiles(dir, "addin-*.log").Single());
+            Assert.Contains("loader: ConnectToSW", text);
+            Assert.Contains("resolved to 35.0.0.5115", text);
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir, true);
+        }
+    }
 }
