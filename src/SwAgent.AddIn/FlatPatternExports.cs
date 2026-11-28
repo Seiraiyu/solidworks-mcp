@@ -7,7 +7,7 @@ namespace SwAgent.AddIn;
 /// <summary>
 /// How export.flat_pattern asks SOLIDWORKS for the flat pattern (design 454, Flat-pattern export: measure
 /// IPartDoc.ExportToDWG2 and ExportFlatPatternView, and use the one that writes). ExportFlatPatternView is CADapter's
-/// measured call (it wrote DXF and DWG on 2026 on a saved part), but the 6.D live run found it draws no bend lines
+/// measured call (it wrote DXF and DWG on 2026 on a saved part), but the 6.D live run found it draws no bend lines (on 2026 SP4; on 2027 SP0 the 7.B probe found it drew none)
 /// and writes the drawing sheet as the DXF's extents; ExportToDWG2 with swExportToDWG_ExportSheetMetal draws the
 /// bend lines asked for, and is the only one that can add sketches. See <see cref="Methods"/>.
 /// </summary>
@@ -24,7 +24,7 @@ public static class FlatPatternExports
     public static int DwgOptions(bool bendLines, bool sketches) => GeometryBit | (bendLines ? BendLinesBit : 0) | (sketches ? SketchesBit : 0);
 
     /// <summary>
-    /// The calls to try, in order, until one writes the file (6.D live run, SOLIDWORKS 2026 SP4). Sketches, or a part
+    /// The calls to try, in order, until one writes the file (6.D live run, SOLIDWORKS 2026 SP4; kept on 2027 SP0, 7.B). Sketches, or a part
     /// with unsaved changes: ExportToDWG2 alone (ExportFlatPatternView cannot add sketches, and on a part with unsaved
     /// changes it wrote the base alone, 100 × 60 for a flat of 100 × 82.0265, where ExportToDWG2 wrote the part as it
     /// is now). Bend lines: ExportToDWG2 first, because ExportFlatPatternView drew none when asked; if only it writes,
