@@ -904,7 +904,11 @@ public sealed class AssembliesSuite : IClassFixture<AssembliesSuiteRun>
         string asm = LiveScratchPath("patterns", ".SLDASM"), pin = LiveScratchPath("mpin", ".SLDPRT");
         var centre = await HoleAt(asm, "pplate-1", 40, 40);
         string p1 = (await Call<AssemblyInsertRequest, AssemblyInsertResult>(new AssemblyInsertRequest { Document = asm, Path = pin, At = new Point3(70, 40, 20) })).Component.Name;
+        var beforeFour = DateTime.Now;
         var four = await Call<ComponentCircularPatternRequest, ComponentPatternResult>(new ComponentCircularPatternRequest { Document = asm, Components = { p1 }, Axis = centre.Reference!, Count = 4 });
+        // 7.C probe, report only: does SOLIDWORKS 2027 give a circular pattern's seeds in its definition? 2026 SP4 gave none
+        // (plan 4.D live run), so the add-in read them from the pattern's parents; the add-in logs which it used.
+        string? seedsFrom = await AddinLog.LastLineAsync("seeds read back from", beforeFour);
         Assert.Equal(new[] { p1 }, four.Pattern.Seeds);
         Lands(four, await Placements(asm), new[] { new Point3(40, 70, 20), new Point3(10, 40, 20), new Point3(40, 10, 20) });
         Assert.All(four.Instances, i => Assert.True((i.TurnDeg ?? 0) <= 0.01, $"{i.Name} turned {i.TurnDeg}° off"));
@@ -916,7 +920,7 @@ public sealed class AssembliesSuite : IClassFixture<AssembliesSuiteRun>
         double y = (half.Sense == "along") == up ? 70 : 10;
         Lands(half, await Placements(asm), new[] { new Point3(40, y, 50), new Point3(10, 40, 50) });
         await Call<DocumentSaveRequest, DocumentSaveResult>(new DocumentSaveRequest { Document = asm });
-        return $"{four.Pattern.Name}: 3 instances at 90° steps, sense {four.Sense}; {half.Pattern.Name}: 180° over 3 is 90° steps, sense {half.Sense} about an axis pointing {(up ? "+Z" : "-Z")}";
+        return $"{four.Pattern.Name}: 3 instances at 90° steps, sense {four.Sense}; {half.Pattern.Name}: 180° over 3 is 90° steps, sense {half.Sense} about an axis pointing {(up ? "+Z" : "-Z")}; report only, the add-in's log: {seedsFrom ?? "no seeds line found"}";
     });
 
     [SkippableFact, Step(23)]
