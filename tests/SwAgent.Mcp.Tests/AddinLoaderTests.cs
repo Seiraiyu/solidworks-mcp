@@ -244,4 +244,22 @@ public class AddinLoaderTests
         Assert.Equal(1, attach.Loads);
         Assert.False(result.AlreadyLoaded);
     }
+
+    [Fact]
+    public async Task A_LoadAddIn_that_never_returns_ends_in_addin_not_loaded()
+    {
+        var attach = new FakeAttach((_, _) => 0);
+        var loader = Loader(attach, () => false);
+        loader.LoadAddInBound = TimeSpan.FromMilliseconds(200);
+        loader.StartComCall = (_, _) => new TaskCompletionSource<int>().Task;
+        var far = DateTime.UtcNow.AddSeconds(30);
+
+        var e = await Assert.ThrowsAsync<SwAgentException>(() => loader.EnsureLoadedAsync(7, far));
+        Assert.Equal(ErrorCode.AddinNotLoaded, e.Code);
+        Assert.Contains("has not returned from LoadAddIn", e.Message);
+        Assert.Equal(true, e.Error.Details!["load_addin_pending"]);
+        Assert.False(loader.IsLoading(7));
+        var again = await Assert.ThrowsAsync<SwAgentException>(() => loader.EnsureLoadedAsync(7, far));
+        Assert.Equal(e.Message, again.Message);
+    }
 }

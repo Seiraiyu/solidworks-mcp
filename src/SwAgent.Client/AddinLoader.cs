@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -92,6 +93,12 @@ public sealed class AddinLoader
 
     /// <summary>How long to wait for the pipe after LoadAddIn returns before the load counts as failed.</summary>
     public TimeSpan PipeWait { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// The longest LoadAddIn may take before the load counts as failed (issue #39: sw_status said loading for minutes).
+    /// The COM call is left on its thread; its late outcome is logged.
+    /// </summary>
+    public TimeSpan LoadAddInBound { get; set; } = TimeSpan.FromSeconds(60);
 
     /// <summary>How long the message filter retries a LoadAddIn that SOLIDWORKS rejects as busy.</summary>
     public TimeSpan ComBound { get; set; } = TimeSpan.FromSeconds(30);
@@ -250,7 +257,27 @@ public sealed class AddinLoader
         int result;
         try
         {
-            result = await StartComCall(() => _solidWorks.LoadAddIn(processId, path), ComBound).ConfigureAwait(false);
+            var call = StartComCall(() => _solidWorks.LoadAddIn(processId, path), ComBound);
+            try
+            {
+                result = await call.WaitAsync(LoadAddInBound).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                _ = call.ContinueWith(t => _log.LogInformation("LoadAddIn into process {Pid} returned late: {Outcome}", processId,
+                    t.IsFaulted ? t.Exception!.GetBaseException().Message : t.Result.ToString(CultureInfo.InvariantCulture)), TaskScheduler.Default);
+                _log.LogError("LoadAddIn into process {Pid} has not returned after {Seconds} s", processId, LoadAddInBound.TotalSeconds);
+                throw Remember(processId, new SwAgentError(ErrorCode.AddinNotLoaded,
+                    $"SOLIDWORKS (process {processId}) has not returned from LoadAddIn after {LoadAddInBound.TotalSeconds:0} s; it may be " +
+                    $"showing a message about the add-in. The add-in's log is in {LogDirectory}. It is not loaded again until sw_reconnect",
+                    new JsonObject
+                    {
+                        ["process_id"] = (long)processId,
+                        ["path"] = path,
+                        ["load_addin_pending"] = true,
+                        ["log_directory"] = LogDirectory,
+                    }));
+            }
         }
         catch (SwAgentException e) when (e.Code == ErrorCode.ApiError && e.Error.Details?["hresult"] is string h && Array.IndexOf(BusyHresults, h) >= 0)
         {
