@@ -3,7 +3,7 @@
 Each release of solidworks-mcp. The version numbers follow semantic versioning; until 1.0.0 a minor version may change
 tools and their parameters.
 
-## 0.5.0
+## 0.5.0 (2026-11-28)
 
 The SOLIDWORKS 2027 release: solidworks-mcp now runs on SOLIDWORKS 2027, on any service pack, and no longer on
 SOLIDWORKS 2026 SP4 (stay on 0.4.0 for that; this release answers `sw_unsupported_version` there). Every live suite
