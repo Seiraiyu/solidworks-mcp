@@ -199,6 +199,7 @@ public class ExportPartTests : ExportTestBase
         Assert.Equal("options.resolution", e.Error.Details!["field"]);
         Assert.Contains("custom", e.Message);
         Assert.Contains("omit options.resolution", e.Message);
+        Assert.Contains(SupportedSolidWorks.MeasuredOn, e.Message);
         Assert.Empty(doc.Exports);
         Assert.Equal(3, Prefs.Values[(PreferenceKind.Integer, 78)]);
         Assert.Equal(0, Prefs.Values[(PreferenceKind.Toggle, 69)]);

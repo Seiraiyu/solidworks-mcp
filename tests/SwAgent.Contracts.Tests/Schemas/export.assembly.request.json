@@ -41,7 +41,7 @@
             "coarse",
             "fine"
           ],
-          "description": "STL and 3MF only: coarse or fine, set for the call. Absent: the user's own mesh settings, untouched. Refused (invalid_argument) when the user's resolution is custom, which SOLIDWORKS does not take back through its API."
+          "description": "STL and 3MF only: coarse or fine, set for the call. Absent: the user's own mesh settings, untouched. Refused (invalid_argument) when the user's resolution is custom, which SOLIDWORKS does not take back through its API (measured on SOLIDWORKS 2027 SP0)."
         }
       },
       "additionalProperties": false,

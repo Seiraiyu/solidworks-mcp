@@ -31,7 +31,7 @@ public class FlatPatternExportsTests
     [Fact]
     public void With_bend_lines_ExportToDWG2_is_tried_first()
     {
-        // The 6.D live run: ExportFlatPatternView drew no bend lines on 2026 SP4 when asked for them; ExportToDWG2 did.
+        // The 6.D live run: ExportFlatPatternView drew no bend lines on 2026 SP4 when asked for them; ExportToDWG2 did (again on 2027 SP0, 7.B).
         Assert.Equal(new[] { FlatPatternExports.ToDwg2, FlatPatternExports.FlatPatternView }, FlatPatternExports.Methods(bendLines: true, sketches: false, unsaved: false));
     }
 

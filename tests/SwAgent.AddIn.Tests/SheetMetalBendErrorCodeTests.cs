@@ -142,16 +142,17 @@ public class SheetMetalBendErrorCodeTests : SheetMetalBendTestBase
     }
 
     [Fact]
-    public void A_fold_SOLIDWORKS_does_not_make_fails_naming_the_turning_side_limit()
+    public void A_fold_SOLIDWORKS_does_not_make_fails_and_says_so()
     {
-        // 6.C's live run: SOLIDWORKS 2026 SP4 makes no Fold once a cut reaches past the bend into the side that turns.
+        // A Fold SOLIDWORKS does not make (2026 SP4 made none across the turning side; 2027 SP0 does, 7.B).
         var doc = Tabbed();
         EdgeFlange(new SheetMetalEdgeFlangeRequest { Edges = new List<string> { Top(doc) }, LengthMm = 25 });
         Run(new SheetMetalUnfoldOperation(Services), new SheetMetalUnfoldRequest { FixedFace = Base(doc) });
         doc.FeatureRefuses = true;
         var e = Fails(() => Run(new SheetMetalFoldOperation(Services), new SheetMetalFoldRequest()));
         Assert.Equal(ErrorCode.OperationFailed, e.Code);
-        Assert.Contains("past the bend into the side that turns", e.Message);
+        Assert.Contains("SOLIDWORKS made no Fold", e.Message);
+        Assert.Contains("2026 SP4", e.Message);
         Assert.DoesNotContain(doc.Tree, f => f.Type == SheetMetalParts.FoldType);
     }
 

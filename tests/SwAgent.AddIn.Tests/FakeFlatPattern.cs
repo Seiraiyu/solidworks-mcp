@@ -8,7 +8,7 @@ using System.Text;
 namespace SwAgent.AddIn.Tests;
 
 /// <summary>
-/// The flat pattern written as SOLIDWORKS 2026 SP4 writes it (6.D live run), on a <see cref="FakeDocument"/>'s sheet:
+/// The flat pattern written as SOLIDWORKS 2026 SP4 writes it (6.D live run; again on 2027 SP0, 7.B), on a <see cref="FakeDocument"/>'s sheet:
 /// a DXF of the cut list's flat size (a rectangle in mm) with, from ExportToDWG2 and bend lines asked for, a line per
 /// bend across it on layer 0, its header the flat; from ExportFlatPatternView no bend lines and the letter sheet as
 /// its header; or a DWG of an AC1032 header and 4 KB. What a test sets makes it write nothing, draw it off size, leave
@@ -77,7 +77,7 @@ sealed partial class FakeDocument
         {
             Pair(0, "LINE"); Pair(8, layer); Pair(10, x1); Pair(20, y1); Pair(11, x2); Pair(21, y2);
         }
-        // As the 6.D live run measured on 2026 SP4: ExportFlatPatternView writes the letter sheet as $EXTMIN/$EXTMAX and
+        // As the 6.D live run measured on 2026 SP4 (again on 2027 SP0, 7.B): ExportFlatPatternView writes the letter sheet as $EXTMIN/$EXTMAX and
         // no bend lines; ExportToDWG2 writes the flat as its extents and its bend lines on layer 0, like the outline.
         bool view = method == FlatPatternExports.FlatPatternView;
         Pair(0, "SECTION"); Pair(2, "HEADER");

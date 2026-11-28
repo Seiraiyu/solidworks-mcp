@@ -14,7 +14,7 @@ namespace SwAgent.AddIn.Operations;
 /// The calls are tried in order until one writes the file (<see cref="FlatPatternExports.Methods"/>), and the file is
 /// proven on disk: a DXF's extents against the cut list's flat size and its bend lines as asked, a DWG by its header and
 /// size (<see cref="FlatPatternFileCheck"/>). The part keeps its state, path and unsaved-changes flag (checked); when
-/// the call marks a clean part as changed (SOLIDWORKS 2026 SP4), its volume, bends and flat size are checked instead.
+/// the call marks a clean part as changed (measured on SOLIDWORKS 2026 SP4, and again on 2027 SP0), its volume, bends and flat size are checked instead.
 /// </summary>
 public sealed class ExportFlatPatternOperation : Operation<ExportFlatPatternRequest, ExportFlatPatternResult>
 {
@@ -103,16 +103,16 @@ public sealed class ExportFlatPatternOperation : Operation<ExportFlatPatternRequ
         }
 
         var after = doc.Info();
-        // The 6.D live run: on SOLIDWORKS 2026 SP4, ExportToDWG2 marks a saved part as having unsaved changes, and the
-        // API has no call to clear the flag. That is reported (marked_dirty), never undone by saving the user's file;
-        // the path and the state are still verified, a flag cleared (a save) still fails, and since the flag no longer
+        // Measured: on SOLIDWORKS 2026 SP4 (6.D live run) ExportToDWG2 marked a saved part as having unsaved changes; on
+        // 2027 SP0 (7.B live run) ExportToDWG2 (DXF and DWG) and ExportFlatPatternView both marked it. The API has no
+        // call to clear the flag. That is reported (marked_dirty), never undone by saving the user's file; the path and the state are still verified, a flag cleared (a save) still fails, and since the flag no longer
         // guards the part, its volume, bend count and cut-list flat size are measured again and must be what they were.
         bool markedDirty = !before.Dirty && after.Dirty;
         ExportPartOperation.Unchanged(before, markedDirty ? Clean(after) : after);
         StateUnchanged(after, state, SheetMetalParts.State(doc));
         if (markedDirty) geometry.Unchanged(after, method, Geometry.Of(doc, unit));
         file.Checks.Add(markedDirty
-            ? $"{after.Title} kept its path ({after.Path}), its state ({WireNames.ForEnum(state)}) and its geometry ({geometry}); {method} marked it as having unsaved changes (measured on SOLIDWORKS 2026 SP4), and it was not saved to clear the flag"
+            ? $"{after.Title} kept its path ({after.Path}), its state ({WireNames.ForEnum(state)}) and its geometry ({geometry}); {method} marked it as having unsaved changes (as it does on {SupportedSolidWorks.MeasuredOn}), and it was not saved to clear the flag"
             : $"{after.Title} kept its path ({after.Path}), its unsaved-changes flag ({(after.Dirty ? "dirty" : "clean")}) and its state ({WireNames.ForEnum(state)})");
         if (switched && previousInfo != null) file.Checks.Add($"{after.Title} was made active for the export and {previousInfo.Title} active again afterwards");
         context.Log.Info($"export.flat_pattern: {DocumentKeys.Of(after)} to {path} by {method} ({file.Bytes} bytes)");

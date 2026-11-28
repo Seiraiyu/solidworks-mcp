@@ -353,7 +353,7 @@ public sealed class SheetMetalFoldOperation : ModelChangeOperation<SheetMetalFol
         var before = Folding.Names(doc);
         doc.SheetMetal.Fold(face, bends.Select(b => b.Feature).ToList());
         var made = Folding.NewFeature(doc, before, SheetMetalParts.FoldType)
-            ?? throw FeatureFacts.NotMade(doc, "fold", $"of {string.Join(", ", _bends)}", "SOLIDWORKS folds nothing once a cut reaches past the bend into the side that turns: keep cuts inside the bend or reaching only into the side that stays put, and check that the fixed face is the one the unfold kept");
+            ?? throw FeatureFacts.NotMade(doc, "fold", $"of {string.Join(", ", _bends)}", "SOLIDWORKS made no Fold: check that the fixed face is the one the unfold kept, and that what was cut leaves each bend's cylindrical faces (SOLIDWORKS 2026 SP4 also made none once a cut reached past the bend into the side that turns)");
         return Flanges.Result(new[] { FeatureFacts.Made(references, doc, made, tx) });
     }
 

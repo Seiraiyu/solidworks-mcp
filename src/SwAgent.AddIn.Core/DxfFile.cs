@@ -39,7 +39,7 @@ public sealed class DxfFile
 {
     /// <summary>
     /// An entity whose layer or linetype name holds this (case-insensitive) is counted in <see cref="NamedBendLines"/>.
-    /// The 6.D live run found SOLIDWORKS 2026 SP4 draws its bend lines on layer 0, linetype Continuous, like the
+    /// The 6.D live run found SOLIDWORKS 2026 SP4 draws its bend lines on layer 0, and the 7.B run found the same on 2027 SP0, linetype Continuous, like the
     /// outline, so the name is reported, and <see cref="BendLines"/> goes by geometry.
     /// </summary>
     public const string BendMarker = "BEND";

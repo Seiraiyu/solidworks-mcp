@@ -67,7 +67,7 @@ public class BendDevelopmentTests
     [Fact]
     public void A_bend_cut_into_widens_the_bound_by_the_material_the_cut_took()
     {
-        // SOLIDWORKS 2026 SP4 folds a hole in a bend 0.2 to 0.9 mm³ off the arithmetic's nothing at K 0.5 (6.C live run).
+        // SOLIDWORKS 2026 SP4 folds a hole in a bend 0.2 to 0.9 mm³ off the arithmetic's nothing at K 0.5 (6.C live run); 2027 SP0 0.755 mm³ for the 4 mm hole (7.B).
         var change = BendDevelopment.Develop(new[] { new DevelopedBend("EdgeBend1", 90, 3, K(0.5), 100, whole: false, cutMm3: 25.1) }, 2, flatten: false)!;
         Assert.False(change.Exact);
         Assert.True(change.Holds(-0.857, 1e-5));

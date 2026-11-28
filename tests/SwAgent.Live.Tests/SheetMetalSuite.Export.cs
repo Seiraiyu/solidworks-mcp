@@ -65,6 +65,18 @@ public sealed partial class SheetMetalSuite
         return (Math.Max(w, h), Math.Min(w, h));
     }
 
+    /// <summary>How many LINE entities a DXF holds, counted from its text: a group code 0 line followed by LINE.</summary>
+    static int LineEntities(string path)
+    {
+        var lines = File.ReadAllLines(path).Select(l => l.Trim()).ToList();
+        int count = 0;
+        for (int i = 0; i + 1 < lines.Count; i++)
+        {
+            if (lines[i] == "0" && lines[i + 1] == "LINE") count++;
+        }
+        return count;
+    }
+
     /// <summary>
     /// The DXF's own header, read here, as a note: whether it agrees with the entities export.flat_pattern measured. Not
     /// asserted: the 6.D live run found ExportFlatPatternView writes the drawing sheet (279.4 × 215.9) there.
@@ -111,6 +123,19 @@ public sealed partial class SheetMetalSuite
         Within(width, plain.Extents.WidthMm, 0.01, "the DXF without bend lines, its width");
         string plainHeader = HeaderAgrees(plain);
 
+        // 7.B probe, report only: does ExportFlatPatternView draw bend lines on 2027 when asked? On 2026 SP4 it drew
+        // none (6.D live run), which is why export.flat_pattern asks ExportToDWG2 first for bend lines. It goes through
+        // api.call with options 0 (bend lines) and 1 (swExportFlatPatternOption_RemoveBends): a file with more LINE
+        // entities with bend lines than without has them (the box has 4 bends).
+        var viewNotes = new List<string>();
+        foreach (var (name, options) in new[] { ("box-view-bends.dxf", 0L), ("box-view-nobends.dxf", 1L) })
+        {
+            string file = ScratchFile(name);
+            var call = await Call<ApiCallRequest, ApiCallResult>(new ApiCallRequest { Document = path, Target = "document", Member = "ExportFlatPatternView", Args = new List<object?> { file, options }, Rebuild = false });
+            viewNotes.Add(File.Exists(file) ? $"{name}: returned {call.Result}, {LineEntities(file)} LINE entities" : $"{name}: returned {call.Result}, no file");
+            if (call.Document?.Dirty == true) await Save(path);
+        }
+
         var dwg = await ExportFlat(new ExportFlatPatternRequest { Document = path, Path = ScratchFile("box.dwg"), Format = FlatPatternFormat.Dwg });
         Assert.Matches("^AC10[0-9][0-9]$", dwg.Header);
         Assert.True(dwg.Bytes >= 1024, $"the DWG holds {dwg.Bytes} bytes");
@@ -127,7 +152,8 @@ public sealed partial class SheetMetalSuite
         return FormattableString.Invariant($"DXF by {dxf.Method} in {ms} ms (export deadline 120 s), {dxf.Bytes} bytes: {dxf.Extents.LengthMm:0.####} × {dxf.Extents.WidthMm:0.####} from {dxf.Extents.From} (expected {length:0.####} × {width:0.####}); {header}; ") +
                $"{dxf.BendLines} bend lines; layers {string.Join(", ", dxf.Layers)}; attempts {string.Join("; ", dxf.Attempts)} | without bend lines: by {plain.Method}, {plain.BendLines}, layers {string.Join(", ", plain.Layers)}, {plainHeader} | " +
                $"DWG by {dwg.Method}: {dwg.Header}, {dwg.Bytes} bytes | flattened: by {flat.Method}, {flat.Extents.LengthMm:0.####} × {flat.Extents.WidthMm:0.####}, left flattened, folded again | " +
-               $"the saved part's flag: {string.Join("; ", marked)} | checks: {string.Join("; ", dxf.Checks)}";
+               $"the saved part's flag: {string.Join("; ", marked)} | checks: {string.Join("; ", dxf.Checks)} | " +
+               $"report only, ExportFlatPatternView through api.call: {string.Join("; ", viewNotes)}";
     });
 
     [SkippableFact, Step(21)]

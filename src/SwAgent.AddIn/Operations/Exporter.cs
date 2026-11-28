@@ -46,7 +46,7 @@ public static class Exporter
         bool switched = previousInfo == null || !DocumentKeys.Same(DocumentKeys.Of(previousInfo), DocumentKeys.Of(before));
         if (switched) doc.Activate();
 
-        // AP242 is published, not saved as (3.E live run: SaveAs3 with swStepAP = 242 writes AP203; the owner chose
+        // AP242 is published, not saved as (3.E live run on 2026 SP4; the same on 2027 SP0, 7.B: SaveAs3 with swStepAP = 242 writes AP203; the owner chose
         // PublishSTEP242File). swStepAP is still set to 242 for the call, and put back.
         bool publish = format == ExportFormat.Step && schema == StepSchema.Ap242;
         var started = DateTime.UtcNow;

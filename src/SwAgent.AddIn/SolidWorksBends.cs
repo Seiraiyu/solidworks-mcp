@@ -12,7 +12,8 @@ namespace SwAgent.AddIn;
 /// fixed face picked at a point inside it (CreateDefinition(swFmSketchBend) returns nothing); InsertSheetMetalUnfold and
 /// InsertSheetMetalFold with the fixed face at mark 1 and each bend at mark 2; InsertConvertToSheetMetal2 with the fixed
 /// face and every bend edge selected as entities. Proven by the sheet-metal live suite, not by unit tests, and never
-/// trusted on their answer: the operations measure what was made.
+/// trusted on their answer: the operations measure what was made. The sheet-metal live suite proved the same calls on
+/// SOLIDWORKS 2027 SP0 (7.B).
 /// </summary>
 internal sealed partial class SolidWorksDocument
 {

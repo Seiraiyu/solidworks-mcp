@@ -94,6 +94,9 @@ internal sealed class SolidWorksBinder : LateBinder
     /// <summary>Each array element wrapped for IDispatch, as SOLIDWORKS' API takes arrays of objects.</summary>
     public override object ObjectArray(object[] items) => items.Select(o => (object)new DispatchWrapper(o)).ToArray();
 
+    /// <summary>A null IDispatch: SOLIDWORKS refuses an empty VARIANT for an interface parameter (DISP_E_TYPEMISMATCH, 7.B's hem probe).</summary>
+    public override object? NullInterface() => new DispatchWrapper(null);
+
     /// <summary>The name the type information gives, or null with what it gave instead in <paramref name="what"/>.</summary>
     static string? TypeInfoName(object target, out string what)
     {

@@ -12,7 +12,8 @@ namespace SwAgent.AddIn;
 /// 454). UI thread only; millimetres and degrees become metres and radians here. Every path follows what CADapter
 /// measured on 2026 SP4 (design 454, What the evaluation measured) and is proven again by the sheet-metal live suite, not
 /// by unit tests: the 16-argument InsertSheetMetalBaseFlange (the 19-argument version builds nothing), the default radius
-/// written with SetOverrideDefaultParameter, cut-list values read with Get2 (Get5 resolves nothing).
+/// written with SetOverrideDefaultParameter, cut-list values read with Get2 (Get5 resolves nothing). The sheet-metal live
+/// suite proved the same calls on SOLIDWORKS 2027 SP0 (7.B).
 /// </summary>
 internal sealed partial class SolidWorksDocument : ISwSheetMetal
 {
