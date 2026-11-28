@@ -76,7 +76,7 @@ public sealed class AnnotationSetOperation : DrawingChangeOperation<AnnotationSe
         }
         if (request.At != null)
         {
-            // The 5.C live run (round 8): SP4 leaves a centre mark on its circle's centre whatever IAnnotation.SetPosition2
+            // The 5.C live run (round 8) (handled the same on 2027 SP0; not re-measured, 7.C): SP4 leaves a centre mark on its circle's centre whatever IAnnotation.SetPosition2
             // is given (written for (125, 185), it still read (120, 180)), so moving one is refused before SOLIDWORKS is asked.
             if (a.Kind == AnnotationKind.CentreMark)
                 throw ViewRequests.Invalid("/at", $"/at: {a.Name} is a centre mark, which sits on its circle's centre and cannot be moved (SOLIDWORKS keeps it there)");

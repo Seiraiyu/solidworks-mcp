@@ -195,7 +195,7 @@ public sealed class ViewDetailOperation : DrawingChangeOperation<ViewDetailReque
                 $"SOLIDWORKS made no detail of {_parent} around {centre.Described}; nothing was left on the drawing",
                 new JsonObject { ["parent"] = _parent, ["label"] = label });
         MadeCut(doc, drawing, tx, name, _parent, label, section: false);
-        // SOLIDWORKS 2026 SP4 gives a detail's Position as its own origin, not the circle's centre, and draws that centre
+        // SOLIDWORKS 2026 SP4 (again on 2027 SP0, 7.C) gives a detail's Position as its own origin, not the circle's centre, and draws that centre
         // a fraction of a millimetre off where it was asked (5.B live run): move the view so its transform draws the
         // centre at at.
         if (drawing.ReadView(name) is ViewFacts made && drawing.Transform(name) is ViewTransform madeT)

@@ -289,7 +289,7 @@ public sealed class ReferenceService
 
     /// <summary>
     /// A reference to a sheet of <paramref name="drawing"/> (design 611, plan 5.A): its persistent-id block holds the
-    /// sheet's name, which every SOLIDWORKS call that takes a sheet takes.
+    /// sheet's name, which every SOLIDWORKS call that takes a sheet takes. SOLIDWORKS gives a sheet no persistent id (2026 SP4 and 2027 SP0, 7.C: drawings cases 9, 27 and 33).
     /// </summary>
     public string IssueSheet(ISwDocument drawing, string name) =>
         References.Encode(new ReferenceData(ReferenceKind.Sheet, DocumentKeys.Of(drawing.Info()), Encoding.UTF8.GetBytes(name), $"sheet {name}"));
@@ -316,7 +316,7 @@ public sealed class ReferenceService
 
     /// <summary>
     /// A reference to an annotation of <paramref name="drawing"/> (design 611, plan 5.C): its persistent-id block holds
-    /// its sheet, its view (empty for one on the sheet itself) and its name, which is unique in its view; described by its
+    /// its sheet, its view (empty for one on the sheet itself) and its name, which is unique in its view (SOLIDWORKS gives an annotation no persistent id: 2026 SP4 and 2027 SP0, 7.C: drawings cases 9, 27 and 33); described by its
     /// kind, name and view.
     /// </summary>
     public string IssueAnnotation(ISwDocument drawing, AnnotationFacts annotation)
@@ -372,7 +372,7 @@ public sealed class ReferenceService
 
     /// <summary>
     /// A reference to a table of <paramref name="drawing"/> (design 611, plan 5.D): its persistent-id block holds its sheet
-    /// and its name, which is unique on its sheet (SOLIDWORKS gives a table's annotation no persistent id, as 5.C measured
+    /// and its name, which is unique on its sheet (SOLIDWORKS gives a table's annotation no persistent id, as 5.C measured, 2026 SP4 and 2027 SP0, 7.C: drawings cases 9, 27 and 33,
     /// for annotations); described by its kind, name and sheet.
     /// </summary>
     public string IssueTable(ISwDocument drawing, TableFacts table)

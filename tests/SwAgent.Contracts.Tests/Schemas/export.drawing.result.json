@@ -220,7 +220,7 @@
     },
     "marked_dirty": {
       "type": "boolean",
-      "description": "True when the export marked a drawing that had no unsaved changes as having them (SOLIDWORKS 2026 SP4 may, and the API cannot clear the flag). It was not saved to clear it; its sheets, views, annotations and tables are measured unchanged."
+      "description": "True when the export marked a drawing that had no unsaved changes as having them (SOLIDWORKS 2026 SP4 and SOLIDWORKS 2027 SP0 may, and the API cannot clear the flag). It was not saved to clear it; its sheets, views, annotations and tables are measured unchanged."
     },
     "preferences": {
       "type": "array",

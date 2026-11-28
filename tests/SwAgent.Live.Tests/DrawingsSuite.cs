@@ -530,7 +530,7 @@ public sealed partial class DrawingsSuite : IClassFixture<DrawingsSuiteRun>
     });
 
     [SkippableFact, Step(16)]
-    public Task A_detail_around_the_hole_shows_it_at_2_to_1_or_is_refused_as_the_known_gap() => _run.CaseAsync(16, "view.detail of the front view around the hole, r 8 at 2:1 at (330, 90): detail B whose drawn edges lie in its circle and show the hole as a circle of r 10 at its centre, reported (and read by drawing.read) at (330, 90); or, if SP4 makes it empty, refused with check empty and nothing left (the stated gap)", async () =>
+    public Task A_detail_around_the_hole_shows_it_at_2_to_1_or_is_refused_as_the_known_gap() => _run.CaseAsync(16, "view.detail of the front view around the hole, r 8 at 2:1 at (330, 90): detail B whose drawn edges lie in its circle and show the hole as a circle of r 10 at its centre, reported (and read by drawing.read) at (330, 90); or, if SOLIDWORKS makes it empty, refused with check empty and nothing left (the stated gap)", async () =>
     {
         await _run.RequireOnlyOwnDocumentsAsync();
         string hole = await HoleEdge();
@@ -811,7 +811,7 @@ public sealed partial class DrawingsSuite : IClassFixture<DrawingsSuiteRun>
         var line = Assert.Single(lines.Made);
         Assert.NotEmpty(line.Attached);
 
-        // Round 8 measured SP4 keeping a centre mark on its circle whatever SetPosition2 is given, so annotation.set
+        // Round 8 measured SP4 keeping a centre mark on its circle whatever SetPosition2 is given (the same refusal on 2027 SP0, not re-measured, 7.C), so annotation.set
         // refuses to move one; it is still where it was, at the hole's centre.
         var stuck = await Refused(() => Call<AnnotationSetRequest, AnnotationResult>(new AnnotationSetRequest { Document = Drawing, Annotation = mark.Reference!, At = new SheetPoint(125, 185) }));
         Assert.Equal(ErrorCode.InvalidArgument, stuck.Code);

@@ -249,7 +249,7 @@ public interface ISwDrawing
     string? AddGtol(string view, object entity, GtolFrame frame, SheetPoint? at);
 
     /// <summary>
-    /// Moves an annotation's text to <paramref name="at"/> (IAnnotation.SetPosition2). Nothing is checked here. SP4 leaves a
+    /// Moves an annotation's text to <paramref name="at"/> (IAnnotation.SetPosition2). Nothing is checked here. SP4 (handled the same on 2027 SP0; not re-measured, 7.C) leaves a
     /// centre mark on its circle whatever it is given (5.C live run, round 8), so annotation.set never asks for one.
     /// </summary>
     void MoveAnnotation(string sheet, string? view, string name, SheetPoint at);
