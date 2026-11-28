@@ -47,6 +47,9 @@ jobs:
       - name: Changelog rules
         shell: pwsh
         run: ./build/release/changelog.tests.ps1
+      - name: Release notes rules
+        shell: pwsh
+        run: ./build/release/notes.tests.ps1
       - name: Version
         id: version
         shell: pwsh
