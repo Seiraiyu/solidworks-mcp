@@ -51,6 +51,9 @@ public sealed class AddinStateOperation : PipeOperation<AddinStateRequest, Addin
             Dialog = _runtime.Dialogs?.Current,
             DialogWatchAlive = _runtime.Dialogs?.IsAlive ?? false,
             DiagnosticsEnabled = _runtime.DiagnosticsEnabled,
+            SwRevision = _runtime.SwRevision,
+            InteropBuilt = _runtime.InteropBuilt,
+            InteropLoaded = _runtime.InteropLoaded,
         };
     }
 

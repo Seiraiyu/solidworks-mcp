@@ -30,6 +30,14 @@ public sealed class AgentRuntime
     /// <summary>True when diag.* operations may run (HKCU\Software\solidworks-mcp\Diagnostics = 1 at load).</summary>
     public bool DiagnosticsEnabled { get; }
 
+    /// <summary>ISldWorks.RevisionNumber, set by the add-in at load.</summary>
+    public string? SwRevision { get; set; }
+
+    /// <summary>The interop version the add-in was compiled against, and the one it runs on.</summary>
+    public string? InteropBuilt { get; set; }
+
+    public string? InteropLoaded { get; set; }
+
     public RequestLedger Ledger { get; }
     public EventHub Events { get; }
 

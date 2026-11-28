@@ -39,6 +39,11 @@ public sealed class SwAgentAddIn : IAddInEntry
             _log.Info($"loading add-in {Version} into SOLIDWORKS {app.RevisionNumber} (process {pid}, CLR {System.Environment.Version}, cookie {Cookie})");
             var runtime = new AgentRuntime(Version, pid, _log, diagnosticsEnabled: DiagnosticsSetting.Enabled(Microsoft.Win32.Registry.CurrentUser));
             _runtime = runtime;
+            runtime.SwRevision = app.RevisionNumber;
+            runtime.InteropBuilt = typeof(SwAgentAddIn).Assembly.GetReferencedAssemblies()
+                .FirstOrDefault(a => a.Name == "SolidWorks.Interop.sldworks")?.Version?.ToString();
+            runtime.InteropLoaded = typeof(ISldWorks).Assembly.GetName().Version?.ToString();
+            _log.Info($"interop: built against {runtime.InteropBuilt}, running on {runtime.InteropLoaded}");
             runtime.MainWindow = FrameWindow(_sw, _log);
             _preferences = new PreferenceGuard(new SolidWorksPreferenceStore(_sw), AutomationPreferences.All, PreferenceGuard.DefaultJournalPath, _log);
             try

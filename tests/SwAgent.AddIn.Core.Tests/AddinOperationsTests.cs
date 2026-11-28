@@ -75,4 +75,19 @@ public class AddinOperationsTests
         Assert.IsAssignableFrom<IPipeOperation>(new AddinStateOperation(runtime));
         Assert.IsAssignableFrom<IPipeOperation>(new AddinEventsOperation(runtime));
     }
+
+    [Fact]
+    public void State_reports_the_SOLIDWORKS_revision_and_the_interop()
+    {
+        var runtime = new AgentRuntime("1.2.3", 4242, new MemoryLog(), () => T0)
+        {
+            SwRevision = "35.0.0",
+            InteropBuilt = "35.0.0.5115",
+            InteropLoaded = "35.1.0.12",
+        };
+        var state = (AddinStateResult)((IOperation)new AddinStateOperation(runtime)).Run(new AddinStateRequest(), new Ctx());
+        Assert.Equal("35.0.0", state.SwRevision);
+        Assert.Equal("35.0.0.5115", state.InteropBuilt);
+        Assert.Equal("35.1.0.12", state.InteropLoaded);
+    }
 }
