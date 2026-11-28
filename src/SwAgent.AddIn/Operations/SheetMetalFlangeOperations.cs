@@ -391,7 +391,7 @@ public sealed class SheetMetalHemOperation : ModelChangeOperation<SheetMetalHemR
     /// <summary>What the live runs measured of teardrop and rolled hems through InsertSheetMetalHem2 (6.B on 2026 SP4, 7.B on 2027 SP0).</summary>
     internal const string HemMeasured =
         "SOLIDWORKS' InsertSheetMetalHem2 made no teardrop hem on SOLIDWORKS 2026 SP4 or on " + SupportedSolidWorks.MeasuredOn +
-        ", though one is made by hand; it made a rolled hem with no faces on 2026 SP4, " + SupportedSolidWorks.MeasuredOn + " makes the rolled hem, and a later release adds it (issue #<N>)";
+        ", though one is made by hand; it made a rolled hem with no faces on 2026 SP4, " + SupportedSolidWorks.MeasuredOn + " makes the rolled hem, and a later release adds it (issue #42)";
 
     HemMaterial? _material;
     string _why = "";
