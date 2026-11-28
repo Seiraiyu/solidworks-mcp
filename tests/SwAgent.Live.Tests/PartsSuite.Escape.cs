@@ -47,7 +47,7 @@ public sealed partial class PartsSuite
         await _run.RequireOnlyOwnDocumentsAsync();
         var block = await Block("export");
         string path = block.Path!;
-        // AP242 is report-only (3.E live run: SaveAs3 with swStepAP = 242 wrote AP203, PublishSTEP242File answered
+        // AP242 is report-only (3.E live run, and 7.B on 2027 SP0: InvalidPath again; 3.E: SaveAs3 with swStepAP = 242 wrote AP203, PublishSTEP242File answered
         // InvalidPath, and this seat's UI offers only AP203 and AP214 with no Publish STEP 242). It is tried here on the
         // saved, unchanged block and again below on the drilled, unsaved one; each outcome goes into the case's line.
         var ap242Notes = new List<string>();
@@ -99,7 +99,7 @@ public sealed partial class PartsSuite
         Assert.True((await _run.AddinStateAsync()).Documents.Single(d => string.Equals(d.Path, path, StringComparison.OrdinalIgnoreCase)).Dirty, "the part kept its unsaved changes through the AP242 attempt");
         var parasolid = await Export("export.x_t", ExportFormat.Parasolid);
         Assert.StartsWith("**ABCDEFGHIJKLMNOPQRSTUVWXYZ", FirstLine(parasolid.Path));
-        // The user's own mesh settings, untouched (3.E live run, round 3: SOLIDWORKS does not take a custom resolution
+        // The user's own mesh settings, untouched (3.E live run, round 3, and the 7.B probe on 2027 SP0: SOLIDWORKS does not take a custom resolution
         // back through its API, so resolution is only ever set over coarse or fine, and custom is not offered).
         await Export("export-own.stl", ExportFormat.Stl);
         if (stlQuality == 3)

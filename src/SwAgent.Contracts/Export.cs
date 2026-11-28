@@ -77,7 +77,7 @@ public sealed class ExportOptions
     [Description("STEP only: the application protocol. Default ap214.")]
     public StepSchema? StepSchema { get; set; }
 
-    [Description("STL and 3MF only: coarse or fine, set for the call. Absent: the user's own mesh settings, untouched. Refused (invalid_argument) when the user's resolution is custom, which SOLIDWORKS does not take back through its API.")]
+    [Description("STL and 3MF only: coarse or fine, set for the call. Absent: the user's own mesh settings, untouched. Refused (invalid_argument) when the user's resolution is custom, which SOLIDWORKS does not take back through its API (measured on " + SupportedSolidWorks.MeasuredOn + ").")]
     public MeshResolution? Resolution { get; set; }
 }
 
