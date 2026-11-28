@@ -35,7 +35,7 @@ Get-ChildItem -LiteralPath $dir -Recurse -File | ForEach-Object {
     Set-Content -LiteralPath $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
 }
 $exe = Join-Path $dir 'swmcp.exe'
-Check (Test-Path -LiteralPath (Join-Path $dir 'addin\SwAgent.AddIn.dll')) 'the add-in is in addin\ beside swmcp.exe'
+Check ((Test-Path -LiteralPath (Join-Path $dir 'addin\SwAgent.AddIn.Loader.dll')) -and (Test-Path -LiteralPath (Join-Path $dir 'addin\SwAgent.AddIn.dll'))) 'the loader and the add-in are in addin\ beside swmcp.exe'
 
 # Self-contained: no DOTNET_ROOT (setup-dotnet sets one) and no dotnet.exe on PATH.
 Remove-Item Env:DOTNET_ROOT -ErrorAction SilentlyContinue
@@ -56,7 +56,7 @@ Check ($installed.claude_code -like 'claude mcp add*serve') "install printed: $(
 
 $s = Swmcp $installed.swmcp @('addin', 'status')
 $status = $s.Text | ConvertFrom-Json
-Check ($s.Exit -eq 0 -and $status.registered -and $status.path -eq (Join-Path $target 'addin\SwAgent.AddIn.dll')) 'the installed copy is registered under HKCU'
+Check ($s.Exit -eq 0 -and $status.registered -and $status.path -eq (Join-Path $target 'addin\SwAgent.AddIn.Loader.dll')) 'the installed copy is registered under HKCU'
 
 $u = Swmcp $exe @('uninstall')
 Check ($u.Exit -eq 0) "swmcp uninstall exits 0 (exit $($u.Exit): $($u.Text))"

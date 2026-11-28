@@ -82,7 +82,7 @@ public static class Cli
         "  swmcp call <method> [json-params] [--pid N] [--deadline-ms N]\n" +
         "  swmcp status [--pid N]\n" +
         "  swmcp events [--after-seq N] [--follow] [--pid N]\n" +
-        "  swmcp addin register [--path <SwAgent.AddIn.dll>]\n" +
+        "  swmcp addin register [--path <SwAgent.AddIn.Loader.dll>]\n" +
         "  swmcp addin load [--pid N]\n" +
         "  swmcp addin unregister\n" +
         "  swmcp addin status\n" +
