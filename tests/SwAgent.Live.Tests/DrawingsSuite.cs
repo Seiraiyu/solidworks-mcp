@@ -827,7 +827,20 @@ public sealed partial class DrawingsSuite : IClassFixture<DrawingsSuiteRun>
     {
         await _run.RequireOnlyOwnDocumentsAsync();
         var (_, _, bottom, hole) = await FrontEdges();
-        var datum = await Call<AnnotationDatumRequest, AnnotationResult>(new AnnotationDatumRequest { Document = Drawing, Label = "A", AttachTo = InFront(bottom), At = new SheetPoint(140, 150) });
+        // 7.C probe, report only: does SOLIDWORKS 2027 find a drawing edge by sheet coordinates? 2026 SP4 found none for a
+        // datum tag (5.C live run), which is why every attachment is picked by reference. The front view's bottom edge, at
+        // the middle of its drawn extents, in metres on the sheet; nothing is activated, and the selection is cleared.
+        var extents = (await View(Views["front"])).Extents!;
+        double x = (extents.Min.X + extents.Max.X) / 2 / 1000, y = extents.Min.Y / 1000;
+        var picked = await Call<ApiCallRequest, ApiCallResult>(new ApiCallRequest
+        {
+            Document = Drawing, Target = "document", Member = "Extension.SelectByID2", Rebuild = false,
+            Args = new List<object?> { "", "EDGE", x, y, 0.0, false, 0L, null, 0L },
+        });
+        var count = await Call<ApiCallRequest, ApiCallResult>(new ApiCallRequest { Document = Drawing, Target = "document", Member = "SelectionManager.GetSelectedObjectCount2", Args = new List<object?> { -1L }, Rebuild = false });
+        await Call<ApiCallRequest, ApiCallResult>(new ApiCallRequest { Document = Drawing, Target = "document", Member = "ClearSelection2", Args = new List<object?> { true }, Rebuild = false });
+        string pickNote = FormattableString.Invariant($"SelectByID2 EDGE at ({x * 1000:0.###}, {y * 1000:0.###}) mm answered {picked.Result}, {count.Result} selected");
+        var datum =await Call<AnnotationDatumRequest, AnnotationResult>(new AnnotationDatumRequest { Document = Drawing, Label = "A", AttachTo = InFront(bottom), At = new SheetPoint(140, 150) });
         Assert.Equal("A", datum.Annotation.Label);
         Assert.Single(datum.Annotation.Attached);
         var gtol = await Call<AnnotationGtolRequest, AnnotationResult>(new AnnotationGtolRequest
@@ -844,7 +857,7 @@ public sealed partial class DrawingsSuite : IClassFixture<DrawingsSuiteRun>
         Assert.Equal("/datums/0", noB.Error.Details!["field"]);
         var flatness = await Refused(() => Call<AnnotationGtolRequest, AnnotationResult>(new AnnotationGtolRequest { Document = Drawing, Characteristic = GtolCharacteristic.Flatness, ToleranceMm = 0.05, Datums = new List<string> { "A" }, AttachTo = InFront(bottom) }));
         Assert.Equal("/datums", flatness.Error.Details!["field"]);
-        return $"{datum.Annotation.Name} label {datum.Annotation.Label} at {datum.Annotation.Position}; {gtol.Annotation.Name}: {WireNames.ForEnum(frame.Characteristic!.Value)} Ø{frame.ToleranceMm} {WireNames.ForEnum(frame.MaterialCondition ?? MaterialCondition.None)} | {string.Join(" | ", frame.Datums)} at {gtol.Annotation.Position}; B refused ({noB.Message}); flatness to A refused";
+        return $"{datum.Annotation.Name} label {datum.Annotation.Label} at {datum.Annotation.Position}; {gtol.Annotation.Name}: {WireNames.ForEnum(frame.Characteristic!.Value)} Ø{frame.ToleranceMm} {WireNames.ForEnum(frame.MaterialCondition ?? MaterialCondition.None)} | {string.Join(" | ", frame.Datums)} at {gtol.Annotation.Position}; B refused ({noB.Message}); flatness to A refused | report only, through api.call: {pickNote}";
     });
 
     [SkippableFact, Step(26)]
