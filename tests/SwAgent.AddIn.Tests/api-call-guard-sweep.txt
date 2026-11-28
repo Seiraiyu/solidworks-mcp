@@ -1,0 +1,128 @@
+# Members of SolidWorks.Interop.sldworks whose names suggest they end SOLIDWORKS, close, reload or replace a document,
+# or run code (ApiCallGuardSweepTests). One per line: name<TAB>refused, or name<TAB>allowed: why. Swept on 35.0.0.5115.
+AddCallback	refused
+AddIndicator	allowed: IGtolFrame: adds an indicator to a tolerance frame; nothing is closed or run
+AddIns	refused
+AddInstanceAt	allowed: adds a block instance to a sketch; nothing is closed or run
+CallBack	refused
+Close	refused
+CloseAllDocuments	refused
+CloseAndReopen	refused
+CloseAndReopen2	refused
+CloseDesignTableNotify	refused
+CloseDoc	refused
+CloseFamilyTable	refused
+CloseFinalRenderWindow	refused
+CloseMessageBar	refused
+ClosePrintPreview	refused
+CloseRayTraceRender	refused
+CloseUserNotification	refused
+ClosedCurve	allowed: reads whether a curve is closed
+ClosestDistance	allowed: measures a distance
+CommandCloseNotify	allowed: an event of DSldWorksEvents; api.call cannot subscribe a handler
+ComponentReload	refused
+ComponentReload2	refused
+EmbedMacroFile	refused
+ExitApp	refused
+ExitIsolate	allowed: IAssemblyDoc: leaves isolate display mode; nothing is closed
+FacesForReplacement	allowed: replace-face feature data: edits the feature in place
+FileCloseNotify	allowed: an event of DSldWorksEvents; api.call cannot subscribe a handler
+FileReload	refused
+FileReloadCancelNotify	refused
+FileReloadNotify	refused
+FileReloadPreNotify	refused
+ForceReleaseLocks	refused
+GetAddInObject	refused
+GetBatchUploadedFilesInfo	allowed: reads which files a batch upload sent; runs nothing
+GetClosestPointOn	allowed: measures geometry
+GetCurrentMacroPathFolder	allowed: reads a path; runs nothing
+GetCurrentMacroPathName	allowed: reads a path; runs nothing
+GetFacesForReplacementCount	allowed: reads a count
+GetMacroMethods	allowed: reads the method names in a macro file; runs nothing
+GetReplacementSurfacesCount	allowed: reads a count
+GetUIAutomationMacroFolderPath	allowed: reads a path; runs nothing
+IClosestDistance	allowed: measures a distance
+IComponentReload2	refused
+IComponentReload3	refused
+IGetClosestPointOn	allowed: measures geometry
+IGetFacesForReplacement	allowed: reads replace-face feature data
+IGetReplacementSurfaces	allowed: reads replace-face feature data
+IInsertMacroFeature	refused
+IInsertMacroFeature2	refused
+IInsertMacroFeature3	refused
+IReplaceSurfaces	allowed: edits a feature in place; nothing is closed or run
+IReplaceSurfaces2	allowed: edits a feature in place; nothing is closed or run
+ISetFacesForReplacement	allowed: replace-face feature data: edits the feature in place
+ISetReplacementSurfaces	allowed: replace-face feature data: edits the feature in place
+ImportDiagnosisGapCloser	allowed: repairs imported geometry in place
+InsertFeatureReplaceFace	allowed: inserts a replace-face feature; nothing is closed or run
+InsertMacroFeature	refused
+InsertMacroFeature2	refused
+InsertMacroFeature3	refused
+InsertSheetMetalClosedCorner	allowed: inserts a sheet-metal closed corner feature
+IsClosed	allowed: reads a flag
+IsOpenedReadOnly	allowed: reads a flag
+JournalManager	allowed: returns the journal manager; its members are swept by name too
+JournalWriteNotify	allowed: an event of DSldWorksEvents; api.call cannot subscribe a handler
+KeepReplacedCompOption	allowed: IBomFeature: a BOM option flag
+LoadAddIn	refused
+MacroFileEmbedded	allowed: IMacroFeatureData: reads a flag (read-only)
+MacroFileName	refused
+PropertyManagerHandleMacroFileName	refused
+Quit	refused
+QuitDoc	refused
+ReadOnly	allowed: IDimension, INote, IDocumentSpecification: a flag on an annotation or an open specification; no open file is released
+ReloadOrReplace	refused
+ReloadTemplate	refused
+ReloadWithReferences	refused
+RemoveCallback	allowed: removes a callback registered with AddCallback, which is refused; runs nothing
+ReplaceCommandItem	allowed: IFlyoutGroup: edits a UI command item; runs nothing
+ReplaceComponents	refused
+ReplaceComponents2	refused
+ReplaceEntity	allowed: ISketchRelation: edits a sketch relation in place
+ReplaceFileLocations	allowed: IMirrorComponentFeatureData: a mirror-component option; nothing is closed
+ReplacePLMComponents	refused
+ReplaceReference	refused
+ReplaceReferencedDocument	refused
+ReplaceSurfaces	allowed: edits a feature in place; nothing is closed or run
+ReplaceViewModel	refused
+ReplaceViewWithBlock	allowed: converts a drawing view in place; no document is closed
+ReplaceViewWithSketch	allowed: converts a drawing view in place; no document is closed
+ReplacementSurfaces	allowed: replace-face feature data: edits the feature in place
+RunAttachedMacro	refused
+RunBatchSaveProcess	refused
+RunBidirectionally	allowed: IDisplayDimension: a dimension display flag
+RunCommand	refused
+RunJournalCmd	refused
+RunMacro	refused
+RunMacro2	refused
+RunXMLCommand	refused
+SecurityHandleMacroFileName	refused
+SetAddinCallbackInfo	refused
+SetAddinCallbackInfo2	refused
+SetExitConfirmationCursor	allowed: sets a cursor
+SetReadOnlyState	refused
+ShowBatchSaveTo3DExperienceDlg	refused
+ShowJournalDialog	allowed: IJournalManager: shows a dialog, which the dialog watch handles; runs nothing
+SketchReplace	allowed: edits a sketch in place; nothing is closed or run
+SketchReplace2	allowed: edits a sketch in place; nothing is closed or run
+SplitClosedSegment	allowed: edits a sketch segment in place
+TemporaryFixGroupExit	allowed: IAssemblyDoc: leaves temporary fix/group mode; nothing is closed
+ToolsMacro	refused
+UnloadAddIn	refused
+WriteJournalToMacro	refused
+WriteToJournalFile	allowed: IJournalManager: writes a line to the journal; runs nothing
+add_CloseDesignTableNotify	allowed: an event accessor; api.call cannot pass a handler
+add_CommandCloseNotify	allowed: an event accessor; api.call cannot pass a handler
+add_FileCloseNotify	allowed: an event accessor; api.call cannot pass a handler
+add_FileReloadCancelNotify	refused
+add_FileReloadNotify	refused
+add_FileReloadPreNotify	refused
+add_JournalWriteNotify	allowed: an event accessor; api.call cannot pass a handler
+remove_CloseDesignTableNotify	allowed: an event accessor; api.call cannot pass a handler
+remove_CommandCloseNotify	allowed: an event accessor; api.call cannot pass a handler
+remove_FileCloseNotify	allowed: an event accessor; api.call cannot pass a handler
+remove_FileReloadCancelNotify	refused
+remove_FileReloadNotify	refused
+remove_FileReloadPreNotify	refused
+remove_JournalWriteNotify	allowed: an event accessor; api.call cannot pass a handler

@@ -4,7 +4,6 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using SolidWorks.Interop.sldworks;
-using SolidWorks.Interop.swpublished;
 using SwAgent.AddIn.Core;
 using SwAgent.Contracts;
 
@@ -14,11 +13,8 @@ namespace SwAgent.AddIn;
 /// The add-in SOLIDWORKS loads. ConnectToSW starts the agent host (operations, dispatcher, pipe) on SOLIDWORKS'
 /// UI thread; DisconnectFromSW stops it. Neither lets an exception reach SOLIDWORKS.
 /// </summary>
-[ComVisible(true)]
-[Guid(AddInIdentity.Clsid)]
-[ProgId(AddInIdentity.ProgId)]
-[ClassInterface(ClassInterfaceType.None)]
-public sealed class SwAgentAddIn : ISwAddin
+/// <remarks>Activated by SwAgent.AddIn.Loader (design 1000), never by COM: the loader is the COM class SOLIDWORKS loads.</remarks>
+public sealed class SwAgentAddIn : IAddInEntry
 {
     ISldWorks? _sw;
     FileLog? _log;
@@ -43,6 +39,11 @@ public sealed class SwAgentAddIn : ISwAddin
             _log.Info($"loading add-in {Version} into SOLIDWORKS {app.RevisionNumber} (process {pid}, CLR {System.Environment.Version}, cookie {Cookie})");
             var runtime = new AgentRuntime(Version, pid, _log, diagnosticsEnabled: DiagnosticsSetting.Enabled(Microsoft.Win32.Registry.CurrentUser));
             _runtime = runtime;
+            runtime.SwRevision = app.RevisionNumber;
+            runtime.InteropBuilt = typeof(SwAgentAddIn).Assembly.GetReferencedAssemblies()
+                .FirstOrDefault(a => a.Name == "SolidWorks.Interop.sldworks")?.Version?.ToString();
+            runtime.InteropLoaded = typeof(ISldWorks).Assembly.GetName().Version?.ToString();
+            _log.Info($"interop: built against {runtime.InteropBuilt}, running on {runtime.InteropLoaded}");
             runtime.MainWindow = FrameWindow(_sw, _log);
             _preferences = new PreferenceGuard(new SolidWorksPreferenceStore(_sw), AutomationPreferences.All, PreferenceGuard.DefaultJournalPath, _log);
             try
@@ -120,6 +121,10 @@ public sealed class SwAgentAddIn : ISwAddin
         }
         return true;
     }
+
+    bool IAddInEntry.Connect(object solidWorks, int cookie) => ConnectToSW(solidWorks, cookie);
+
+    bool IAddInEntry.Disconnect() => DisconnectFromSW();
 
     /// <summary>Exactly one operation per contract: the add-in's own (built with the services) and the core's (built with the runtime).</summary>
     internal static OperationRegistry CreateRegistry(AddInServices services) =>

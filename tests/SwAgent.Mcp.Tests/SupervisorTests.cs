@@ -17,11 +17,12 @@ public class SupervisorTests
     /// <summary>A supervisor whose SOLIDWORKS is the test process, its add-in <paramref name="addin"/> (served once loaded, or at once).</summary>
     sealed class Rig : IDisposable
     {
-        public Rig(FakeAddin? addin, bool loaded = true, int[]? processes = null)
+        public Rig(FakeAddin? addin, bool loaded = true, int[]? processes = null, FakeInspector? inspector = null, SolidWorksReadiness? readiness = null)
         {
             Addin = addin;
             Loaded = loaded;
             Attach = new FakeAttach((_, _) => { Loaded = true; return 0; });
+            if (readiness != null) Attach.Readiness = readiness;
             Options = new SupervisorOptions
             {
                 Client = new ClientOptions
@@ -37,6 +38,7 @@ public class SupervisorTests
                 Processes = Exits,
                 ClosingExitWait = TimeSpan.FromMilliseconds(1500),
                 PipeWait = TimeSpan.FromMilliseconds(300),
+                Inspector = inspector ?? new FakeInspector(),
             };
             Supervisor = new Supervisor(Options);
         }
@@ -463,5 +465,30 @@ public class SupervisorTests
     {
         for (int i = 0; i < 250 && !condition(); i++) await Task.Delay(20);
         Assert.True(condition());
+    }
+
+    [Fact]
+    public async Task An_unsupported_SOLIDWORKS_is_the_unsupported_state()
+    {
+        using var addin = new FakeAddin();
+        using var rig = new Rig(addin, loaded: false, inspector: new FakeInspector { Version = new Version(34, 4, 0, 78) });
+        var status = await rig.Supervisor.StatusAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(SupervisorState.Unsupported, status.State);
+        Assert.Equal(ErrorCode.SwUnsupportedVersion, status.Error!.Code);
+        Assert.Contains("solidworks-mcp 0.4.0", status.Message);
+        Assert.Equal(SupervisorState.Unsupported, rig.Supervisor.State);
+        Assert.Equal(0, rig.Attach.Loads);
+    }
+
+    [Fact]
+    public async Task An_elevation_mismatch_is_addin_unavailable_with_its_code()
+    {
+        using var addin = new FakeAddin();
+        using var rig = new Rig(addin, loaded: false,
+            inspector: new FakeInspector { SelfToken = new ProcessToken(true, ProcessToken.High) },
+            readiness: new SolidWorksReadiness(false, ComSolidWorksAttach.NotInRunningObjectTable));
+        var status = await rig.Supervisor.StatusAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(SupervisorState.AddinUnavailable, status.State);
+        Assert.Equal(ErrorCode.ElevationMismatch, status.Error!.Code);
     }
 }

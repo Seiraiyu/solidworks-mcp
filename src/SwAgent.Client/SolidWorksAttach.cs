@@ -53,6 +53,9 @@ public interface ISolidWorksAttach
 /// </summary>
 public sealed class ComSolidWorksAttach : ISolidWorksAttach
 {
+    /// <summary>Probe's reason when the window is up but the ROT has no entry; also what an elevation mismatch looks like (#38).</summary>
+    public const string NotInRunningObjectTable = "it is not in the Running Object Table yet";
+
     public static readonly ComSolidWorksAttach Instance = new ComSolidWorksAttach();
 
     const string ProgId = "SldWorks.Application";
@@ -65,7 +68,7 @@ public sealed class ComSolidWorksAttach : ISolidWorksAttach
         if (MainWindow(processId) == IntPtr.Zero)
             return new SolidWorksReadiness(false, "it shows no SOLIDWORKS main window yet (splash, or a 3DEXPERIENCE sign-in or update prompt)");
         object? found = FromRunningObjectTable(processId);
-        if (found == null) return new SolidWorksReadiness(false, "it is not in the Running Object Table yet");
+        if (found == null) return new SolidWorksReadiness(false, NotInRunningObjectTable);
         Marshal.ReleaseComObject(found);
         return SolidWorksReadiness.Yes;
     }

@@ -84,9 +84,16 @@ public sealed partial class FaultSuite : IClassFixture<FaultSuiteRun>
         }
         _run.SwRevision = status.SwRevision;
         _run.AddinVersion = status.AddinVersion;
+        var loaded = await _run.AddinStateAsync();
+        Assert.NotNull(loaded.InteropLoaded);
+        Assert.True(SupportedSolidWorks.IsSupported(new Version(loaded.InteropLoaded!).Major),
+            $"the add-in runs on interop {loaded.InteropLoaded}, not a supported major");
+        var activation = AddinLogEvidence.Read(AddinLoader.LogDirectory, pid, DateTime.Now);
+        Assert.True(activation.Activated, $"the add-in log in {AddinLoader.LogDirectory} has no loader line for process {pid}");
+        Assert.Null(activation.Refusal);
         Assert.Equal(pid, status.ProcessId);
         Assert.True(SystemPipeDirectory.Instance.Exists(Protocol.PipeName(pid)));
-        return $"process {pid}: pipe before {pipeBefore}, after True; first call answered in {loadMs} ms; SOLIDWORKS {status.SwRevision}, add-in {status.AddinVersion}; documents open: {state.Documents.Count}";
+        return $"process {pid}: pipe before {pipeBefore}, after True; first call answered in {loadMs} ms; SOLIDWORKS {status.SwRevision}, add-in {status.AddinVersion}, interop built {loaded.InteropBuilt}, loaded {loaded.InteropLoaded}, loader logged: {activation.Activated}; documents open: {state.Documents.Count}";
     });
 
     [SkippableFact, Step(2)]

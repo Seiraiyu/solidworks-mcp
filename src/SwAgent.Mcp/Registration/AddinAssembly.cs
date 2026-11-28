@@ -20,7 +20,7 @@ public sealed class AddinAssembly
 
     public string Path { get; }
 
-    /// <summary>For example <c>SwAgent.AddIn, Version=0.1.0.0, Culture=neutral, PublicKeyToken=null</c>.</summary>
+    /// <summary>For example <c>SwAgent.AddIn.Loader, Version=0.1.0.0, Culture=neutral, PublicKeyToken=null</c>.</summary>
     public string FullName { get; }
 
     /// <summary>The assembly version, for example <c>0.1.0.0</c>.</summary>

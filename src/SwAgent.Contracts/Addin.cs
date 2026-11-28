@@ -63,6 +63,15 @@ public sealed class AddinStateResult
 
     [Description("True when diagnostic operations (diag.*) are on in this add-in load: HKCU\\Software\\solidworks-mcp\\Diagnostics was 1 when SOLIDWORKS loaded it.")]
     public bool DiagnosticsEnabled { get; set; }
+
+    [Description("SOLIDWORKS' revision number (ISldWorks.RevisionNumber), read at load; absent before.")]
+    public string? SwRevision { get; set; }
+
+    [Description("The SolidWorks.Interop.sldworks version the add-in was built against.")]
+    public string? InteropBuilt { get; set; }
+
+    [Description("The SolidWorks.Interop.sldworks version loaded in SOLIDWORKS, which the add-in runs against (the loader's resolver binds it).")]
+    public string? InteropLoaded { get; set; }
 }
 
 [Description("The request on the UI thread.")]

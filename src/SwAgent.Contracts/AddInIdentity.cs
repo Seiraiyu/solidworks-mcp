@@ -8,9 +8,11 @@ public static class AddInIdentity
 
     public const string ProgId = "SwAgent.AddIn";
 
-    public const string ClassName = "SwAgent.AddIn.SwAgentAddIn";
+    /// <summary>The COM class SOLIDWORKS activates: the loader (design 1000), which loads SwAgent.AddIn.dll beside it.</summary>
+    public const string ClassName = "SwAgent.AddIn.Loader.AddInLoader";
 
-    public const string AssemblyFileName = "SwAgent.AddIn.dll";
+    /// <summary>The DLL registered under the CLSID and given to LoadAddIn.</summary>
+    public const string AssemblyFileName = "SwAgent.AddIn.Loader.dll";
 
     public const string Title = "solidworks-mcp";
 

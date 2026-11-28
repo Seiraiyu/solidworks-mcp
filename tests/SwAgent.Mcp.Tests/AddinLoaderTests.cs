@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using SwAgent.Client;
@@ -12,10 +13,11 @@ public class AddinLoaderTests
 {
     static DateTime Soon => DateTime.UtcNow.AddSeconds(10);
 
-    static AddinLoader Loader(FakeAttach attach, Func<bool> pipeUp, FakeRegistration? registration = null) =>
+    static AddinLoader Loader(FakeAttach attach, Func<bool> pipeUp, FakeRegistration? registration = null, FakeInspector? inspector = null) =>
         new AddinLoader(attach, registration ?? new FakeRegistration(), new FakePipes(n => n == "solidworks-mcp-7" && pipeUp()))
         {
             PipeWait = TimeSpan.FromMilliseconds(300),
+            Inspector = inspector ?? new FakeInspector(),
         };
 
     [Fact]
@@ -217,5 +219,112 @@ public class AddinLoaderTests
         public bool IsHung(int processId) => false;
 
         public int LoadAddIn(int processId, string dllPath) => throw new InvalidOperationException("must not load");
+    }
+
+    [Theory]
+    [InlineData(34, "solidworks-mcp 0.4.0")]
+    [InlineData(36, "once its live suites pass")]
+    public async Task An_unsupported_SOLIDWORKS_is_refused_before_LoadAddIn(int major, string says)
+    {
+        var attach = new FakeAttach((_, _) => throw new InvalidOperationException("must not load"));
+        var inspector = new FakeInspector { Version = new Version(major, 4, 0, 78) };
+        var e = await Assert.ThrowsAsync<SwAgentException>(() => Loader(attach, () => false, inspector: inspector).EnsureLoadedAsync(7, Soon));
+        Assert.Equal(ErrorCode.SwUnsupportedVersion, e.Code);
+        Assert.Contains(says, e.Message);
+        Assert.Equal($"{major}.4.0.78", e.Error.Details!["found"]);
+        Assert.Equal(7L, e.Error.Details["process_id"]);
+        Assert.Equal(0, attach.Loads);
+    }
+
+    [Fact]
+    public async Task An_unreadable_version_does_not_stop_the_load()
+    {
+        bool up = false;
+        var attach = new FakeAttach((_, _) => { up = true; return 0; });
+        var result = await Loader(attach, () => up, inspector: new FakeInspector { Version = null }).EnsureLoadedAsync(7, Soon);
+        Assert.Equal(1, attach.Loads);
+        Assert.False(result.AlreadyLoaded);
+    }
+
+    [Fact]
+    public async Task A_LoadAddIn_that_never_returns_ends_in_addin_not_loaded()
+    {
+        var attach = new FakeAttach((_, _) => 0);
+        var loader = Loader(attach, () => false);
+        loader.LoadAddInBound = TimeSpan.FromMilliseconds(200);
+        loader.StartComCall = (_, _) => new TaskCompletionSource<int>().Task;
+        var far = DateTime.UtcNow.AddSeconds(30);
+
+        var e = await Assert.ThrowsAsync<SwAgentException>(() => loader.EnsureLoadedAsync(7, far));
+        Assert.Equal(ErrorCode.AddinNotLoaded, e.Code);
+        Assert.Contains("has not returned from LoadAddIn", e.Message);
+        Assert.Equal(true, e.Error.Details!["load_addin_pending"]);
+        Assert.False(loader.IsLoading(7));
+        var again = await Assert.ThrowsAsync<SwAgentException>(() => loader.EnsureLoadedAsync(7, far));
+        Assert.Equal(e.Message, again.Message);
+    }
+
+    [Fact]
+    public async Task A_pipe_that_never_appears_says_whether_SOLIDWORKS_activated_the_addin()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "swagent-loader-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var loader = Loader(new FakeAttach((_, _) => 0), () => false);
+            loader.AddinLogDirectory = dir;
+            var e = await Assert.ThrowsAsync<SwAgentException>(() => loader.EnsureLoadedAsync(7, Soon));
+            Assert.Equal(ErrorCode.AddinNotLoaded, e.Code);
+            Assert.Contains("did not activate the add-in", e.Message);
+            Assert.Equal(false, e.Error.Details!["activated"]);
+            Assert.Equal(@"C:\addin\SwAgent.AddIn.dll", ((JsonObject)e.Error.Details["registration"]!)["path"]);
+
+            loader.Forget(7);
+            File.WriteAllText(Path.Combine(dir, $"addin-{DateTime.Now:yyyyMMdd}.log"),
+                "x INFO  [1] loader: ConnectToSW (process 7, sldworks 35.0.0.5115, loader 0.5.0)\r\n" +
+                "x ERROR [1] loader: refused (process 7): solidworks-mcp supports SOLIDWORKS 2027; this SOLIDWORKS is SOLIDWORKS 2028 (36.0.0.1)\r\n");
+            var refused = await Assert.ThrowsAsync<SwAgentException>(() => loader.EnsureLoadedAsync(7, Soon));
+            Assert.Equal(ErrorCode.SwUnsupportedVersion, refused.Code);
+            Assert.Contains("SOLIDWORKS 2028 (36.0.0.1)", refused.Message);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public async Task Missing_from_the_ROT_at_another_elevation_is_elevation_mismatch()
+    {
+        var attach = new FakeAttach((_, _) => 0) { Readiness = new SolidWorksReadiness(false, ComSolidWorksAttach.NotInRunningObjectTable) };
+        var inspector = new FakeInspector
+        {
+            SelfToken = new ProcessToken(true, ProcessToken.High),
+            SolidWorksToken = new ProcessToken(false, ProcessToken.Medium),
+        };
+        var e = await Assert.ThrowsAsync<SwAgentException>(() => Loader(attach, () => false, inspector: inspector).EnsureLoadedAsync(7, Soon));
+        Assert.Equal(ErrorCode.ElevationMismatch, e.Code);
+        Assert.Contains("Run as administrator", e.Message);
+        Assert.Equal(true, ((JsonObject)e.Error.Details!["swmcp"]!)["elevated"]);
+        Assert.Equal("medium", ((JsonObject)e.Error.Details["solidworks"]!)["integrity"]);
+        Assert.Equal(0, attach.Loads);
+    }
+
+    [Fact]
+    public async Task Missing_from_the_ROT_at_the_same_level_is_still_starting()
+    {
+        var attach = new FakeAttach((_, _) => 0) { Readiness = new SolidWorksReadiness(false, ComSolidWorksAttach.NotInRunningObjectTable) };
+        var e = await Assert.ThrowsAsync<SwAgentException>(() => Loader(attach, () => false).EnsureLoadedAsync(7, Soon));
+        Assert.Equal(ErrorCode.SwStarting, e.Code);
+    }
+
+    [Fact]
+    public async Task An_unreadable_SOLIDWORKS_token_from_a_process_that_is_not_elevated_is_elevation_mismatch()
+    {
+        var attach = new FakeAttach((_, _) => 0) { Readiness = new SolidWorksReadiness(false, ComSolidWorksAttach.NotInRunningObjectTable) };
+        var inspector = new FakeInspector { SolidWorksToken = null };
+        var e = await Assert.ThrowsAsync<SwAgentException>(() => Loader(attach, () => false, inspector: inspector).EnsureLoadedAsync(7, Soon));
+        Assert.Equal(ErrorCode.ElevationMismatch, e.Code);
+        Assert.Null(e.Error.Details!["solidworks"]);
     }
 }

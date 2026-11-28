@@ -7,6 +7,8 @@
   <Import Project="..\..\build\SolidWorksInterop.props" />
   <ItemGroup>
     <ProjectReference Include="..\SwAgent.AddIn.Core\SwAgent.AddIn.Core.csproj" />
+    <!-- Unused by the add-in: referenced so the loader SOLIDWORKS activates lands in addin\ beside it (design 1000). -->
+    <ProjectReference Include="..\SwAgent.AddIn.Loader\SwAgent.AddIn.Loader.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="SwAgent.AddIn.Tests" />

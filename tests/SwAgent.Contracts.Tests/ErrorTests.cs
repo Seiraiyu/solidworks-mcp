@@ -15,7 +15,7 @@ public class ErrorTests
         {
             "sw_not_running", "sw_crashed", "sw_multiple_instances", "addin_not_loaded", "addin_incompatible",
             "timeout", "busy", "dialog_open", "invalid_argument", "reference_unresolved", "wrong_document_type",
-            "operation_failed", "verification_failed", "api_error", "sw_starting",
+            "operation_failed", "verification_failed", "api_error", "sw_starting", "sw_unsupported_version", "elevation_mismatch",
         };
         Assert.Equal(expected, WireNames.EnumNames(typeof(ErrorCode)).ToArray());
     }
@@ -32,9 +32,9 @@ public class ErrorTests
     }
 
     [Fact]
-    public void Sw_starting_is_on_the_wire_as_snake_case_and_comes_last()
+    public void New_codes_are_added_at_the_end()
     {
         Assert.Equal("sw_starting", WireNames.ForEnum(ErrorCode.SwStarting));
-        Assert.Equal(ErrorCode.SwStarting, Enum.GetValues(typeof(ErrorCode)).Cast<ErrorCode>().Last());
+        Assert.Equal(ErrorCode.ElevationMismatch, Enum.GetValues(typeof(ErrorCode)).Cast<ErrorCode>().Last());
     }
 }

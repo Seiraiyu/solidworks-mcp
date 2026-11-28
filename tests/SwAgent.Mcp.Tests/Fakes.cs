@@ -86,3 +86,16 @@ sealed class FakeProcessWatch : IProcessWatch
     System.Threading.Tasks.TaskCompletionSource<int?> Exit(int processId) =>
         _exits.GetOrAdd(processId, _ => new System.Threading.Tasks.TaskCompletionSource<int?>(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously));
 }
+
+sealed class FakeInspector : IProcessInspector
+{
+    public Version? Version { get; set; } = new Version(35, 0, 0, 5115);
+    public ProcessToken? SolidWorksToken { get; set; } = new ProcessToken(false, ProcessToken.Medium);
+    public ProcessToken? SelfToken { get; set; } = new ProcessToken(false, ProcessToken.Medium);
+
+    public Version? ImageVersion(int processId) => Version;
+
+    public ProcessToken? Token(int processId) => SolidWorksToken;
+
+    public ProcessToken? Self() => SelfToken;
+}

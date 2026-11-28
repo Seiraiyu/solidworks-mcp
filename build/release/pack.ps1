@@ -28,7 +28,7 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed ($LASTEXITCODE)" }
 dotnet publish (Join-Path $repo 'src\SwAgent.Mcp\SwAgent.Mcp.csproj') -c Release -r win-x64 --self-contained true "-p:Version=$Version" -o $stage
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
 
-foreach ($file in @('swmcp.exe', 'addin\SwAgent.AddIn.dll', 'addin\SwAgent.AddIn.Core.dll', 'addin\SwAgent.Contracts.dll')) {
+foreach ($file in @('swmcp.exe', 'addin\SwAgent.AddIn.Loader.dll', 'addin\SwAgent.AddIn.dll', 'addin\SwAgent.AddIn.Core.dll', 'addin\SwAgent.Contracts.dll')) {
     if (-not (Test-Path -LiteralPath (Join-Path $stage $file))) { throw "the publish has no $file" }
 }
 Copy-Item -LiteralPath (Join-Path $repo 'README.md'), (Join-Path $repo 'LICENSE'), (Join-Path $repo 'CHANGELOG.md') -Destination $stage

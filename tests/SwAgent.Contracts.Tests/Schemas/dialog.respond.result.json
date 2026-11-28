@@ -49,7 +49,9 @@
             "operation_failed",
             "verification_failed",
             "api_error",
-            "sw_starting"
+            "sw_starting",
+            "sw_unsupported_version",
+            "elevation_mismatch"
           ],
           "description": "Stable error code; branch on this."
         },

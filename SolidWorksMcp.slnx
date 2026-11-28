@@ -2,12 +2,14 @@
   <Folder Name="/src/">
     <Project Path="src/SwAgent.AddIn.Core/SwAgent.AddIn.Core.csproj" />
     <Project Path="src/SwAgent.AddIn/SwAgent.AddIn.csproj" />
+    <Project Path="src/SwAgent.AddIn.Loader/SwAgent.AddIn.Loader.csproj" />
     <Project Path="src/SwAgent.Client/SwAgent.Client.csproj" />
     <Project Path="src/SwAgent.Contracts/SwAgent.Contracts.csproj" />
     <Project Path="src/SwAgent.Mcp/SwAgent.Mcp.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SwAgent.AddIn.Core.Tests/SwAgent.AddIn.Core.Tests.csproj" />
+    <Project Path="tests/SwAgent.AddIn.Loader.Tests/SwAgent.AddIn.Loader.Tests.csproj" />
     <Project Path="tests/SwAgent.AddIn.Tests/SwAgent.AddIn.Tests.csproj" />
     <Project Path="tests/SwAgent.Contracts.Tests/SwAgent.Contracts.Tests.csproj" />
     <Project Path="tests/SwAgent.Live.Tests/SwAgent.Live.Tests.csproj" />

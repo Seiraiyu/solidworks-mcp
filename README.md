@@ -180,7 +180,7 @@ Every tool takes an optional `deadline_ms`.
 
 ## Install
 
-You need Windows and SOLIDWORKS 2026 SP4, started from the 3DEXPERIENCE dashboard, and nothing else. The release carries its own .NET, and installing needs no administrator rights.
+You need Windows and SOLIDWORKS 2027 (any service pack), started from the 3DEXPERIENCE dashboard, and nothing else. SOLIDWORKS 2026 SP4 is supported by solidworks-mcp 0.4.0; this release answers `sw_unsupported_version` on it. The release carries its own .NET, and installing needs no administrator rights.
 
 1. Download `solidworks-mcp-<version>-win-x64.zip` from the [releases](https://github.com/Seiraiyu/solidworks-mcp/releases), and check it against the `.sha256` file beside it:
 
@@ -215,6 +215,8 @@ $app = "$env:LOCALAPPDATA\solidworks-mcp\app\$(Get-Content "$env:LOCALAPPDATA\so
 
 SOLIDWORKS does not load add-ins registered only for the current user at startup, so `swmcp serve`, `swmcp call` and `swmcp status` load it themselves. On the first call after SOLIDWORKS starts, they wait until SOLIDWORKS has finished starting, then attach to it (they never start one) and ask it to load the registered add-in. While SOLIDWORKS is still starting, including while it waits at a 3DEXPERIENCE sign-in or update prompt, calls answer `sw_starting` and `sw_status` says `starting`. swmcp never touches that prompt.
 
+SOLIDWORKS loads `SwAgent.AddIn.Loader.dll`, which writes its first line to the add-in's log before anything else; when an error says SOLIDWORKS did not activate the add-in, that line is missing. A load whose `LoadAddIn` never returns, or whose pipe never appears, ends in `addin_not_loaded` within about a minute.
+
 If the add-in fails to load, the error names the add-in's log. swmcp does not retry for that SOLIDWORKS until `sw_reconnect` (or a new `swmcp`), so a broken add-in is reported rather than reloaded in a loop. To load it explicitly:
 
 ```powershell
@@ -243,6 +245,8 @@ Or in a project's `.mcp.json`:
   }
 }
 ```
+
+Do not run the MCP client as administrator: SOLIDWORKS started from the dashboard is not elevated, Windows hides it from an elevated program, and calls answer `elevation_mismatch`.
 
 Then ask Claude for the SOLIDWORKS status, and it calls `sw_status`. A failure comes back as an error result whose JSON body has a stable `code` (`sw_not_running`, `addin_not_loaded`, `busy`, `timeout`, ...), a `message` saying what to do next, and `details`. Only a bug in the server itself comes back as an MCP protocol error (internal error); its detail is in the server log.
 
@@ -296,7 +300,7 @@ The add-in presses a button only when asked, or for a prompt on its built-in all
 
 Logs are in `%LOCALAPPDATA%\solidworks-mcp\logs\` and are kept 14 days:
 
-- `addin-<yyyyMMdd>.log` is the add-in's log: load, unload, and every request with its thread.
+- `addin-<yyyyMMdd>.log` is the add-in's log: load, unload, and every request with its thread. Its loader writes first: `loader: ConnectToSW (process N, sldworks …)` when SOLIDWORKS activates it, `loader: … resolved to …` when it binds the add-in to the running SOLIDWORKS' API libraries, and `loader: refused (process N): …` for a SOLIDWORKS this release does not support.
 - `api-calls.log` holds every `sw_api_call`, one JSON line each: the target, member, arguments, result or error, and duration. Past 10 MB it becomes `api-calls.1.log` and a new one starts.
 - `server-<yyyyMMdd>.log` is the MCP server's log. It records every tool call with its outcome code and duration, every change in what the server sees (`not_running`, `starting`, `loading`, `ready`, `crashed`, ...), every `LoadAddIn` with its result and how long the add-in's pipe took, and how each connection ended (crash, close, add-in turned off), with its evidence. The server also logs to stderr.
 
@@ -304,7 +308,7 @@ Logs are in `%LOCALAPPDATA%\solidworks-mcp\logs\` and are kept 14 days:
 
 ## Upgrading and uninstalling
 
-To upgrade, install the new release the same way. Its `swmcp.exe` is in a new version folder, so run `claude mcp remove --scope user solidworks` and then the `claude_code` line it prints. The add-in speaks protocol version 17, and a SOLIDWORKS that still has an older add-in loaded answers `addin_incompatible`. Close SOLIDWORKS and start it again from the 3DEXPERIENCE dashboard, and the next call loads the new add-in. The earlier version's folder stays until you uninstall.
+To upgrade, install the new release the same way. Its `swmcp.exe` is in a new version folder, so run `claude mcp remove --scope user solidworks` and then the `claude_code` line it prints. The add-in speaks protocol version 18, and a SOLIDWORKS that still has an older add-in loaded answers `addin_incompatible`. Close SOLIDWORKS and start it again from the 3DEXPERIENCE dashboard, and the next call loads the new add-in. The earlier version's folder stays until you uninstall.
 
 ```powershell
 & "$app\swmcp.exe" uninstall
@@ -358,7 +362,7 @@ dotnet build SolidWorksMcp.slnx -c Release
 dotnet test SolidWorksMcp.slnx -c Release --no-build
 ```
 
-The build needs no SOLIDWORKS: the interop assemblies it compiles against are in `lib/solidworks/`.
+The build needs no SOLIDWORKS: the interop assemblies it compiles against are in `lib/solidworks/2027-sp0/` (SOLIDWORKS 2027 SP0, 35.0.0.5115). At run time the loader binds the add-in to the running SOLIDWORKS' own copies, whatever its service pack; `SupportedSolidWorks` in the contracts names the supported versions.
 
 ### Run from a build
 

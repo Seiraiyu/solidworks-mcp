@@ -24,6 +24,12 @@ public enum ErrorCode
 
     /// <summary>SOLIDWORKS is running but has not finished starting (or waits at a sign-in or update prompt).</summary>
     SwStarting,
+
+    /// <summary>This release does not support the running SOLIDWORKS' version; details say which it is and which are.</summary>
+    SwUnsupportedVersion,
+
+    /// <summary>swmcp and SOLIDWORKS run at different elevation or integrity levels, so swmcp cannot reach SOLIDWORKS.</summary>
+    ElevationMismatch,
 }
 
 /// <summary>A failure as an agent sees it: a stable code, what to do next, and structured details.</summary>

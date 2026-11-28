@@ -13,7 +13,7 @@ public class AddinAssemblyTests
     {
         var assembly = AddinAssembly.Read(Payload.AddinPath);
         Assert.Equal(AddInIdentity.Clsid, assembly.Clsid);
-        Assert.StartsWith("SwAgent.AddIn, Version=", assembly.FullName);
+        Assert.StartsWith("SwAgent.AddIn.Loader, Version=", assembly.FullName);
         Assert.EndsWith(", Culture=neutral, PublicKeyToken=null", assembly.FullName);
         Assert.Equal(4, assembly.Version.Split('.').Length);
     }
@@ -31,5 +31,15 @@ public class AddinAssemblyTests
         var e = Assert.Throws<SwAgentException>(() => AddinAssembly.Read(typeof(Cli).Assembly.Location));
         Assert.Equal(ErrorCode.InvalidArgument, e.Code);
         Assert.Contains(AddInIdentity.ClassName, e.Message);
+    }
+
+    [Fact]
+    public void The_built_addin_folder_registers_the_loader()
+    {
+        var read = SwAgent.Mcp.Registration.AddinAssembly.Read(Payload.AddinPath);
+        Assert.EndsWith(@"addin\SwAgent.AddIn.Loader.dll", read.Path);
+        Assert.StartsWith("SwAgent.AddIn.Loader, ", read.FullName);
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(read.Path)!, "SwAgent.AddIn.dll")),
+            "the add-in must sit beside the loader");
     }
 }

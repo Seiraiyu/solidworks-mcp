@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -93,8 +94,20 @@ public sealed class AddinLoader
     /// <summary>How long to wait for the pipe after LoadAddIn returns before the load counts as failed.</summary>
     public TimeSpan PipeWait { get; set; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// The longest LoadAddIn may take before the load counts as failed (issue #39: sw_status said loading for minutes).
+    /// The COM call is left on its thread; its late outcome is logged.
+    /// </summary>
+    public TimeSpan LoadAddInBound { get; set; } = TimeSpan.FromSeconds(60);
+
     /// <summary>How long the message filter retries a LoadAddIn that SOLIDWORKS rejects as busy.</summary>
     public TimeSpan ComBound { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Where the add-in writes its log; tests point it elsewhere.</summary>
+    public string AddinLogDirectory { get; set; } = LogDirectory;
+
+    /// <summary>Reads SOLIDWORKS' version and token without COM (design 1000).</summary>
+    public IProcessInspector Inspector { get; set; } = SystemProcessInspector.Instance;
 
     /// <summary>The longest a readiness probe may take (never longer than the caller's deadline).</summary>
     public TimeSpan ProbeBound { get; set; } = TimeSpan.FromSeconds(10);
@@ -123,7 +136,7 @@ public sealed class AddinLoader
 
     /// <summary>
     /// Makes sure the add-in serves process <paramref name="processId"/> before <paramref name="deadlineUtc"/>. Throws
-    /// sw_starting while SOLIDWORKS is starting; addin_not_loaded when the add-in is not registered or its pipe never
+    /// sw_unsupported_version when its sldworks.exe is a version this release does not support; sw_starting while SOLIDWORKS is starting; elevation_mismatch when it is missing from the Running Object Table because it runs at another elevation; addin_not_loaded when the add-in is not registered or its pipe never
     /// appears; api_error when LoadAddIn fails; busy (started false, loading true) when the deadline ends while the add-in
     /// is still loading, or when SOLIDWORKS was too busy to take LoadAddIn.
     /// </summary>
@@ -140,10 +153,12 @@ public sealed class AddinLoader
         }
         if (load == null)
         {
+            CheckVersion(processId);
             string path = RegisteredPath();
             var readiness = await ProbeAsync(processId, deadlineUtc).ConfigureAwait(false);
             if (!readiness.Ready)
             {
+                CheckElevation(processId, readiness);
                 throw new SwAgentException(ErrorCode.SwStarting,
                     $"SOLIDWORKS (process {processId}) has not finished starting: {readiness.Reason}; wait for it, and answer any sign-in or update prompt in SOLIDWORKS yourself",
                     new JsonObject { ["process_id"] = (long)processId, ["reason"] = readiness.Reason });
@@ -176,6 +191,49 @@ public sealed class AddinLoader
                 new JsonObject { ["process_id"] = (long)processId, ["started"] = false, ["loading"] = true });
         }
     }
+
+    /// <summary>sw_unsupported_version when sldworks.exe's major is not supported; nothing when it is, or cannot be read.</summary>
+    /// <remarks>The refusal is not remembered: the version of a running process cannot change.</remarks>
+    void CheckVersion(int processId)
+    {
+        var version = Inspector.ImageVersion(processId);
+        if (version == null)
+        {
+            _log.LogWarning("could not read the version of SOLIDWORKS process {Pid}; loading the add-in, which checks it again", processId);
+            return;
+        }
+        if (SupportedSolidWorks.IsSupported(version.Major)) return;
+        _log.LogError("SOLIDWORKS process {Pid} is {Version}, which this release does not support; the add-in is not loaded", processId, version);
+        throw new SwAgentException(SupportedSolidWorks.UnsupportedError(version.Major, version.ToString(), processId));
+    }
+
+    /// <summary>
+    /// elevation_mismatch when SOLIDWORKS is missing from the ROT and runs at another elevation or integrity level than
+    /// swmcp (issue #38: Windows hides ROT entries across levels). A SOLIDWORKS token swmcp cannot read, from a swmcp
+    /// that is not elevated, means SOLIDWORKS runs higher.
+    /// </summary>
+    void CheckElevation(int processId, SolidWorksReadiness readiness)
+    {
+        if (readiness.Reason != ComSolidWorksAttach.NotInRunningObjectTable) return;
+        var self = Inspector.Self();
+        if (self == null) return;
+        var solidWorks = Inspector.Token(processId);
+        bool mismatch = solidWorks == null ? !self.Elevated : solidWorks.DiffersFrom(self);
+        if (!mismatch) return;
+        string them = solidWorks?.ToString() ?? "at a level swmcp cannot read (higher than swmcp's)";
+        _log.LogError("SOLIDWORKS process {Pid} runs {Them} and swmcp runs {Self}: elevation mismatch", processId, them, self);
+        throw new SwAgentException(ErrorCode.ElevationMismatch,
+            $"SOLIDWORKS (process {processId}) runs {them} and swmcp runs {self}; Windows hides a program from one at another level, " +
+            "so swmcp cannot reach it. Start the MCP client (or this terminal) without \"Run as administrator\", or run both at the same level",
+            new JsonObject
+            {
+                ["process_id"] = (long)processId,
+                ["swmcp"] = Describe(self),
+                ["solidworks"] = solidWorks == null ? null : Describe(solidWorks),
+            });
+    }
+
+    static JsonObject Describe(ProcessToken token) => new JsonObject { ["elevated"] = token.Elevated, ["integrity"] = token.IntegrityName };
 
     /// <summary>The registered add-in DLL; throws addin_not_loaded, saying to run swmcp addin register, when there is none.</summary>
     public string RegisteredPath()
@@ -231,7 +289,27 @@ public sealed class AddinLoader
         int result;
         try
         {
-            result = await StartComCall(() => _solidWorks.LoadAddIn(processId, path), ComBound).ConfigureAwait(false);
+            var call = StartComCall(() => _solidWorks.LoadAddIn(processId, path), ComBound);
+            try
+            {
+                result = await call.WaitAsync(LoadAddInBound).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                _ = call.ContinueWith(t => _log.LogInformation("LoadAddIn into process {Pid} returned late: {Outcome}", processId,
+                    t.IsFaulted ? t.Exception!.GetBaseException().Message : t.Result.ToString(CultureInfo.InvariantCulture)), TaskScheduler.Default);
+                _log.LogError("LoadAddIn into process {Pid} has not returned after {Seconds} s", processId, LoadAddInBound.TotalSeconds);
+                throw Remember(processId, new SwAgentError(ErrorCode.AddinNotLoaded,
+                    $"SOLIDWORKS (process {processId}) has not returned from LoadAddIn after {LoadAddInBound.TotalSeconds:0} s; it may be " +
+                    $"showing a message about the add-in. The add-in's log is in {LogDirectory}. It is not loaded again until sw_reconnect",
+                    new JsonObject
+                    {
+                        ["process_id"] = (long)processId,
+                        ["path"] = path,
+                        ["load_addin_pending"] = true,
+                        ["log_directory"] = LogDirectory,
+                    }));
+            }
         }
         catch (SwAgentException e) when (e.Code == ErrorCode.ApiError && e.Error.Details?["hresult"] is string h && Array.IndexOf(BusyHresults, h) >= 0)
         {
@@ -252,17 +330,36 @@ public sealed class AddinLoader
         {
             if (returned.Elapsed >= PipeWait)
             {
-                _log.LogError("the add-in's pipe for process {Pid} did not appear after LoadAddIn returned {Result}", processId, result);
-                throw Remember(processId, new SwAgentError(ErrorCode.AddinNotLoaded,
-                    $"SOLIDWORKS (process {processId}) did not start the add-in: LoadAddIn returned {result} and \\\\.\\pipe\\{pipe} " +
-                    $"did not appear within {PipeWait.TotalSeconds:0.#} s; the add-in's log is in {LogDirectory}. " +
-                    "It is not loaded again until sw_reconnect",
+                var activation = AddinLogEvidence.Read(AddinLogDirectory, processId, DateTime.Now);
+                _log.LogError("the add-in's pipe for process {Pid} did not appear after LoadAddIn returned {Result} (activated: {Activated})",
+                    processId, result, activation.Activated);
+                if (activation.Refusal != null)
+                {
+                    throw Remember(processId, new SwAgentError(ErrorCode.SwUnsupportedVersion,
+                        $"the add-in refused SOLIDWORKS (process {processId}): {activation.Refusal}",
+                        new JsonObject { ["process_id"] = (long)processId, ["reason"] = activation.Refusal, ["log_directory"] = AddinLogDirectory }));
+                }
+                var registration = _registration.Read();
+                string message = activation.Activated
+                    ? $"SOLIDWORKS (process {processId}) started the add-in, but it did not open \\\\.\\pipe\\{pipe} within " +
+                      $"{PipeWait.TotalSeconds:0.#} s of LoadAddIn returning {result}; the add-in's log in {AddinLogDirectory} says why. "
+                    : $"SOLIDWORKS (process {processId}) did not activate the add-in: LoadAddIn returned {result}, \\\\.\\pipe\\{pipe} did not " +
+                      $"appear within {PipeWait.TotalSeconds:0.#} s, and the add-in wrote no log line for process {processId} in " +
+                      $"{AddinLogDirectory}. Check the registration with `swmcp addin status`. ";
+                throw Remember(processId, new SwAgentError(ErrorCode.AddinNotLoaded, message + "It is not loaded again until sw_reconnect",
                     new JsonObject
                     {
                         ["process_id"] = (long)processId,
                         ["path"] = path,
                         ["load_addin_result"] = (long)result,
-                        ["log_directory"] = LogDirectory,
+                        ["log_directory"] = AddinLogDirectory,
+                        ["activated"] = activation.Activated,
+                        ["registration"] = new JsonObject
+                        {
+                            ["registered"] = registration.Registered,
+                            ["path"] = registration.Path,
+                            ["file_exists"] = registration.FileExists,
+                        },
                     }));
             }
             await Task.Delay(100).ConfigureAwait(false);
