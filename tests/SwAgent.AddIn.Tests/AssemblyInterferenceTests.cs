@@ -124,7 +124,7 @@ public class AssemblyInterferenceTests : AssemblyTestBase
     [Fact]
     public void A_saved_assembly_the_session_marks_as_changed_is_reported_and_not_saved()
     {
-        // #29, the v0.2.0 e2e on SOLIDWORKS 2026 SP4: the interference session marks a saved assembly as having unsaved
+        // #29, the v0.2.0 e2e on SOLIDWORKS 2026 SP4 (again on 2027 SP0, 7.C): the interference session marks a saved assembly as having unsaved
         // changes. The call answers, says so (marked_dirty), and leaves the flag as SOLIDWORKS set it.
         Doc.Document.Dirty = false;
         Asm.DuringInterference = () => Doc.Document.Dirty = true;

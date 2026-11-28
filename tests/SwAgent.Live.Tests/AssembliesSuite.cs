@@ -753,7 +753,7 @@ public sealed class AssembliesSuite : IClassFixture<AssembliesSuiteRun>
         Assert.Equal(Constraint.FullyDefined, dof["mblock-3"].Constraint);
         string Counts(ComponentFreedom f) => $"{f.Constraint} {f.FreeTranslations?.ToString() ?? "?"}+{f.FreeRotations?.ToString() ?? "?"}{(f.Note == null ? "" : $" ({f.Note})")}";
         string report = $"plate-1 {Counts(dof["plate-1"])}; mblock-3 {Counts(dof["mblock-3"])}; {b4} {Counts(dof[b4])}; {p3} {Counts(dof[p3])}; mpin-1 {Counts(dof["mpin-1"])}";
-        // The gap branch (plan 4.C, Task 14): SOLIDWORKS 2026 SP4 answered GetRemainingDOFs Unavailable for mated
+        // The gap branch (plan 4.C, Task 14): SOLIDWORKS 2026 SP4 (and again 2027 SP0, 7.C) answered GetRemainingDOFs Unavailable for mated
         // components, so the constrained state is asserted always, and the counts only where SOLIDWORKS gave them.
         void Free(ComponentFreedom f, int translations, int rotations, string what)
         {
@@ -1062,7 +1062,7 @@ public sealed class AssembliesSuite : IClassFixture<AssembliesSuiteRun>
         request.Steps.Add(new ExplodeStep { Components = { p }, Direction = "z", DistanceMm = 40 });
         request.Steps.Add(new ExplodeStep { Components = { b, p }, Direction = front.Reference!, DistanceMm = 25 });
         request.Steps.Add(new ExplodeStep { Components = { b }, Direction = "x", DistanceMm = 10 });
-        // SOLIDWORKS 2026 SP4 turns a step's components about their own origins, not the axis asked (plan 4.E live run), so a turn is refused.
+        // SOLIDWORKS 2026 SP4 turns a step's components about their own origins, not the axis asked (plan 4.E live run; handled the same on 2027 SP0, not re-measured, 7.C), so a turn is refused.
         var turn = new ExplodeCreateRequest { Document = asm };
         turn.Steps.Add(new ExplodeStep { Components = { b }, Direction = "x", DistanceMm = 10, RotateAbout = hole.Reference!, AngleDeg = 90 });
         var turnRefused = await Refused(() => Call<ExplodeCreateRequest, ExplodeCreateResult>(turn));

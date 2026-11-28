@@ -59,7 +59,7 @@
         },
         "empty": {
           "type": "boolean",
-          "description": "True when it has no steps: what explode.delete or a rolled-back explode.create leaves on SOLIDWORKS 2026 SP4, whose API cannot delete a view. Absent when its steps were not read."
+          "description": "True when it has no steps: what explode.delete or a rolled-back explode.create leaves on SOLIDWORKS, whose API cannot delete a view (2026 SP4 and SOLIDWORKS 2027 SP0). Absent when its steps were not read."
         }
       },
       "required": [

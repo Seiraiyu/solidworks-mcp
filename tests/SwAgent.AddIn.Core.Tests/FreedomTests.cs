@@ -80,4 +80,12 @@ public class FreedomTests
         Assert.Null(f.FreeTranslations);
         Assert.Contains("conflict", f.Note);
     }
+
+    [Fact]
+    public void An_unavailable_answer_names_the_version_it_was_measured_on()
+    {
+        var f = Freedom.Of("pin-1", Constraint.UnderDefined, 1, At, new RemainingDofs { Result = Freedom.Unavailable });
+        Assert.Contains("2026 SP4", f.Note);
+        Assert.Contains(SupportedSolidWorks.MeasuredOn, f.Note);
+    }
 }

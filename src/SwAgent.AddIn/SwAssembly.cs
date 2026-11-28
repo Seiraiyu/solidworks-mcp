@@ -176,7 +176,7 @@ public interface ISwAssembly
     string? AddExplodeStep(ExplodeStepSpec spec, out string tried);
 
     /// <summary>
-    /// Deletes a view of the active configuration's steps, and the view itself when SOLIDWORKS lets it (2026 SP4 does not:
+    /// Deletes a view of the active configuration's steps, and the view itself when SOLIDWORKS lets it (2026 SP4 does not, nor 2027 SP0 in 7.C:
     /// the view is left, empty). True when it has no steps left; <paramref name="tried"/> says how each way of asking went.
     /// </summary>
     bool DeleteExplodedView(string view, out string tried);

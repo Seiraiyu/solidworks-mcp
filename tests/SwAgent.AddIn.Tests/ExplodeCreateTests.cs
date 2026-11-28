@@ -84,6 +84,7 @@ public class ExplodeCreateTests : ExplodeTestBase
         Assert.Equal(ErrorCode.InvalidArgument, e.Code);
         Assert.Equal("/steps/0/rotate_about", e.Error.Details!["field"]);
         Assert.Contains("component.place", e.Message);
+        Assert.Contains(SupportedSolidWorks.MeasuredOn, e.Message);
         Assert.DoesNotContain("explode view", Asm.Calls);
     }
 
@@ -151,6 +152,7 @@ public class ExplodeCreateTests : ExplodeTestBase
         Assert.Equal(ErrorCode.InvalidArgument, e.Code);
         Assert.Equal("/name", e.Error.Details!["field"]);
         Assert.Contains("does not rename exploded views", e.Message);
+        Assert.Contains(SupportedSolidWorks.MeasuredOn, e.Message);
         Assert.Empty(Asm.Views);
         Assert.DoesNotContain("explode view", Asm.Calls);
     }
