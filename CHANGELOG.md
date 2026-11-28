@@ -58,6 +58,8 @@ close SOLIDWORKS and start it again from the 3DEXPERIENCE dashboard so it loads 
   and close it (#10). Sign in before you start an agent.
 - For contributors: some MCP handshake tests fail now and then in CI (#34); a rerun passes. The released binaries are
   not affected.
+- SOLIDWORKS 2027 SP0 crashed once while making a flat-pattern view (`sw_view_flat_pattern`) in testing; on its next
+  start it reported a graphics issue in the last session. It did not happen again on demand (#46).
 
 ### Fixed before release
 
