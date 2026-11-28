@@ -40,6 +40,9 @@ public sealed class SupervisorOptions
     /// <summary>How long the add-in's pipe may take to appear after LoadAddIn.</summary>
     public TimeSpan PipeWait { get; set; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>Reads SOLIDWORKS' version and the tokens, without COM (design 1000).</summary>
+    public IProcessInspector Inspector { get; set; } = SystemProcessInspector.Instance;
+
     /// <summary>
     /// Whether the escape hatch (api.call, sw_api_call) is offered (design 371: on by default; off with
     /// <c>swmcp serve --no-api-call</c> or <c>SWMCP_API_CALL=0</c>). Off, the MCP server does not list the tool and the
@@ -74,7 +77,9 @@ public sealed class Supervisor : IDisposable
         _log = options.Client.Logger;
         _pinned = options.Client.ProcessId;
         var registration = options.Registration ?? throw new ArgumentException("SupervisorOptions.Registration is required");
-        Loader = new AddinLoader(options.SolidWorks, registration, options.Client.Pipes, options.Client.PipeNameFor, _log) { PipeWait = options.PipeWait };
+        Loader = new AddinLoader(options.SolidWorks, registration, options.Client.Pipes, options.Client.PipeNameFor, _log) { PipeWait = options.PipeWait, Inspector = options.Inspector };
+        if (options.Inspector.Self() is { Elevated: true })
+            _log.LogWarning("swmcp runs elevated; a SOLIDWORKS started from the 3DEXPERIENCE dashboard does not, and Windows hides it from an elevated program (elevation_mismatch). Run the MCP client without \"Run as administrator\"");
     }
 
     public AddinLoader Loader { get; }
@@ -309,7 +314,13 @@ public sealed class Supervisor : IDisposable
             }
             catch (SwAgentException e)
             {
-                SetState(e.Code == ErrorCode.SwStarting ? SupervisorState.Starting : IsLoading(e.Error) ? SupervisorState.Loading : SupervisorState.AddinUnavailable, e.Message);
+                SetState(e.Code switch
+                {
+                    ErrorCode.SwStarting => SupervisorState.Starting,
+                    ErrorCode.SwUnsupportedVersion => SupervisorState.Unsupported,
+                    _ when IsLoading(e.Error) => SupervisorState.Loading,
+                    _ => SupervisorState.AddinUnavailable,
+                }, e.Message);
                 throw;
             }
 
@@ -401,6 +412,7 @@ public sealed class Supervisor : IDisposable
             ErrorCode.SwStarting => SupervisorState.Starting,
             ErrorCode.SwCrashed => SupervisorState.Crashed,
             ErrorCode.Busy when IsLoading(error) => SupervisorState.Loading,
+            ErrorCode.SwUnsupportedVersion => SupervisorState.Unsupported,
             _ => SupervisorState.AddinUnavailable,
         };
         if (error.Details != null && error.Details.TryGetValue("process_id", out var pid) && pid is long p) result.ProcessId = (int)p;
