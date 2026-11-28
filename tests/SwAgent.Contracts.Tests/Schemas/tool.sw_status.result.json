@@ -11,9 +11,10 @@
         "loading",
         "ready",
         "crashed",
-        "addin_unavailable"
+        "addin_unavailable",
+        "unsupported"
       ],
-      "description": "not_running, multiple, starting, loading, ready, crashed or addin_unavailable."
+      "description": "not_running, multiple, starting, loading, ready, crashed, addin_unavailable or unsupported."
     },
     "message": {
       "type": "string",
@@ -375,7 +376,9 @@
             "operation_failed",
             "verification_failed",
             "api_error",
-            "sw_starting"
+            "sw_starting",
+            "sw_unsupported_version",
+            "elevation_mismatch"
           ],
           "description": "Stable error code; branch on this."
         },

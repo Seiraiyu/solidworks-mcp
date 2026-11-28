@@ -19,7 +19,8 @@ public static class Protocol
     /// 15: dimensions and annotations: annotation.import, annotation.dimension, annotation.note, annotation.centre_marks, annotation.centre_lines, annotation.datum, annotation.gtol, annotation.list, annotation.set, annotation.delete, drawing.properties; annotation references.
     /// 16: assembly drawings: table.bom, table.read, table.delete, annotation.balloons; view.create and view.set show exploded views; view.entities reads assembly views; table references.
     /// 17: drawing export: export.drawing.
-    public const int Version = 17;
+    /// 18: the add-in is activated through SwAgent.AddIn.Loader; addin.state reports sw_revision, interop_built and interop_loaded; sw_unsupported_version and elevation_mismatch.
+    public const int Version = 18;
 
     public const string PipeNamePrefix = "solidworks-mcp-";
 

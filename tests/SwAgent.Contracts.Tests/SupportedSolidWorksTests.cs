@@ -40,4 +40,16 @@ public class SupportedSolidWorksTests
         Assert.Contains("once its live suites pass", text);
         Assert.Null(SupportedSolidWorks.ReleaseFor(36));
     }
+
+    [Fact]
+    public void The_unsupported_error_carries_what_was_found_and_what_is_supported()
+    {
+        var e = SupportedSolidWorks.UnsupportedError(34, "34.4.0.78", 4242);
+        Assert.Equal(ErrorCode.SwUnsupportedVersion, e.Code);
+        Assert.Equal(SupportedSolidWorks.Refusal(34, "34.4.0.78"), e.Message);
+        Assert.Equal("34.4.0.78", e.Details!["found"]);
+        Assert.Equal(4242L, e.Details["process_id"]);
+        Assert.Equal("solidworks-mcp 0.4.0", e.Details["use_release"]);
+        Assert.Equal(new object?[] { 35L }, ((System.Collections.Generic.List<object?>)e.Details["supported"]!).ToArray());
+    }
 }

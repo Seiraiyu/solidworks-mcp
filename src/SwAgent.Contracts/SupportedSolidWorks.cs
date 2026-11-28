@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using SwAgent.Contracts.Serialization;
 
 namespace SwAgent.Contracts;
 
@@ -35,4 +36,14 @@ public static class SupportedSolidWorks
         if (major > Majors.Max()) return $"{text}; a later release adds it once its live suites pass on it";
         return text;
     }
+
+    /// <summary>sw_unsupported_version for this SOLIDWORKS.</summary>
+    public static SwAgentError UnsupportedError(int major, string found, int? processId) =>
+        new SwAgentError(ErrorCode.SwUnsupportedVersion, Refusal(major, found), new JsonObject
+        {
+            ["process_id"] = processId == null ? null : (object)(long)processId.Value,
+            ["found"] = found,
+            ["supported"] = Majors.Select(m => (object?)(long)m).ToList(),
+            ["use_release"] = ReleaseFor(major),
+        });
 }

@@ -8,9 +8,9 @@ namespace SwAgent.Contracts.Tests;
 public class DrawingExportContractTests
 {
     [Fact]
-    public void Protocol_17_speaks_drawing_export()
+    public void Protocol_17_on_speaks_drawing_export()
     {
-        Assert.Equal(17, Protocol.Version);
+        Assert.True(Protocol.Version >= 17, $"protocol {Protocol.Version} speaks drawing export from 17 on");
     }
 
     [Fact]

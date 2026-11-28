@@ -30,7 +30,7 @@ public class ServerToolCatalogTests
     public void Supervisor_states_have_snake_case_wire_names()
     {
         Assert.Equal(
-            new[] { "not_running", "multiple", "starting", "loading", "ready", "crashed", "addin_unavailable" },
+            new[] { "not_running", "multiple", "starting", "loading", "ready", "crashed", "addin_unavailable", "unsupported" },
             Enum.GetValues(typeof(SupervisorState)).Cast<SupervisorState>().Select(s => WireNames.ForEnum(s)).ToArray());
     }
 }

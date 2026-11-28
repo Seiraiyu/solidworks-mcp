@@ -96,6 +96,9 @@ public enum SupervisorState
 
     /// <summary>SOLIDWORKS is ready but the add-in could not be reached or loaded; error says why.</summary>
     AddinUnavailable,
+
+    /// <summary>The running SOLIDWORKS is a version this release does not support; error says which.</summary>
+    Unsupported,
 }
 
 [ServerTool("sw_status", typeof(SwStatusResult))]
@@ -107,7 +110,7 @@ public sealed class SwStatusRequest
 [Description("The state of SOLIDWORKS as the server sees it.")]
 public sealed class SwStatusResult
 {
-    [Description("not_running, multiple, starting, loading, ready, crashed or addin_unavailable.")]
+    [Description("not_running, multiple, starting, loading, ready, crashed, addin_unavailable or unsupported.")]
     public SupervisorState State { get; set; }
 
     [Required]
