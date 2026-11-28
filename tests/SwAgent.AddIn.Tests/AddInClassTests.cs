@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Runtime.InteropServices;
+using SwAgent.AddIn.Core;
 using SwAgent.Contracts;
 using Xunit;
 
@@ -9,14 +10,15 @@ namespace SwAgent.AddIn.Tests;
 public class AddInClassTests
 {
     [Fact]
-    public void The_COM_identity_matches_the_contracts()
+    public void The_add_in_is_the_loaders_entry_and_not_a_COM_class()
     {
         var type = typeof(SwAgentAddIn);
-        Assert.Equal(AddInIdentity.ClassName, type.FullName);
-        Assert.Equal(AddInIdentity.AssemblyFileName, type.Assembly.ManifestModule.Name);
-        Assert.Equal(new Guid(AddInIdentity.Clsid), type.GUID);
-        Assert.Equal(AddInIdentity.ProgId, ((ProgIdAttribute)type.GetCustomAttributes(typeof(ProgIdAttribute), false).Single()).Value);
-        Assert.True(((ComVisibleAttribute)type.GetCustomAttributes(typeof(ComVisibleAttribute), false).Single()).Value);
+        Assert.Equal(AddInEntry.ClassName, type.FullName);
+        Assert.Equal(AddInEntry.AssemblyFileName, type.Assembly.ManifestModule.Name);
+        Assert.True(typeof(IAddInEntry).IsAssignableFrom(type));
+        Assert.Empty(type.GetCustomAttributes(typeof(GuidAttribute), false));
+        Assert.Empty(type.GetCustomAttributes(typeof(ProgIdAttribute), false));
+        Assert.NotNull(type.GetConstructor(Type.EmptyTypes));
     }
 
     [Fact]

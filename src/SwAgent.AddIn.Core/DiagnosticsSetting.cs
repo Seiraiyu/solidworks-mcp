@@ -1,6 +1,6 @@
 using Microsoft.Win32;
 
-namespace SwAgent.AddIn;
+namespace SwAgent.AddIn.Core;
 
 /// <summary>Whether diag.* operations may run: HKCU\Software\solidworks-mcp, value Diagnostics = 1, read once at load.</summary>
 public static class DiagnosticsSetting
