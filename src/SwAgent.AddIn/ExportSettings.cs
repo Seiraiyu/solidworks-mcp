@@ -48,7 +48,8 @@ public static class ExportSettings
         list.Add(Integer(nameof(swUserPreferenceIntegerValue_e.swExportStlUnits), (int)swUserPreferenceIntegerValue_e.swExportStlUnits, (int)swLengthUnit_e.swMM));
         // Without a resolution the user's own mesh settings are used and never touched. With one, it is set for the
         // call, unless the user's is custom: SOLIDWORKS does not take swSTLQuality = 3 through its API (3.E live run,
-        // round 3, on 2026 SP4; 7.B probe on 2027 SP0: not taken), so a custom resolution changed for the call could never be put back.
+        // round 3, on 2026 SP4; 7.B probe on 2027 SP0: not taken), so a custom resolution changed for the call could
+        // never be put back.
         if (o.Resolution != null)
         {
             var quality = o.Resolution == MeshResolution.Coarse ? swSTLQuality_e.swSTLQuality_Coarse : swSTLQuality_e.swSTLQuality_Fine;

@@ -103,9 +103,9 @@ public sealed class ExportFlatPatternOperation : Operation<ExportFlatPatternRequ
         }
 
         var after = doc.Info();
-        // The 6.D live run: on SOLIDWORKS 2026 SP4, ExportToDWG2 marks a saved part as having unsaved changes, and the
-        // API has no call to clear the flag. That is reported (marked_dirty), never undone by saving the user's file;
-        // the path and the state are still verified, a flag cleared (a save) still fails, and since the flag no longer
+        // Measured: on SOLIDWORKS 2026 SP4 (6.D live run) ExportToDWG2 marked a saved part as having unsaved changes; on
+        // 2027 SP0 (7.B live run) ExportToDWG2 (DXF and DWG) and ExportFlatPatternView both marked it. The API has no
+        // call to clear the flag. That is reported (marked_dirty), never undone by saving the user's file; the path and the state are still verified, a flag cleared (a save) still fails, and since the flag no longer
         // guards the part, its volume, bend count and cut-list flat size are measured again and must be what they were.
         bool markedDirty = !before.Dirty && after.Dirty;
         ExportPartOperation.Unchanged(before, markedDirty ? Clean(after) : after);
