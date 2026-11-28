@@ -3,30 +3,70 @@
 Each release of solidworks-mcp. The version numbers follow semantic versioning; until 1.0.0 a minor version may change
 tools and their parameters.
 
-## Unreleased
+## 0.5.0 (2026-11-28)
+
+The SOLIDWORKS 2027 release: solidworks-mcp now runs on SOLIDWORKS 2027, on any service pack, and no longer on
+SOLIDWORKS 2026 SP4 (stay on 0.4.0 for that; this release answers `sw_unsupported_version` there). Every live suite
+passes on SOLIDWORKS 2027 SP0, and every behaviour 0.4.0 measured on 2026 SP4 was measured again. No tool was added
+or removed. The add-in and swmcp speak protocol 18 (0.4.0 spoke 17). Upgrade SOLIDWORKS to 2027, install 0.5.0, then
+close SOLIDWORKS and start it again from the 3DEXPERIENCE dashboard so it loads the new add-in.
+
+### SOLIDWORKS 2027
 
 - SOLIDWORKS 2027 is supported, on any service pack; SOLIDWORKS 2026 SP4 is not (use 0.4.0). The add-in is now
   started by a small loader (`SwAgent.AddIn.Loader.dll`) that binds it to the running SOLIDWORKS' own API
-  libraries (#39). Protocol 18.
+  libraries (#39).
 - `sw_unsupported_version` (exit 16) when SOLIDWORKS is a version this release does not support; `sw_status` says
   `unsupported`.
 - `elevation_mismatch` (exit 17) instead of `sw_starting` forever when swmcp runs elevated and SOLIDWORKS does not (#38).
 - A load that never brings up the add-in's pipe now ends in `addin_not_loaded` within about a minute, and says
   whether SOLIDWORKS activated the add-in at all (#39).
 - `addin.state` reports `sw_revision`, `interop_built` and `interop_loaded`.
+- Behaviours measured on 2026 SP4 were measured again on 2027 SP0, and messages, tool descriptions and the README
+  say what 2027 showed.
+
+### Changed
+
 - `sw_api_call` also refuses `AddIns`, the macro feature's `MacroFileName`, `PropertyManagerHandleMacroFileName` and
   `SecurityHandleMacroFileName`, and `ShowBatchSaveTo3DExperienceDlg` (they run code), found by sweeping the 2027 API.
-- Every live suite passes on SOLIDWORKS 2027 SP0, and the canary was run on it. Behaviours measured on 2026 SP4 were
-  measured again, and messages, tool descriptions and the README say what 2027 showed.
 - `sw_api_call` passes a JSON `null` for an interface-typed argument as a null object, which SOLIDWORKS takes (it
   refused an empty value, for example `SelectByID2`'s `Callout`).
 - `sw_sheetmetal_fold` folds a cut that reaches past a bend into the side that turns: SOLIDWORKS 2027 makes that Fold,
   and the fold's checks hold for it.
-- Teardrop and rolled hems stay refused. SOLIDWORKS 2027 makes a rolled hem through its API, and a later release adds
-  it (#42).
 - `sw_document_open` of an assembly with missing component files: SOLIDWORKS 2027 then asks to locate them, which
   2026 SP4 did not. The add-in cancels that prompt, so the components stay missing as before, and adds
   `missing_references_prompt_cancelled` to `warnings`.
+
+### Known limits
+
+- Drawings: sheets, views, annotations and tables are named by name (SOLIDWORKS gives them no persistent id), so a
+  renamed one no longer resolves; no sheet-format or title-block geometry editing, automatic dimensioning,
+  broken-out, half or aligned sections, auxiliary, crop or break views, or hole, revision or weldment tables
+  (`sw_api_call` reaches them); a bill with a component excluded by hand is refused; projected, section and detail
+  views are not shown exploded; a DWG is checked by its header and size only.
+- Assemblies: no editing a component in the assembly's context; no advanced or mechanical mates, mirrored components,
+  subassembly forming or dissolving, component replacement or Pack and Go (`sw_api_call` reaches them);
+  `sw_assembly_dof` counts free motion only for fixed, fully defined and unmated components; an exploded view cannot
+  be renamed or deleted through SOLIDWORKS' API, so `sw_explode_delete` leaves it empty, and a step cannot be turned.
+- Sheet metal: teardrop and rolled hems stay refused (SOLIDWORKS 2027 makes a rolled hem through its API, and a later
+  release adds it, #42); no corners, jogs, lofted bends, cross breaks, rips, gussets, tabs and slots, vents, forming
+  tools, bend or gauge tables, or more than one sheet-metal body.
+- SOLIDWORKS 2027 (any service pack), started from the 3DEXPERIENCE dashboard; tested on 2027 SP0. swmcp never
+  starts SOLIDWORKS.
+- The binaries are not signed.
+- The dialog watcher can match a 3DEXPERIENCE sign-in window that opens while it is looking for another dialog,
+  and close it (#10). Sign in before you start an agent.
+- For contributors: some MCP handshake tests fail now and then in CI (#34); a rerun passes. The released binaries are
+  not affected.
+- SOLIDWORKS 2027 SP0 crashed once while making a flat-pattern view (`sw_view_flat_pattern`) in testing; on its next
+  start it reported a graphics issue in the last session. It did not happen again on demand (#46).
+
+### Fixed before release
+
+- `sw_view_flat_pattern`: a view SOLIDWORKS 2027 once drew off the part's flat size (100 x 60 for a 100 x 83.28 flat)
+  is now rebuilt and read again once before it is refused, and a part the call opened is closed without saving when
+  SOLIDWORKS keeps the `DefaultSM-FLAT-PATTERN` configuration it added, so the part is never left changed. Why
+  SOLIDWORKS drew it so is not known (#45).
 
 ## 0.4.0 (2026-11-14)
 

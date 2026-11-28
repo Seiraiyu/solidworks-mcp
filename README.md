@@ -185,7 +185,7 @@ You need Windows and SOLIDWORKS 2027 (any service pack), started from the 3DEXPE
 1. Download `solidworks-mcp-<version>-win-x64.zip` from the [releases](https://github.com/Seiraiyu/solidworks-mcp/releases), and check it against the `.sha256` file beside it:
 
    ```powershell
-   (Get-FileHash .\solidworks-mcp-0.4.0-win-x64.zip -Algorithm SHA256).Hash
+   (Get-FileHash .\solidworks-mcp-0.5.0-win-x64.zip -Algorithm SHA256).Hash
    ```
 
 2. Unzip it anywhere, such as your Downloads folder.
@@ -239,7 +239,7 @@ Or in a project's `.mcp.json`:
 {
   "mcpServers": {
     "solidworks": {
-      "command": "C:\\Users\\<you>\\AppData\\Local\\solidworks-mcp\\app\\0.4.0\\swmcp.exe",
+      "command": "C:\\Users\\<you>\\AppData\\Local\\solidworks-mcp\\app\\0.5.0\\swmcp.exe",
       "args": ["serve"]
     }
   }

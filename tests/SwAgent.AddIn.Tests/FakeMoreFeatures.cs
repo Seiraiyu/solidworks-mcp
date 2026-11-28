@@ -266,5 +266,8 @@ sealed partial class FakeDocument
         return true;
     }
 
-    public bool DeleteConfiguration(string name) => name != Active && Configurations.Remove(name);
+    /// <summary>When true, DeleteConfiguration answers false and leaves the configuration (#45: SOLIDWORKS kept DefaultSM-FLAT-PATTERN).</summary>
+    public bool DeleteConfigurationFails { get; set; }
+
+    public bool DeleteConfiguration(string name) => !DeleteConfigurationFails && name != Active && Configurations.Remove(name);
 }

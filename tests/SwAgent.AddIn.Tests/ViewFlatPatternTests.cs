@@ -112,14 +112,76 @@ public class ViewFlatPatternTests : DrawingTestBase
         Assert.Empty(Drw.ViewNames("Sheet1"));
     }
 
+    /// <summary>A 100 × 80 outline, as the polyline numbers a view's Drawn holds (the #45 run drew 100 × 60 for 100 × 83.28).</summary>
+    static List<double> OffTheFlatSize() => new List<double> { 1, 0, 0, 1, 2, 3, 4, 5, 2, -0.05, -0.04, 0, 0.05, 0.04, 0 };
+
     [Fact]
-    public void A_view_drawn_off_the_flat_size_is_rolled_back()
+    public void A_view_drawn_off_the_flat_size_is_rolled_back_after_one_rebuild_and_read_again()
     {
         var tab = Tab();
-        Drw.AfterCreate = v => v.Drawn = new List<double> { 1, 0, 0, 1, 2, 3, 4, 5, 2, -0.05, -0.04, 0, 0.05, 0.04, 0 };
+        Drw.AfterCreate = v => v.Drawn = OffTheFlatSize();
         var e = Fails(() => Flat(tab.Document.Path!));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
         Assert.Equal("extents", e.Error.Details!["check"]);
         Assert.Contains("100 × 80 mm", (string)e.Error.Details["measured"]!);
+        Assert.Equal(true, e.Error.Details["rebuilt"]);
+        Assert.Contains("after a rebuild", e.Message);
+        Assert.Single(Doc.Rebuilds);
+        Assert.Empty(Drw.ViewNames("Sheet1"));
+    }
+
+    [Fact]
+    public void A_view_drawn_off_the_flat_size_that_a_rebuild_redraws_at_it_is_kept()
+    {
+        // #45 (v0.5.0 e2e, 2027 SP0): a flat-pattern view once read back 100 × 60 for a 100 × 83.28 flat, and drew it
+        // right on the next run. One rebuild and a second read before refusing.
+        var tab = Tab();
+        FakeView? made = null;
+        List<double>? right = null;
+        Drw.AfterCreate = v => { made = v; right = v.Drawn; v.Drawn = OffTheFlatSize(); };
+        Doc.OnRebuild = () => { if (made != null) made.Drawn = right; };
+        var r = Flat(tab.Document.Path!);
+        Assert.Equal(100, r.View.Extents!.Max.X - r.View.Extents.Min.X, 4);
+        Assert.Equal(83.2832, r.View.Extents.Max.Y - r.View.Extents.Min.Y, 4);
+        Assert.Single(Doc.Rebuilds);
+    }
+
+    [Fact]
+    public void A_view_drawn_at_the_flat_size_is_not_rebuilt()
+    {
+        var tab = Tab();
+        Flat(tab.Document.Path!);
+        Assert.Empty(Doc.Rebuilds);
+    }
+
+    [Fact]
+    public void A_part_opened_for_the_view_whose_added_configuration_SOLIDWORKS_keeps_is_closed_without_saving_on_rollback()
+    {
+        // #45: SOLIDWORKS did not delete the DefaultSM-FLAT-PATTERN it added, and the tab was left changed. A part the
+        // operation opened is closed without saving instead, which discards the configuration with it.
+        var tab = Tab(open: false);
+        Drw.FlatPatternChangesPart = true;
+        tab.DeleteConfigurationFails = true;
+        Drw.AfterCreate = v => v.Drawn = OffTheFlatSize();
+        var e = Fails(() => Flat(tab.Document.Path!));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Equal("extents", e.Error.Details!["check"]);
+        Assert.DoesNotContain("rolling it back failed", e.Message);
+        Assert.Contains("tab.SLDPRT", Sw.ClosedTitles);
+        Assert.Empty(Drw.ViewNames("Sheet1"));
+    }
+
+    [Fact]
+    public void A_part_that_was_already_open_is_never_closed_when_its_added_configuration_stays()
+    {
+        var tab = Tab();
+        Drw.FlatPatternChangesPart = true;
+        tab.DeleteConfigurationFails = true;
+        Drw.AfterCreate = v => v.Drawn = OffTheFlatSize();
+        var e = Fails(() => Flat(tab.Document.Path!));
+        Assert.Contains("rolling it back failed", e.Message);
+        Assert.Contains("DefaultSM-FLAT-PATTERN", e.Message);
+        Assert.DoesNotContain("tab.SLDPRT", Sw.ClosedTitles);
     }
 
     [Fact]

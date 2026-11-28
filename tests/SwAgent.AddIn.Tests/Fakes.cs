@@ -193,9 +193,13 @@ sealed partial class FakeDocument : ISwDocument
     /// <summary>Rebuild errors the next rebuild adds to <see cref="Problems"/>.</summary>
     public List<RebuildItem> ProblemsAfterRebuild { get; } = new List<RebuildItem>();
 
+    /// <summary>Run by each Rebuild, as SOLIDWORKS redraws what a rebuild redraws.</summary>
+    public Action? OnRebuild { get; set; }
+
     public bool Rebuild(bool force)
     {
         Rebuilds.Add(force);
+        OnRebuild?.Invoke();
         Problems.AddRange(ProblemsAfterRebuild);
         ProblemsAfterRebuild.Clear();
         return RebuildSucceeds;
