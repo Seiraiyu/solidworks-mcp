@@ -3,6 +3,19 @@
 Each release of solidworks-mcp. The version numbers follow semantic versioning; until 1.0.0 a minor version may change
 tools and their parameters.
 
+## Unreleased
+
+- SOLIDWORKS 2027 is supported, on any service pack; SOLIDWORKS 2026 SP4 is not (use 0.4.0). The add-in is now
+  started by a small loader (`SwAgent.AddIn.Loader.dll`) that binds it to the running SOLIDWORKS' own API
+  libraries (#39). Protocol 18.
+- `sw_unsupported_version` (exit 16) when SOLIDWORKS is a version this release does not support; `sw_status` says
+  `unsupported`.
+- `elevation_mismatch` (exit 17) instead of `sw_starting` forever when swmcp runs elevated and SOLIDWORKS does not (#38).
+- A load that never brings up the add-in's pipe now ends in `addin_not_loaded` within about a minute, and says
+  whether SOLIDWORKS activated the add-in at all (#39).
+- `addin.state` reports `sw_revision`, `interop_built` and `interop_loaded`.
+- `sw_api_call` also refuses `AddIns`, the macro feature's `MacroFileName`, `PropertyManagerHandleMacroFileName` and
+  `SecurityHandleMacroFileName`, and `ShowBatchSaveTo3DExperienceDlg` (they run code), found by sweeping the 2027 API.
 ## 0.4.0 (2026-11-14)
 
 The drawings release: an agent can now make a drawing of a saved part or assembly, from its sheets and views to its
