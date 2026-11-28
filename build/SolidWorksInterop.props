@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <SolidWorksInteropDir Condition="'$(SolidWorksInteropDir)' == ''">$(MSBuildThisFileDirectory)..\lib\solidworks\2026-sp4\</SolidWorksInteropDir>
+    <SolidWorksInteropDir Condition="'$(SolidWorksInteropDir)' == ''">$(MSBuildThisFileDirectory)..\lib\solidworks\2027-sp0\</SolidWorksInteropDir>
     <!-- The add-in never ships these: SOLIDWORKS loads its own. Only test projects copy them, to load the add-in's types. -->
     <SolidWorksInteropPrivate Condition="'$(SolidWorksInteropPrivate)' == ''">false</SolidWorksInteropPrivate>
   </PropertyGroup>

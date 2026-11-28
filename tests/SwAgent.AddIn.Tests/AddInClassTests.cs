@@ -39,4 +39,12 @@ public class AddInClassTests
         Assert.True(DiagnosticsSetting.Enabled(root));
         Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(root.Name.Substring(@"HKEY_CURRENT_USER\".Length));
     }
+
+    [Fact]
+    public void The_interop_the_add_in_references_is_a_supported_major()
+    {
+        var interop = typeof(SwAgentAddIn).Assembly.GetReferencedAssemblies().Single(a => a.Name == "SolidWorks.Interop.sldworks");
+        Assert.True(SupportedSolidWorks.IsSupported(interop.Version.Major),
+            $"the add-in is built against {interop.FullName}, whose major {interop.Version.Major} is not in SupportedSolidWorks.Majors");
+    }
 }
