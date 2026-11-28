@@ -1052,7 +1052,10 @@ public sealed partial class DrawingsSuite : IClassFixture<DrawingsSuiteRun>
         Assert.Equal(1, t.Rows.Single(r => string.Equals(r.Path, Pin, StringComparison.OrdinalIgnoreCase)).Quantity);
         Unmarked(bom.Change.Models);
         Made["bom"] = t.Reference!;
-        return $"{t.Name} ({t.Feature}) in {took.TotalMilliseconds:0} ms on {t.Sheet}, view {t.View ?? "none"}, at {t.Position}: columns {string.Join(" | ", t.Columns)}; rows {string.Join("; ", t.Rows.Select(r => $"{r.ItemNumber}: {string.Join(" | ", r.Cells)} ({string.Join(", ", r.Components)})"))}";
+        // 7.C probe, report only: does SOLIDWORKS 2027 give a table an id (GetPersistReference3)? api.call answers an
+        // object as its ref when SOLIDWORKS can persist it, else only its interface's name. The bill is on the sheet's view.
+        var table = await Call<ApiCallRequest, ApiCallResult>(new ApiCallRequest { Document = Drawing, Target = "document", Member = "GetFirstView.GetFirstTableAnnotation", Rebuild = false });
+        return $"{t.Name} ({t.Feature}) in {took.TotalMilliseconds:0} ms on {t.Sheet}, view {t.View ?? "none"}, at {t.Position}: columns {string.Join(" | ", t.Columns)}; rows {string.Join("; ", t.Rows.Select(r => $"{r.ItemNumber}: {string.Join(" | ", r.Cells)} ({string.Join(", ", r.Components)})"))}; report only, the sheet view's first table through api.call: {JsonCodec.Serialize(table.Result)} (a ref means GetPersistReference3 gave an id)";
     });
 
     [SkippableFact, Step(34)]
