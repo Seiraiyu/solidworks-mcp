@@ -96,6 +96,9 @@ public sealed class AddinLoader
     /// <summary>How long the message filter retries a LoadAddIn that SOLIDWORKS rejects as busy.</summary>
     public TimeSpan ComBound { get; set; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>Reads SOLIDWORKS' version and token without COM (design 1000).</summary>
+    public IProcessInspector Inspector { get; set; } = SystemProcessInspector.Instance;
+
     /// <summary>The longest a readiness probe may take (never longer than the caller's deadline).</summary>
     public TimeSpan ProbeBound { get; set; } = TimeSpan.FromSeconds(10);
 
@@ -123,7 +126,7 @@ public sealed class AddinLoader
 
     /// <summary>
     /// Makes sure the add-in serves process <paramref name="processId"/> before <paramref name="deadlineUtc"/>. Throws
-    /// sw_starting while SOLIDWORKS is starting; addin_not_loaded when the add-in is not registered or its pipe never
+    /// sw_unsupported_version when its sldworks.exe is a version this release does not support; sw_starting while SOLIDWORKS is starting; addin_not_loaded when the add-in is not registered or its pipe never
     /// appears; api_error when LoadAddIn fails; busy (started false, loading true) when the deadline ends while the add-in
     /// is still loading, or when SOLIDWORKS was too busy to take LoadAddIn.
     /// </summary>
@@ -140,6 +143,7 @@ public sealed class AddinLoader
         }
         if (load == null)
         {
+            CheckVersion(processId);
             string path = RegisteredPath();
             var readiness = await ProbeAsync(processId, deadlineUtc).ConfigureAwait(false);
             if (!readiness.Ready)
@@ -175,6 +179,21 @@ public sealed class AddinLoader
                 $"the add-in is still loading into SOLIDWORKS (process {processId}); nothing was run, so call again",
                 new JsonObject { ["process_id"] = (long)processId, ["started"] = false, ["loading"] = true });
         }
+    }
+
+    /// <summary>sw_unsupported_version when sldworks.exe's major is not supported; nothing when it is, or cannot be read.</summary>
+    /// <remarks>The refusal is not remembered: the version of a running process cannot change.</remarks>
+    void CheckVersion(int processId)
+    {
+        var version = Inspector.ImageVersion(processId);
+        if (version == null)
+        {
+            _log.LogWarning("could not read the version of SOLIDWORKS process {Pid}; loading the add-in, which checks it again", processId);
+            return;
+        }
+        if (SupportedSolidWorks.IsSupported(version.Major)) return;
+        _log.LogError("SOLIDWORKS process {Pid} is {Version}, which this release does not support; the add-in is not loaded", processId, version);
+        throw new SwAgentException(SupportedSolidWorks.UnsupportedError(version.Major, version.ToString(), processId));
     }
 
     /// <summary>The registered add-in DLL; throws addin_not_loaded, saying to run swmcp addin register, when there is none.</summary>

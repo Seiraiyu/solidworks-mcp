@@ -12,10 +12,11 @@ public class AddinLoaderTests
 {
     static DateTime Soon => DateTime.UtcNow.AddSeconds(10);
 
-    static AddinLoader Loader(FakeAttach attach, Func<bool> pipeUp, FakeRegistration? registration = null) =>
+    static AddinLoader Loader(FakeAttach attach, Func<bool> pipeUp, FakeRegistration? registration = null, FakeInspector? inspector = null) =>
         new AddinLoader(attach, registration ?? new FakeRegistration(), new FakePipes(n => n == "solidworks-mcp-7" && pipeUp()))
         {
             PipeWait = TimeSpan.FromMilliseconds(300),
+            Inspector = inspector ?? new FakeInspector(),
         };
 
     [Fact]
@@ -217,5 +218,30 @@ public class AddinLoaderTests
         public bool IsHung(int processId) => false;
 
         public int LoadAddIn(int processId, string dllPath) => throw new InvalidOperationException("must not load");
+    }
+
+    [Theory]
+    [InlineData(34, "solidworks-mcp 0.4.0")]
+    [InlineData(36, "once its live suites pass")]
+    public async Task An_unsupported_SOLIDWORKS_is_refused_before_LoadAddIn(int major, string says)
+    {
+        var attach = new FakeAttach((_, _) => throw new InvalidOperationException("must not load"));
+        var inspector = new FakeInspector { Version = new Version(major, 4, 0, 78) };
+        var e = await Assert.ThrowsAsync<SwAgentException>(() => Loader(attach, () => false, inspector: inspector).EnsureLoadedAsync(7, Soon));
+        Assert.Equal(ErrorCode.SwUnsupportedVersion, e.Code);
+        Assert.Contains(says, e.Message);
+        Assert.Equal($"{major}.4.0.78", e.Error.Details!["found"]);
+        Assert.Equal(7L, e.Error.Details["process_id"]);
+        Assert.Equal(0, attach.Loads);
+    }
+
+    [Fact]
+    public async Task An_unreadable_version_does_not_stop_the_load()
+    {
+        bool up = false;
+        var attach = new FakeAttach((_, _) => { up = true; return 0; });
+        var result = await Loader(attach, () => up, inspector: new FakeInspector { Version = null }).EnsureLoadedAsync(7, Soon);
+        Assert.Equal(1, attach.Loads);
+        Assert.False(result.AlreadyLoaded);
     }
 }
