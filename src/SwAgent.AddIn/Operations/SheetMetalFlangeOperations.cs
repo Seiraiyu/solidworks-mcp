@@ -388,6 +388,11 @@ public sealed class SheetMetalHemOperation : ModelChangeOperation<SheetMetalHemR
 {
     const string What = "hem";
 
+    /// <summary>What the live runs measured of teardrop and rolled hems through InsertSheetMetalHem2 (6.B on 2026 SP4, 7.B on 2027 SP0).</summary>
+    internal const string HemMeasured =
+        "SOLIDWORKS' InsertSheetMetalHem2 made no teardrop hem on SOLIDWORKS 2026 SP4 or on " + SupportedSolidWorks.MeasuredOn +
+        ", though one is made by hand; it made a rolled hem with no faces on 2026 SP4, " + SupportedSolidWorks.MeasuredOn + " makes the rolled hem, and a later release adds it (issue #<N>)";
+
     HemMaterial? _material;
     string _why = "";
 
@@ -422,9 +427,8 @@ public sealed class SheetMetalHemOperation : ModelChangeOperation<SheetMetalHemR
                 spec.GapMm = FeatureFacts.Length(r.GapMm, "gap_mm", "an open hem");
                 break;
             default:
-                // 6.B live run: through InsertSheetMetalHem2 SOLIDWORKS made no teardrop hem, and a rolled hem with no
-                // faces, though both are made by hand with the same values; refused until a later stage finds the call.
-                throw FeatureFacts.Invalid("kind", $"{kind} hems are not available yet: sheetmetal.hem makes closed and open hems. Nothing was changed");
+                // 6.B live run (2026 SP4) and 7.B (2027 SP0): see HemMeasured. Refused until a later stage proves the call.
+                throw FeatureFacts.Invalid("kind", $"{kind} hems are not available yet: sheetmetal.hem makes closed and open hems ({HemMeasured}). Nothing was changed");
         }
         var position = r.Position ?? BendPosition.MaterialInside;
         if (position == BendPosition.MaterialOutside) throw FeatureFacts.Invalid("position", "a hem's position is material_inside or bend_outside");

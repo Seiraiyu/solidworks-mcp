@@ -155,7 +155,7 @@ public sealed partial class SheetMetalSuite
             Assert.True(made.Change.VolumeAfterMm3 > 12000, $"the {kind} hem added material");
             notes.Add($"{kind}: {made.Feature.Name}, {made.Change.VolumeAfterMm3 - 12000:0.###} mm³ added, {made.Sheet.Bends.Count} bends; {string.Join("; ", made.Checks)}");
         }
-        // 6.B live run: InsertSheetMetalHem2 made no teardrop, and a rolled hem with no faces, though both are made by hand.
+        // 6.B live run: InsertSheetMetalHem2 made no teardrop, and a rolled hem with no faces; the 7.B probe below measures 2027.
         var (tab, _) = await Sheet("hem-refused");
         string edge = await EdgeAt(tab, 50, 60);
         foreach (var hem in new[] { new SheetMetalHemRequest { Kind = HemKind.Teardrop, RadiusMm = 2, AngleDeg = 270 }, new SheetMetalHemRequest { Kind = HemKind.Rolled, RadiusMm = 3, AngleDeg = 200 } })

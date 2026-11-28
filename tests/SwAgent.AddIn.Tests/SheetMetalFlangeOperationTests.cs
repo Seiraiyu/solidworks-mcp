@@ -374,12 +374,13 @@ public class SheetMetalHemTests : SheetMetalFlangeTestBase
     [InlineData(HemKind.Rolled)]
     public void Teardrop_and_rolled_hems_are_refused_at_their_kind_until_SOLIDWORKS_makes_them_through_the_API(HemKind kind)
     {
-        // 6.B live run: InsertSheetMetalHem2 made no teardrop, and a rolled hem with no faces, though both are made by hand.
+        // 6.B live run (2026 SP4) and 7.B (2027 SP0): InsertSheetMetalHem2 through the API, measured; see SheetMetalHemOperation.HemMeasured.
         var doc = Sheet();
         var e = Fails(() => Hem(new SheetMetalHemRequest { Edges = new List<string> { Top(doc) }, Kind = kind, RadiusMm = 3, AngleDeg = 200 }));
         Assert.Equal(ErrorCode.InvalidArgument, e.Code);
         Assert.Equal("kind", e.Error.Details!["field"]);
         Assert.Contains($"{(kind == HemKind.Teardrop ? "teardrop" : "rolled")} hems are not available yet", e.Message);
+        Assert.Contains(SupportedSolidWorks.MeasuredOn, e.Message);
         Assert.Empty(doc.Hems);
     }
 

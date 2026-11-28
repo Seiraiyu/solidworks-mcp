@@ -14,7 +14,7 @@ namespace SwAgent.Live.Tests;
 /// hem and a relief hole cut across the flange's bend, made only through the MCP server's tools, played from
 /// Scenarios/enclosure.transcript.json as an agent would make the calls, and ending with its flat size and a DXF. The
 /// hole sits where the flat bend meets the base, the side that stays put: SOLIDWORKS 2026 SP4 makes no Fold once a cut
-/// reaches into the side that turns (6.C live run). Teardrop and rolled hems are refused, so the hem is closed. The calls
+/// reaches into the side that turns (6.C live run). Teardrop and rolled hems are refused (6.B, and 7.B on 2027), so the hem is closed. The calls
 /// and their answers are kept in the run's enclosure-transcript.jsonl.
 /// </summary>
 public sealed partial class SheetMetalSuite
