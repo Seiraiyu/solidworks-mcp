@@ -46,7 +46,8 @@ public static class ApiCallGuard
 
     /// <summary>
     /// Members refused on any object because they close, reload or replace a document, or release its file, under a
-    /// name the design's list does not give (swept from the 2026 interop); and every member whose name contains Reload.
+    /// name the design's list does not give (swept from the referenced interop (ApiCallGuardSweepTests; 35.0.0.5115 in
+    /// 7.A)); and every member whose name contains Reload.
     /// </summary>
     public static readonly IReadOnlyList<string> ClosesOrReplaces = new[]
     {
@@ -56,15 +57,17 @@ public static class ApiCallGuard
 
     /// <summary>
     /// Members refused on any object because they run code the design's list does not name (owner's answer to Q241,
-    /// swept from the 2026 interop): attached macros, journals, batch processes, callbacks into add-ins, macro features,
-    /// and the add-in objects themselves.
+    /// swept from the referenced interop (ApiCallGuardSweepTests; 35.0.0.5115 in 7.A)): attached macros, journals, batch
+    /// processes, callbacks into add-ins, macro features and the macro files they run, the add-in objects themselves and
+    /// the Add-Ins dialog.
     /// </summary>
     public static readonly IReadOnlyList<string> RunsCode = new[]
     {
         "RunAttachedMacro", "RunJournalCmd", "RunBatchSaveProcess", "CallBack", "AddCallback", "SetAddinCallbackInfo",
         "SetAddinCallbackInfo2", "InsertMacroFeature", "InsertMacroFeature2", "InsertMacroFeature3", "IInsertMacroFeature",
         "IInsertMacroFeature2", "IInsertMacroFeature3", "ToolsMacro", "RunXMLCommand", "WriteJournalToMacro",
-        "EmbedMacroFile", "GetAddInObject",
+        "EmbedMacroFile", "GetAddInObject", "AddIns", "MacroFileName", "PropertyManagerHandleMacroFileName",
+        "SecurityHandleMacroFileName", "ShowBatchSaveTo3DExperienceDlg",
     };
 
     /// <summary>An add-in's own start and stop (ISwAddin), refused on any object: calling them ends a session.</summary>

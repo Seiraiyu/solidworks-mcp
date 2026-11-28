@@ -94,6 +94,11 @@ public class ApiCallGuardTests
     [InlineData("WriteJournalToMacro")]
     [InlineData("EmbedMacroFile")]
     [InlineData("GetAddInObject")]
+    [InlineData("AddIns")]
+    [InlineData("MacroFileName")]
+    [InlineData("PropertyManagerHandleMacroFileName")]
+    [InlineData("SecurityHandleMacroFileName")]
+    [InlineData("ShowBatchSaveTo3DExperienceDlg")]
     public void Every_other_member_that_runs_code_is_refused_on_any_object(string member)
     {
         foreach (var kind in new[] { ApiObjectKind.App, ApiObjectKind.Document, ApiObjectKind.Other })
