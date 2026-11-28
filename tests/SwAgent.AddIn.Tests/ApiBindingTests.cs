@@ -131,6 +131,41 @@ public class ApiBindingTests
         Assert.Equal(new[] { 0.0, 0.0, 0.015 }, (double[])outcome.Out[1].Value!);
     }
 
+    /// <summary>A binder whose null interface is a marker, to see where it is used.</summary>
+    sealed class MarkingBinder : LateBinder
+    {
+        public static readonly object Marker = new object();
+
+        public override object? NullInterface() => Marker;
+    }
+
+    [Fact]
+    public void Null_for_an_interface_parameter_goes_as_the_binders_null_interface_and_other_nulls_stay_null()
+    {
+        // 7.B's hem probe: SelectByID2's Callout is an interface, and SOLIDWORKS answers DISP_E_TYPEMISMATCH to an empty
+        // VARIANT there; it takes a null IDispatch. Read from SOLIDWORKS' interop, as SolidWorksBinder reads it.
+        var type = SolidWorksBinder.InterfacesDeclaring("SelectByID2").Single(t => t.Name == "IModelDocExtension");
+        var signature = ApiSignature.Find(type, "SelectByID2")!;
+        var values = ApiValues.Arguments(new MarkingBinder(), new List<object?> { null, "EDGE", 0.05, 0.06, 0.0, false, 0L, null, 0L }, signature, "IModelDocExtension", NoRefs);
+        Assert.True(type.GetMethod("SelectByID2")!.GetParameters()[7].ParameterType.IsInterface);
+        Assert.Same(MarkingBinder.Marker, values[7]);
+        Assert.Null(values[0]);
+
+        // A null for an object parameter, for a ref or out placeholder, and with no signature stays as it was.
+        var untyped = ApiValues.Arguments(new MarkingBinder(), new List<object?> { null }, null, "IModelDocExtension", NoRefs);
+        Assert.Null(untyped[0]);
+        var outcome = ApiCaller.Call(new MarkingBinder(), _doc.Api, "Extension.Counted", new List<object?> { null }, NoRefs);
+        Assert.Equal(3, Assert.Single(outcome.Out).Value);
+    }
+
+    [Fact]
+    public void SOLIDWORKS_takes_a_null_interface_as_a_null_IDispatch()
+    {
+        var wrapper = Assert.IsType<System.Runtime.InteropServices.DispatchWrapper>(new SolidWorksBinder(SwAgent.AddIn.Core.NullLog.Instance).NullInterface());
+        Assert.Null(wrapper.WrappedObject);
+        Assert.Null(new LateBinder().NullInterface());
+    }
+
     [Fact]
     public void Arguments_are_converted_to_the_parameter_types()
     {

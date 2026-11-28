@@ -102,6 +102,9 @@ public class LateBinder
     /// <summary>An array of objects as the API takes one (SOLIDWORKS: each wrapped for IDispatch).</summary>
     public virtual object ObjectArray(object[] items) => items;
 
+    /// <summary>What a JSON null is passed as for a parameter of an interface type (SOLIDWORKS: a null IDispatch).</summary>
+    public virtual object? NullInterface() => null;
+
     /// <summary>
     /// Calls <paramref name="member"/> on <paramref name="target"/> as a method or a property get; ref and out
     /// arguments are written back into <paramref name="args"/>. invalid_argument for an unknown member or arguments
@@ -292,6 +295,9 @@ public static class ApiValues
         if (json is List<object?> list) return ArrayOf(binder, list, type, field, p, signature, resolved);
         if (json == null)
         {
+            // An interface (SelectByID2's Callout, a feature's CustomBendAllowance): SOLIDWORKS answers DISP_E_TYPEMISMATCH
+            // to an empty VARIANT there and takes a null object (7.B's hem probe). Ref and out placeholders stay null.
+            if (type != null && type.IsInterface && !p!.ByRef) return binder.NullInterface();
             if (type == null || !type.IsValueType) return null;
             // A placeholder for a ref or out value (SOLIDWORKS' interop declares its returned values either way).
             if (p!.ByRef) return Activator.CreateInstance(type);
