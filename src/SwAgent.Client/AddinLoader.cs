@@ -103,6 +103,9 @@ public sealed class AddinLoader
     /// <summary>How long the message filter retries a LoadAddIn that SOLIDWORKS rejects as busy.</summary>
     public TimeSpan ComBound { get; set; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>Where the add-in writes its log; tests point it elsewhere.</summary>
+    public string AddinLogDirectory { get; set; } = LogDirectory;
+
     /// <summary>Reads SOLIDWORKS' version and token without COM (design 1000).</summary>
     public IProcessInspector Inspector { get; set; } = SystemProcessInspector.Instance;
 
@@ -298,17 +301,36 @@ public sealed class AddinLoader
         {
             if (returned.Elapsed >= PipeWait)
             {
-                _log.LogError("the add-in's pipe for process {Pid} did not appear after LoadAddIn returned {Result}", processId, result);
-                throw Remember(processId, new SwAgentError(ErrorCode.AddinNotLoaded,
-                    $"SOLIDWORKS (process {processId}) did not start the add-in: LoadAddIn returned {result} and \\\\.\\pipe\\{pipe} " +
-                    $"did not appear within {PipeWait.TotalSeconds:0.#} s; the add-in's log is in {LogDirectory}. " +
-                    "It is not loaded again until sw_reconnect",
+                var activation = AddinLogEvidence.Read(AddinLogDirectory, processId, DateTime.Now);
+                _log.LogError("the add-in's pipe for process {Pid} did not appear after LoadAddIn returned {Result} (activated: {Activated})",
+                    processId, result, activation.Activated);
+                if (activation.Refusal != null)
+                {
+                    throw Remember(processId, new SwAgentError(ErrorCode.SwUnsupportedVersion,
+                        $"the add-in refused SOLIDWORKS (process {processId}): {activation.Refusal}",
+                        new JsonObject { ["process_id"] = (long)processId, ["reason"] = activation.Refusal, ["log_directory"] = AddinLogDirectory }));
+                }
+                var registration = _registration.Read();
+                string message = activation.Activated
+                    ? $"SOLIDWORKS (process {processId}) started the add-in, but it did not open \\\\.\\pipe\\{pipe} within " +
+                      $"{PipeWait.TotalSeconds:0.#} s of LoadAddIn returning {result}; the add-in's log in {AddinLogDirectory} says why. "
+                    : $"SOLIDWORKS (process {processId}) did not activate the add-in: LoadAddIn returned {result}, \\\\.\\pipe\\{pipe} did not " +
+                      $"appear within {PipeWait.TotalSeconds:0.#} s, and the add-in wrote no log line for process {processId} in " +
+                      $"{AddinLogDirectory}. Check the registration with `swmcp addin status`. ";
+                throw Remember(processId, new SwAgentError(ErrorCode.AddinNotLoaded, message + "It is not loaded again until sw_reconnect",
                     new JsonObject
                     {
                         ["process_id"] = (long)processId,
                         ["path"] = path,
                         ["load_addin_result"] = (long)result,
-                        ["log_directory"] = LogDirectory,
+                        ["log_directory"] = AddinLogDirectory,
+                        ["activated"] = activation.Activated,
+                        ["registration"] = new JsonObject
+                        {
+                            ["registered"] = registration.Registered,
+                            ["path"] = registration.Path,
+                            ["file_exists"] = registration.FileExists,
+                        },
                     }));
             }
             await Task.Delay(100).ConfigureAwait(false);

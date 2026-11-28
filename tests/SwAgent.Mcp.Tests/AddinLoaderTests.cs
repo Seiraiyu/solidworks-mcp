@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using SwAgent.Client;
@@ -261,5 +262,34 @@ public class AddinLoaderTests
         Assert.False(loader.IsLoading(7));
         var again = await Assert.ThrowsAsync<SwAgentException>(() => loader.EnsureLoadedAsync(7, far));
         Assert.Equal(e.Message, again.Message);
+    }
+
+    [Fact]
+    public async Task A_pipe_that_never_appears_says_whether_SOLIDWORKS_activated_the_addin()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "swagent-loader-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var loader = Loader(new FakeAttach((_, _) => 0), () => false);
+            loader.AddinLogDirectory = dir;
+            var e = await Assert.ThrowsAsync<SwAgentException>(() => loader.EnsureLoadedAsync(7, Soon));
+            Assert.Equal(ErrorCode.AddinNotLoaded, e.Code);
+            Assert.Contains("did not activate the add-in", e.Message);
+            Assert.Equal(false, e.Error.Details!["activated"]);
+            Assert.Equal(@"C:\addin\SwAgent.AddIn.dll", ((JsonObject)e.Error.Details["registration"]!)["path"]);
+
+            loader.Forget(7);
+            File.WriteAllText(Path.Combine(dir, $"addin-{DateTime.Now:yyyyMMdd}.log"),
+                "x INFO  [1] loader: ConnectToSW (process 7, sldworks 35.0.0.5115, loader 0.5.0)\r\n" +
+                "x ERROR [1] loader: refused (process 7): solidworks-mcp supports SOLIDWORKS 2027; this SOLIDWORKS is SOLIDWORKS 2028 (36.0.0.1)\r\n");
+            var refused = await Assert.ThrowsAsync<SwAgentException>(() => loader.EnsureLoadedAsync(7, Soon));
+            Assert.Equal(ErrorCode.SwUnsupportedVersion, refused.Code);
+            Assert.Contains("SOLIDWORKS 2028 (36.0.0.1)", refused.Message);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
     }
 }
