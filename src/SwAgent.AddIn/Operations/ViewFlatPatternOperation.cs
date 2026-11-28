@@ -96,13 +96,21 @@ public sealed class ViewFlatPatternOperation : DrawingChangeOperation<ViewFlatPa
         var added = part.ConfigurationNames().Except(before, StringComparer.OrdinalIgnoreCase).ToList();
         if (added.Count > 0)
         {
+            bool closesAfter = opened;
             tx.Edited(new ChangedItem { Name = info.Title, Property = "configurations", Before = string.Join(", ", before), After = string.Join(", ", part.ConfigurationNames()) }, () =>
             {
-                foreach (string c in added)
+                var kept = added.Where(c => part.ConfigurationNames().Contains(c, StringComparer.OrdinalIgnoreCase) && !part.DeleteConfiguration(c)).ToList();
+                if (kept.Count == 0) return;
+                // #45 (v0.5.0 e2e, 2027 SP0): SOLIDWORKS kept the DefaultSM-FLAT-PATTERN it added. A part this call opened
+                // is closed next in the rollback (the open step, recorded before this one) without saving, which discards
+                // the configuration with it, so the part is never left changed. A part that was open before is the
+                // user's: it is not closed, and the rollback says what stayed.
+                if (closesAfter)
                 {
-                    if (part.ConfigurationNames().Contains(c, StringComparer.OrdinalIgnoreCase) && !part.DeleteConfiguration(c))
-                        throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not delete the configuration {c} it added to {info.Title}");
+                    context.Log.Warn($"view.flat_pattern: SOLIDWORKS did not delete {string.Join(", ", kept)} from {info.Title}; the part it opened for the view is closed without saving, which discards it");
+                    return;
                 }
+                throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not delete the configuration {string.Join(", ", kept)} it added to {info.Title}");
             });
         }
         MadeView(doc, drawing, tx, name);
@@ -149,15 +157,25 @@ public sealed class ViewFlatPatternOperation : DrawingChangeOperation<ViewFlatPa
         if (notes != (request.BendNotes != false)) throw ViewCreateOperation.Failed(name, "bend_notes", request.BendNotes != false ? "shown" : "hidden", notes ? "shown" : "hidden");
         int lines = drawing.BendLines(name);
         if (lines != _flat.Bends) throw ViewCreateOperation.Failed(name, "bend_lines", $"{_flat.Bends} (one per bend)", lines.ToString());
-        var drawn = DrawingReader.Extents(drawing, facts) ?? throw ViewCreateOperation.Failed(name, "extents", "the flat pattern drawn", "nothing drawn");
-        double w = ViewGeometry.Width(drawn), h = ViewGeometry.Height(drawn);
         double longSide = Math.Max(_flat.LengthMm, _flat.WidthMm) * s, shortSide = Math.Min(_flat.LengthMm, _flat.WidthMm) * s;
         double tolerance = ViewGeometry.PositionToleranceMm + _roundingMm * s;
-        if (Math.Abs(Math.Max(w, h) - longSide) > tolerance || Math.Abs(Math.Min(w, h) - shortSide) > tolerance)
+        string? off = OffTheFlat(drawing, facts, name, longSide, shortSide, tolerance);
+        if (off != null)
         {
-            throw ViewCreateOperation.Failed(name, "extents",
-                FormattableString.Invariant($"{longSide:0.####} × {shortSide:0.####} mm within {tolerance:0.####} (the flat size {_flat.LengthMm:0.####} × {_flat.WidthMm:0.####} × {s:0.####})"),
-                FormattableString.Invariant($"{Math.Max(w, h):0.####} × {Math.Min(w, h):0.####} mm ({drawn})"));
+            // #45 (v0.5.0 e2e, 2027 SP0): a flat-pattern view once read back 100 × 60 for the tab's 100 × 83.28 flat, and
+            // drew it right on the next run; the cause is not known. One rebuild of the drawing and a second read before
+            // the view is refused.
+            doc.Rebuild(true);
+            var again = drawing.ReadView(name) ?? throw ViewCreateOperation.Failed(name, "exists", "the view on its sheet after a rebuild", "no such view");
+            off = OffTheFlat(drawing, again, name, longSide, shortSide, tolerance);
+            if (off != null)
+            {
+                var e = ViewCreateOperation.Failed(name, "extents",
+                    FormattableString.Invariant($"{longSide:0.####} × {shortSide:0.####} mm within {tolerance:0.####} (the flat size {_flat.LengthMm:0.####} × {_flat.WidthMm:0.####} × {s:0.####})"),
+                    off);
+                e.Error.Details!["rebuilt"] = true;
+                throw new SwAgentException(new SwAgentError(e.Error.Code, e.Error.Message + ", read again after a rebuild of the drawing", e.Error.Details));
+            }
         }
         var state = SheetMetalParts.State(part);
         if (state != _state) throw ViewCreateOperation.Failed(name, "state", WireNames.ForEnum(_state), WireNames.ForEnum(state));
@@ -171,6 +189,15 @@ public sealed class ViewFlatPatternOperation : DrawingChangeOperation<ViewFlatPa
         result.BendLines = lines;
         result.BendNotes = notes;
         result.View = Describe(doc, drawing, name);
+    }
+
+    /// <summary>What the view draws, "W × H mm (extents)", when it is off the flat size at its scale; null when it is on it.</summary>
+    static string? OffTheFlat(ISwDrawing drawing, ViewFacts facts, string name, double longSide, double shortSide, double tolerance)
+    {
+        var drawn = DrawingReader.Extents(drawing, facts) ?? throw ViewCreateOperation.Failed(name, "extents", "the flat pattern drawn", "nothing drawn");
+        double w = ViewGeometry.Width(drawn), h = ViewGeometry.Height(drawn);
+        if (Math.Abs(Math.Max(w, h) - longSide) <= tolerance && Math.Abs(Math.Min(w, h) - shortSide) <= tolerance) return null;
+        return FormattableString.Invariant($"{Math.Max(w, h):0.####} × {Math.Min(w, h):0.####} mm ({drawn})");
     }
 
     /// <summary>The part, once Check measured it unchanged but for the flag SOLIDWORKS set.</summary>

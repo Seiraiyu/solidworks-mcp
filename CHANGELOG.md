@@ -59,6 +59,13 @@ close SOLIDWORKS and start it again from the 3DEXPERIENCE dashboard so it loads 
 - For contributors: some MCP handshake tests fail now and then in CI (#34); a rerun passes. The released binaries are
   not affected.
 
+### Fixed before release
+
+- `sw_view_flat_pattern`: a view SOLIDWORKS 2027 once drew off the part's flat size (100 x 60 for a 100 x 83.28 flat)
+  is now rebuilt and read again once before it is refused, and a part the call opened is closed without saving when
+  SOLIDWORKS keeps the `DefaultSM-FLAT-PATTERN` configuration it added, so the part is never left changed. Why
+  SOLIDWORKS drew it so is not known (#45).
+
 ## 0.4.0 (2026-11-14)
 
 The drawings release: an agent can now make a drawing of a saved part or assembly, from its sheets and views to its
