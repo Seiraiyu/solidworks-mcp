@@ -170,7 +170,7 @@ public sealed partial class SheetMetalSuite
     }
 
     [SkippableFact, Step(16)]
-    public Task A_hole_cut_across_an_unfolded_bend_folds_with_it() => _run.CaseAsync(16, "sheetmetal.unfold of a 25 mm flange's bend on the base face, a 4 mm hole cut across the line where the flat bend meets the base (y = 55), sheetmetal.fold: the part 27 mm tall again at its folded volume less the hole, within the hole's volume; a 12 mm hole reaching past the bend into the flange refused by fold with nothing made", async () =>
+    public Task A_hole_cut_across_an_unfolded_bend_folds_with_it() => _run.CaseAsync(16, "sheetmetal.unfold of a 25 mm flange's bend on the base face, a 4 mm hole cut across the line where the flat bend meets the base (y = 55), sheetmetal.fold: the part 27 mm tall again at its folded volume less the hole, within the hole's volume; a 12 mm hole reaching past the bend into the flange folded and checked", async () =>
     {
         await _run.RequireOnlyOwnDocumentsAsync();
         // The bend lies flat from y = 55 (the sheet the flange took back) for its allowance of 2π mm; a 4 mm hole at y = 55 spans the base and the bend.
@@ -182,14 +182,15 @@ public sealed partial class SheetMetalSuite
         Near(27, Size(await BoxOf(path)).Z, "the part's height folded again", 1e-5);
         var tree = await Call<ModelTreeRequest, ModelTreeResult>(new ModelTreeRequest { Document = path });
         string Type(string name) => tree.Features.Single(f => f.Name == name).Type ?? "?";
-        // A hole reaching past the bend into the flange (the side that turns): SOLIDWORKS makes no Fold, and fold says so.
-        var (across, _, _, _) = await UnfoldedWithHole("unfold-cut-turning", 6, 58);
-        double before = await VolumeOf(across);
-        var refused = await Refused(() => Call<SheetMetalFoldRequest, SheetMetalFeatureResult>(new SheetMetalFoldRequest { Document = across }));
-        Assert.Equal(ErrorCode.OperationFailed, refused.Code);
-        Assert.Contains("side that turns", refused.Message);
-        Assert.DoesNotContain((await Call<ModelTreeRequest, ModelTreeResult>(new ModelTreeRequest { Document = across })).Features, f => f.Type == "Fold");
-        Near(before, await VolumeOf(across), "the refused part's volume, mm³");
+        // A hole reaching past the bend into the flange (the side that turns): SOLIDWORKS 2026 SP4 made no Fold here (6.C
+        // live run); SOLIDWORKS 2027 SP0 folds it (7.B live run), and fold checks it like any other.
+        var (across, acrossFolded, _, _) = await UnfoldedWithHole("unfold-cut-turning", 6, 58);
+        double acrossHole = Math.PI * 36 * 2;
+        var acrossFold = await Call<SheetMetalFoldRequest, SheetMetalFeatureResult>(new SheetMetalFoldRequest { Document = across });
+        Assert.True(Math.Abs(acrossFolded - acrossHole - acrossFold.Change.VolumeAfterMm3) <= acrossHole,
+            $"the part folded with the hole across into the flange: expected {acrossFolded - acrossHole:0.###} ± {acrossHole:0.###} mm³, got {acrossFold.Change.VolumeAfterMm3:0.###}");
+        Near(27, Size(await BoxOf(across)).Z, "the part's height folded again with the hole across", 1e-5);
+        var refused = new { Code = "folded", Message = $"{acrossFold.Feature.Name} {acrossFold.Change.VolumeAfterMm3:0.###} mm³: {string.Join("; ", acrossFold.Checks)}" };
         return $"{unfold.Feature.Name} ({Type(unfold.Feature.Name!)}): {string.Join("; ", unfold.Checks)} | {cut.Feature.Name} {cut.Change.VolumeAfterMm3:0.###} mm³ | {fold.Feature.Name} ({Type(fold.Feature.Name!)}) {fold.Change.VolumeAfterMm3:0.###} mm³: {string.Join("; ", fold.Checks)} | across into the flange: {refused.Code}: {refused.Message}";
     });
 
