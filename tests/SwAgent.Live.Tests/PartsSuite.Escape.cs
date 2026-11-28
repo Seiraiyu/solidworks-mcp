@@ -115,6 +115,29 @@ public sealed partial class PartsSuite
             var fine = await Export("export-fine.stl", ExportFormat.Stl, new ExportOptions { Resolution = MeshResolution.Fine });
             Assert.True(coarse.Triangles <= fine.Triangles, $"the fine mesh ({fine.Triangles}) is no coarser than the coarse one ({coarse.Triangles})");
         }
+        // 7.B probe, report only: does SOLIDWORKS 2027 take swSTLQuality = 3 (custom) through its API? 2026 SP4 kept
+        // the old value (3.E live run, round 3), which is why export.part never sets custom. It runs only when the
+        // user's own value is not custom, so setting that value again always puts it back, and the assertion below
+        // (swSTLQuality before and after) checks that it did.
+        string customNote;
+        if (stlQuality == 3)
+        {
+            customNote = "custom resolution probe skipped: the user's own resolution is custom";
+        }
+        else
+        {
+            long took;
+            try
+            {
+                await Api(new ApiCallRequest { Target = "app", Member = "SetUserPreferenceIntegerValue", Args = new List<object?> { 78L, 3L } });
+                took = await IntegerPreference(78);
+            }
+            finally
+            {
+                await Api(new ApiCallRequest { Target = "app", Member = "SetUserPreferenceIntegerValue", Args = new List<object?> { 78L, stlQuality } });
+            }
+            customNote = $"swSTLQuality set to 3 (custom) through api.call read back {took} ({(took == 3 ? "taken" : "not taken")}); put back to {await IntegerPreference(78)}";
+        }
         var threemf = await Export("export.3mf", ExportFormat.ThreeMf);
         Assert.Equal("zip", threemf.Header);
 
@@ -134,7 +157,7 @@ public sealed partial class PartsSuite
         Assert.False(File.Exists(journal), "the export preferences' journal is gone: everything was put back");
         return $"{string.Join("; ", notes)}; overwrite refused without overwrite; the part kept its path and unsaved changes; " +
                $"swStepAP {stepAp}, swSTLQuality {stlQuality}, swExportStlUnits {stlUnits}, binary {stlBinary}, info {stlInfo} before and after; longest export {times.Max()} ms (export deadline 120 s); " +
-               $"report only: {string.Join("; ", ap242Notes)}";
+               $"report only: {string.Join("; ", ap242Notes)}; {customNote}";
     });
 
     [SkippableFact, Step(32)]
