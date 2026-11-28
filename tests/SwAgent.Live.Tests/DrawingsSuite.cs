@@ -535,6 +535,7 @@ public sealed partial class DrawingsSuite : IClassFixture<DrawingsSuiteRun>
         await _run.RequireOnlyOwnDocumentsAsync();
         string hole = await HoleEdge();
         int before = (await Read()).Sheets.Sum(s => s.Views.Count);
+        var beforeDetail = DateTime.Now;
         ViewDetailResult detail;
         try
         {
@@ -550,6 +551,9 @@ public sealed partial class DrawingsSuite : IClassFixture<DrawingsSuiteRun>
         }
         Assert.Equal("B", detail.Label);
         Assert.Equal(2, detail.View.Scale.Numerator);
+        // 7.C probe, report only: is a detail's Position still its own origin on SOLIDWORKS 2027? On 2026 SP4 it was (5.B
+        // live run), about 20 mm from the circle's centre, and view.detail moved the view by its transform; it logs that.
+        string? moved = await AddinLog.LastLineAsync($"view.detail: {detail.View.Name} drew the circle's centre", beforeDetail);
         // Where it is: the hole's centre drawn at (330, 90) (below), which is also its reported position (5.B review: not
         // SOLIDWORKS' Position, its own origin).
         Near(330, detail.View.Position.X, "the detail's position, x");
@@ -563,7 +567,7 @@ public sealed partial class DrawingsSuite : IClassFixture<DrawingsSuiteRun>
         Near(330, circle.Centre!.X, "the hole's centre in the detail, x");
         Near(90, circle.Centre.Y, "the hole's centre in the detail, y");
         Views["detail"] = detail.View.Name;
-        return $"{detail.View.Name} ({detail.Label}) around {detail.CentreIs} at {detail.View.Position} (drawing.read {read.Position}), {detail.PointsInside} drawn points inside its circle, extents {detail.View.Extents}; the hole drawn r {circle.RadiusMm} at {circle.Centre}";
+        return $"{detail.View.Name} ({detail.Label}) around {detail.CentreIs} at {detail.View.Position} (drawing.read {read.Position}), {detail.PointsInside} drawn points inside its circle, extents {detail.View.Extents}; the hole drawn r {circle.RadiusMm} at {circle.Centre}" + $" | report only, the add-in's log: {moved ?? "drawn where asked, not moved"}";
     });
 
     /// <summary>The tab's straight edge on its base face nearest (x, y), as model.find gives it within 1 µm at the face's level.</summary>
