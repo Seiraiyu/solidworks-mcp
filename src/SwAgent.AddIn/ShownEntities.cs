@@ -6,7 +6,7 @@ using SwAgent.Contracts;
 namespace SwAgent.AddIn;
 
 /// <summary>
-/// References for what a drawing view shows (view.entities, an annotation's attachments), and the way back. SP4 hands
+/// References for what a drawing view shows (view.entities, an annotation's attachments), and the way back. SP4 (handled the same on 2027 SP0; not re-measured, 7.C) hands
 /// back proxies for a view's entities whose persistent ids are twins (5.C live run, round 2: the front view's top and
 /// bottom edges had one reference, its left and right edges another, and the part resolved none of them), and its
 /// correspondence (IView.GetCorresponding, ISldWorks.IsSame against the proxies) verified none (round 3). So the part's

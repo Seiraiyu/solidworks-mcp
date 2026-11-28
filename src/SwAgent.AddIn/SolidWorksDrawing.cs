@@ -297,7 +297,7 @@ internal sealed partial class SolidWorksDrawing : ISwDrawing
             }
             if (vertices) Add(swViewEntityType_e.swViewEntityType_Vertex, true, false);
         }
-        // Per component, guarded (ViewSweepGuard): SP4 can open a view's PropertyManager on these reads (5.D live run, round 4).
+        // Per component, guarded (ViewSweepGuard): SP4 can open a view's PropertyManager on these reads (5.D live run, round 4; handled the same on 2027 SP0, not re-measured, 7.C).
         if (of == null) Read();
         else Swept(view, $"reading the edges and vertices the view shows of {component}", () => { Read(); return true; });
         return list;

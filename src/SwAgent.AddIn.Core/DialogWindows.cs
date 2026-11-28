@@ -23,16 +23,20 @@ public sealed class NativeButton
 /// <summary>A modal dialog as Win32 sees it.</summary>
 public sealed class NativeDialog
 {
-    public NativeDialog(IntPtr hwnd, string title, IReadOnlyList<string> text, IReadOnlyList<NativeButton> buttons)
+    public NativeDialog(IntPtr hwnd, string title, IReadOnlyList<string> text, IReadOnlyList<NativeButton> buttons, string className = "")
     {
         Hwnd = hwnd;
         Title = title;
         Text = text;
         Buttons = buttons;
+        ClassName = className;
     }
 
     public IntPtr Hwnd { get; }
     public string Title { get; }
+
+    /// <summary>The window class, #32770 for a dialog or task dialog; empty when unknown.</summary>
+    public string ClassName { get; }
     public IReadOnlyList<string> Text { get; }
     public IReadOnlyList<NativeButton> Buttons { get; }
 }

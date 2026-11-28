@@ -6,7 +6,7 @@ namespace SwAgent.AddIn.Core;
 
 /// <summary>
 /// A component pattern's seeds, read from the pattern feature's parents when SOLIDWORKS gives none in its definition
-/// (2026 SP4: SeedComponentArray reads back empty; plan 4.D, Known limit; plan 4.E Task 9). A parent is a seed when some
+/// (2026 SP4, and again 2027 SP0 in 7.C: SeedComponentArray reads back empty; plan 4.D, Known limit; plan 4.E Task 9). A parent is a seed when some
 /// instance is a copy of it (the same file under another name), except a parent that only gave the pattern its direction
 /// or axis: that one is left out, unless leaving it out would leave no seed for its file (a seed patterned along its own
 /// edge). Names keep the parents' order.

@@ -418,7 +418,7 @@ public sealed class ViewEntitiesOperation : Operation<ViewEntitiesRequest, ViewE
         var t = drawing.Transform(view) ?? throw new SwAgentException(ErrorCode.ApiError, $"SOLIDWORKS gives no transform for {view}");
         var kinds = request.Kinds == null || request.Kinds.Count == 0 ? new[] { ViewEntityKind.Edge, ViewEntityKind.Vertex }.ToList() : request.Kinds;
         var result = new ViewEntitiesResult { View = view, Model = info.Path ?? info.Title, Scale = t.Scale };
-        // Read with no view of the add-in's activated: SP4 gives an activated view's proxies positions in another frame
+        // Read with no view of the add-in's activated: SP4 (handled the same on 2027 SP0; not re-measured, 7.C) gives an activated view's proxies positions in another frame
         // (5.C live run, round 4). A view the user activated is left as it is; ShownEntities then matches by the view's offset.
         // A failure to let go of it is not the read's failure: the offset vote is what covers an activated view.
         try
@@ -440,7 +440,7 @@ public sealed class ViewEntitiesOperation : Operation<ViewEntitiesRequest, ViewE
             for (int i = 0; i < shown.Count; i++)
             {
                 var e = shown[i];
-                // Described as the model has it when a reference names it: SP4 can give a view's proxy its position in
+                // Described as the model has it when a reference names it: SP4 (handled the same on 2027 SP0; not re-measured, 7.C) can give a view's proxy its position in
                 // another frame (5.C live run, round 4).
                 var own = Own(model, references[i]);
                 var described = own != null ? _services.References.Describe(model, own) : ShownEntities.DescribeIn(model, component, e.Entity) ?? model.Describe(e.Entity);

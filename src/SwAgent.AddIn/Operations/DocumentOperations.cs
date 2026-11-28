@@ -248,7 +248,17 @@ public sealed class DocumentOpenOperation : Operation<DocumentOpenRequest, Docum
         // Design 455: opened silently, so SOLIDWORKS never asked where a component's file went: the files it uses that are not there.
         var used = outcome.Document.UsedFiles();
         var missing = used.Where(f => !File.Exists(f)).ToList();
-        if (missing.Count > 0) context.Log.Warn($"document.open: {path} uses {missing.Count} file(s) that are not there: {string.Join(", ", missing)}");
+        if (missing.Count > 0)
+        {
+            context.Log.Warn($"document.open: {path} uses {missing.Count} file(s) that are not there: {string.Join(", ", missing)}");
+            // SOLIDWORKS 2027 SP0 then asks, just after the open, to locate them (7.C live run; 2026 SP4 did not): cancelled,
+            // so they stay missing as before.
+            if (_services.CancelMissingReferencesPrompt(path))
+            {
+                warnings.Add(MissingReferencesPrompt.WarningName);
+                context.Log.Warn($"document.open: SOLIDWORKS asked to locate {path}'s missing files; the prompt was cancelled, so they stay missing");
+            }
+        }
         var substituted = Substitutions.Find(stored, used);
         foreach (var s in substituted) context.Log.Warn($"document.open: {path} names {s.Expected}, which is not there; SOLIDWORKS loaded {s.Loaded} instead");
         // Design 611: CADapter saw an older SOLIDWORKS leave one of a drawing's models active after opening it.

@@ -498,6 +498,54 @@ public class DocumentOpenTests : DocumentTestBase
         Assert.Equal(new[] { pin }, result.Missing);
     }
 
+    string StandMissingPin()
+    {
+        string path = PathOf("stand.SLDASM");
+        File.WriteAllText(path, "asm");
+        string pin = PathOf("pin.SLDPRT");
+        Sw.OpenWith = p =>
+        {
+            var asm = new FakeDocument("stand.SLDASM", p, DocumentType.Assembly);
+            asm.Uses.Add(pin);
+            return new OpenOutcome(Sw.Track(asm), 0, 0);
+        };
+        return path;
+    }
+
+    [Fact]
+    public void SOLIDWORKS_2027s_locate_references_prompt_cancelled_after_the_open_is_a_warning()
+    {
+        // 7.C live run: 2027 SP0 asks to locate a missing component's file just after a silent open; 2026 SP4 did not.
+        string path = StandMissingPin();
+        string? waitedFor = null;
+        Services.CancelMissingReferencesPrompt = p => { waitedFor = p; return true; };
+        var result = Open(new DocumentOpenRequest { Path = path });
+        Assert.Equal(path, waitedFor);
+        Assert.Single(result.Missing);
+        Assert.Equal(new[] { MissingReferencesPrompt.WarningName }, result.Warnings);
+    }
+
+    [Fact]
+    public void No_prompt_after_an_open_with_missing_files_adds_no_warning()
+    {
+        string path = StandMissingPin();
+        Services.CancelMissingReferencesPrompt = _ => false;
+        var result = Open(new DocumentOpenRequest { Path = path });
+        Assert.Single(result.Missing);
+        Assert.Empty(result.Warnings);
+    }
+
+    [Fact]
+    public void An_open_with_nothing_missing_waits_for_no_prompt()
+    {
+        string path = PathOf("plate.SLDPRT");
+        File.WriteAllText(path, "part");
+        bool waited = false;
+        Services.CancelMissingReferencesPrompt = _ => waited = true;
+        Open(new DocumentOpenRequest { Path = path });
+        Assert.False(waited);
+    }
+
     [Fact]
     public void An_assembly_lists_a_component_file_SOLIDWORKS_found_in_another_folder()
     {

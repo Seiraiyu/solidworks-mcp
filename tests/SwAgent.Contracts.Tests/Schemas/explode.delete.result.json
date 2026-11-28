@@ -16,7 +16,7 @@
     },
     "view_left_empty": {
       "type": "boolean",
-      "description": "True when the view itself is still there, with no steps: SOLIDWORKS 2026 SP4's API cannot delete an exploded view."
+      "description": "True when the view itself is still there, with no steps: SOLIDWORKS' API cannot delete an exploded view (2026 SP4 and SOLIDWORKS 2027 SP0)."
     },
     "change": {
       "type": "object",

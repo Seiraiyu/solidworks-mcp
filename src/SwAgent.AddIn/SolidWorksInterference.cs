@@ -48,7 +48,7 @@ internal sealed class SolidWorksInterference : IInterferenceSession
             _mgr.ShowIgnoredInterferences = false;
             _mgr.UseTransform = false;
             // Closing the manager and taking it again is kept only because the passing live runs had it; it was not shown to
-            // be needed. The add-in's own measurement (plan 4.D live run, 2026 SP4): in round 2, with this retake alone, the
+            // be needed. The add-in's own measurement (plan 4.D live run, 2026 SP4; handled the same on 2027 SP0, not re-measured, 7.C): in round 2, with this retake alone, the
             // add-in still reported 1 of 3 interferences. What changed the answer was asking GetInterferenceCount before
             // GetInterferences (see Read): rounds 3 and 4 reported 3 of 3. Removing the retake would need another live run.
             _mgr.Done();
@@ -68,7 +68,7 @@ internal sealed class SolidWorksInterference : IInterferenceSession
     public IReadOnlyList<InterferenceFacts> Read()
     {
         var list = new List<InterferenceFacts>();
-        // Ask GetInterferenceCount before GetInterferences. The add-in's own measurement (plan 4.D live run, 2026 SP4): without
+        // Ask GetInterferenceCount before GetInterferences. The add-in's own measurement (plan 4.D live run, 2026 SP4; handled the same on 2027 SP0, not re-measured, 7.C): without
         // it, round 2 reported 1 of 3 interferences; with it, rounds 3 and 4 reported 3 of 3, coincident faces included.
         int count = _mgr.GetInterferenceCount();
         var got = _mgr.GetInterferences() as object[];

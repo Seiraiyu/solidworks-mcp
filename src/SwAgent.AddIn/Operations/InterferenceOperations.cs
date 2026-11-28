@@ -28,7 +28,7 @@ public sealed class AssemblyInterferenceOperation : Operation<AssemblyInterferen
         var (doc, asm) = DocumentLocator.FindAssembly(_services.SolidWorks, request.Document, Name);
         var only = Listed(doc, asm, request.Components);
         var options = new InterferenceOptions { CoincidentIsInterference = request.CoincidentIsInterference == true, IncludeHidden = request.IncludeHidden == true };
-        // #29 (v0.2.0 e2e, SOLIDWORKS 2026 SP4): the interference session marks a saved assembly as having unsaved changes,
+        // #29 (v0.2.0 e2e, SOLIDWORKS 2026 SP4; again on 2027 SP0, 7.C assemblies case 25): the interference session marks a saved assembly as having unsaved changes,
         // and the API has no call to clear the flag. That is reported (marked_dirty), never undone by saving the user's file;
         // since the flag then no longer guards the assembly, where its components are and its mate count are compared.
         // The flag is logged after each step so a live run shows which one sets it.

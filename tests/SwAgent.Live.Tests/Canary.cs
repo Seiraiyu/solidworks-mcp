@@ -11,8 +11,9 @@ using Xunit;
 namespace SwAgent.Live.Tests;
 
 /// <summary>
-/// The SP4 canary (design 356 and 363): one sketch line created through COM from outside SOLIDWORKS, without
-/// CommandInProgress, which crashed SOLIDWORKS 2026 SP4 every time it was measured. It is expected to crash SOLIDWORKS.
+/// The canary (design 356 and 363): one sketch line created through COM from outside SOLIDWORKS, without
+/// CommandInProgress, which crashed SOLIDWORKS 2026 SP4 every time it was measured, and crashed 2027 SP0 too (7.C run,
+/// fault module sldUiu). It is expected to crash SOLIDWORKS.
 /// It is the only code in this project that makes a model-changing COM call from outside the UI thread, and it exists
 /// only to notice when a SOLIDWORKS update changes that. Never part of the default run: it needs SWMCP_LIVE=1 and
 /// SWMCP_CANARY=1, and is run on its own (dotnet test --filter FullyQualifiedName~Canary) after a SOLIDWORKS update,
@@ -60,8 +61,24 @@ public sealed class Canary : IClassFixture<CanaryRun>
             bool died = process.WaitForExit(30_000);
             Assert.True(died, $"SOLIDWORKS {pid} ({_run.SwRevision}) survived an external sketch call for 30 s ({call}): the SP4 crash may be fixed in this revision. " +
                 "Repeat the measurement in design 356 before relying on it, and close the canary's untitled part without saving.");
-            return $"SOLIDWORKS {pid} ({_run.SwRevision}): {call}; the process exited {clock.ElapsedMilliseconds} ms after the call started (exit code {process.ExitCode}): the constraint still holds";
+            return $"SOLIDWORKS {pid} ({_run.SwRevision}): {call}; the process exited {clock.ElapsedMilliseconds} ms after the call started (exit code {ExitCodeOf(process)}): the constraint still holds";
         });
+    }
+
+    /// <summary>
+    /// The exit code, or "not readable": .NET refuses ExitCode for a process found by id rather than started here, which
+    /// turned the 7.C run's crash (the measurement) into a failure.
+    /// </summary>
+    internal static string ExitCodeOf(Process process)
+    {
+        try
+        {
+            return process.ExitCode.ToString(CultureInfo.InvariantCulture);
+        }
+        catch (InvalidOperationException)
+        {
+            return "not readable";
+        }
     }
 }
 

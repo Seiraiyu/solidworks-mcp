@@ -5,7 +5,7 @@ using System.Linq;
 namespace SwAgent.AddIn.Core;
 
 /// <summary>
-/// The names of a drawing view's components as the assembly names them. SOLIDWORKS 2026 SP4 names the components
+/// The names of a drawing view's components as the assembly names them. SOLIDWORKS 2026 SP4 (handled the same on 2027 SP0; not re-measured, 7.C) names the components
 /// IView.GetVisibleComponents gives from the view's own root component (pinblock-2/pin-1, measured in the 5.D live run),
 /// where the assembly (assembly.components, model references) names them pin-1. The root is the first path segment every
 /// one of the view's names shares; a name under it loses it, and any other name is left as it is.

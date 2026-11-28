@@ -62,7 +62,7 @@ public sealed class AnnotationBalloonsOperation : DrawingChangeOperation<Annotat
 
     /// <summary>
     /// The bill of materials of <paramref name="view"/>: the one anchored to it, else the one on its sheet that lists its
-    /// model in its configuration (SP4 anchors table.bom's bill to the sheet, 5.D live run); null when there is none.
+    /// model in its configuration (SP4 anchors table.bom's bill to the sheet, 5.D live run, and again 2027 SP0, 7.C case 33); null when there is none.
     /// Two that could be the view's are refused: which numbers the balloons is never guessed.
     /// </summary>
     static TableFacts? ViewsBill(ISwDrawing drawing, ViewFacts facts, string view, ICollection<string> items)

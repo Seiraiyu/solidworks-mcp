@@ -65,7 +65,7 @@ internal sealed partial class SolidWorksDrawing
         };
         string? root = inView == null ? null : RootOf(inView);
         // Only a view of an assembly has components to match against: in a part's view, GetVisibleEntities2 per
-        // component left the view activated in SP4 (5.D live run, round 4), so it is never called there.
+        // component left the view activated in SP4 (5.D live run, round 4; handled the same on 2027 SP0, not re-measured, 7.C), so it is never called there.
         bool assemblyView = inView != null && Try(() => inView.ReferencedDocument) is IAssemblyDoc;
         facts.Components = facts.Attached.Select(o => ComponentName(o, root) ?? (assemblyView ? ShownComponentOf(inView!, o, root) : null))
             .Where(n => n != null).Select(n => n!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -75,7 +75,7 @@ internal sealed partial class SolidWorksDrawing
         {
             case IDisplayDimension d:
                 int type = d.GetType();
-                // The 5.C live run (round 6): SP4's AddDiameterDimension2 on a hole read back as radial; a radial
+                // The 5.C live run (round 6) (handled the same on 2027 SP0; not re-measured, 7.C): SP4's AddDiameterDimension2 on a hole read back as radial; a radial
                 // dimension shown as a diameter (IDisplayDimension.Diametric) is one. What SOLIDWORKS gave is kept.
                 bool diametric = Try(() => d.Diametric) is true;
                 facts.DimensionKind = DimensionKindOf(type, diametric);
@@ -135,7 +135,7 @@ internal sealed partial class SolidWorksDrawing
     /// The one component of <paramref name="view"/> whose shown entities (IView.GetVisibleEntities2 with that component,
     /// read only) include <paramref name="entity"/>, by ISldWorks.IsSame; null when none does, or more than one does: a
     /// match must be unique, never a guess. SP4 gave balloons and notes in an assembly view entities IEntity.GetComponent
-    /// does not name (5.D live run, cases 32 and 34).
+    /// does not name (5.D live run, cases 32 and 34; handled the same on 2027 SP0, not re-measured, 7.C).
     /// </summary>
     string? ShownComponentOf(IView view, object entity, string? root)
     {
@@ -143,7 +143,7 @@ internal sealed partial class SolidWorksDrawing
         string viewName = view.GetName2();
         foreach (var c in Components(view))
         {
-            // Guarded (ViewSweepGuard): SP4 can open a view's PropertyManager on these reads (5.D live run, round 4).
+            // Guarded (ViewSweepGuard): SP4 can open a view's PropertyManager on these reads (5.D live run, round 4; handled the same on 2027 SP0, not re-measured, 7.C).
             bool shows = Try(() => Swept(viewName, "reading which component an annotation is attached to", () => ShowsOf(view, c, entity))) is true;
             if (!shows) continue;
             string? name = NameIn(c, root);

@@ -13,7 +13,7 @@ namespace SwAgent.AddIn;
 /// Exploded views (plan 4.E). A view is made with IAssemblyDoc.CreateExplodedView and its steps with
 /// IConfiguration.AddExplodeStep2, which acts on the selection: the components, the direction and the rotation axis are
 /// selected with marks, never set through IExplodeStep.SetComponents, a SAFEARRAY-of-dispatch setter of the kind that
-/// crashed SOLIDWORKS 2026 SP4 in plan 4.B. SOLIDWORKS' help gives no marks for it, so AddExplodeStep tries a short list
+/// crashed SOLIDWORKS 2026 SP4 in plan 4.B (handled the same on 2027 SP0; not re-measured, 7.C). SOLIDWORKS' help gives no marks for it, so AddExplodeStep tries a short list
 /// of schemes and keeps the first that makes a step holding every component; tried says how each went. The live run
 /// (plan 4.E, Task 14) found the scheme SOLIDWORKS takes (see AddExplodeStep). A view's steps are read through IConfiguration while it is shown
 /// exploded, and what was shown before is shown again.
@@ -63,7 +63,7 @@ internal sealed partial class SolidWorksAssembly
                 {
                     if (s.GetComponent(c) is IComponent2 component) facts.Components.Add(component);
                 }
-                // Plan 4.E live run: SOLIDWORKS 2026 SP4 puts a Chain1 first in every view made through the API, holding every
+                // Plan 4.E live run: SOLIDWORKS 2026 SP4 (and again 2027 SP0, 7.C) puts a Chain1 first in every view made through the API, holding every
                 // component and reading distance 0, no angle, yet in a mated assembly it moves them (a fully mated pin 37.8 mm,
                 // its fixed plate 85.6 mm). It is not one of the view's steps, so a zero step is not listed. That is safe:
                 // explode.create deletes Chain1 after each step, and a Chain1 left behind would move components and fail
@@ -92,7 +92,7 @@ internal sealed partial class SolidWorksAssembly
     }
 
     /// <remarks>
-    /// Plan 4.E live run (SOLIDWORKS 2026 SP4): every step was made with the first scheme, components mark 1 and direction
+    /// Plan 4.E live run (SOLIDWORKS 2026 SP4; again on 2027 SP0, 7.C assemblies case 27): every step was made with the first scheme, components mark 1 and direction
     /// mark 2. The second scheme (components mark 0) never ran live; it stays as a fallback. The rotation axis mark is
     /// never used, because turned steps are refused.
     /// </remarks>
@@ -128,7 +128,7 @@ internal sealed partial class SolidWorksAssembly
             if (made is IExplodeStep step && error == 0 && step.GetNumOfComponents() == s.Components.Count)
             {
                 attempts.Add($"AddExplodeStep2, {label}: made {step.Name}");
-                // Plan 4.E live run: SOLIDWORKS 2026 SP4 adds a Chain1 to a view made through the API, holding every component
+                // Plan 4.E live run: SOLIDWORKS 2026 SP4 (and again 2027 SP0, 7.C) adds a Chain1 to a view made through the API, holding every component
                 // and reading distance 0, yet in a mated assembly it moves them (a fully mated pin 37.8 mm, its fixed plate
                 // 85.6 mm). Deleting it leaves exactly the steps asked for.
                 string madeName = step.Name;
@@ -161,7 +161,7 @@ internal sealed partial class SolidWorksAssembly
     bool HasView(string view) => ExplodedViews(ActiveConfig().Name).Contains(view, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Plan 4.E live run, SOLIDWORKS 2026 SP4: an exploded view cannot be selected through the API. SelectByID2 with
+    /// Plan 4.E live run, SOLIDWORKS 2026 SP4 (again on 2027 SP0: the 7.C SelectByID2 probe answered False): an exploded view cannot be selected through the API. SelectByID2 with
     /// EXPLODEVIEWS selects nothing under any name, the view is in no feature list, and GetSelectByIdSpecification gives a
     /// view the user selected an empty name. Selected by hand, DeleteSelection2 deletes it. So the view is selected by name
     /// once, in case a later SOLIDWORKS allows it, and otherwise every one of its steps is deleted (DeleteExplodeStep, read

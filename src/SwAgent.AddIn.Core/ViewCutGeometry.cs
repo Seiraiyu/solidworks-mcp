@@ -147,7 +147,7 @@ public static class ViewCutGeometry
     /// Where a detail view with transform <paramref name="detail"/> draws what its parent (transform
     /// <paramref name="parent"/>) draws at <paramref name="drawnInParent"/>, sheet mm: the model point under that point,
     /// at any depth (a detail is turned as its parent, so depth draws nowhere), through the detail. For the circle's
-    /// centre this is where a detail is: SOLIDWORKS 2026 SP4 gives a detail's Position as its own origin, about 20 mm from
+    /// centre this is where a detail is: SOLIDWORKS 2026 SP4 (again on 2027 SP0, 7.C) gives a detail's Position as its own origin, about 20 mm from
     /// that point at 2:1 (5.B live run).
     /// </summary>
     public static SheetPoint DetailPoint(ViewTransform parent, ViewTransform detail, SheetPoint drawnInParent)

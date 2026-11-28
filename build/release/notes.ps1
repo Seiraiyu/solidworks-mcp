@@ -28,7 +28,7 @@ $report = if ($prs.Count -gt 0) {
     "- none found for ${Commit} (dry run)"
 }
 $notes = @"
-solidworks-mcp $Version for SOLIDWORKS 2026 on Windows (x64). The binaries are not signed.
+solidworks-mcp $Version for SOLIDWORKS 2027 (any service pack) on Windows (x64). SOLIDWORKS 2026 SP4 is supported by solidworks-mcp 0.4.0. The binaries are not signed.
 
 ## What's in it
 
@@ -44,7 +44,7 @@ The README says what the tools do, what they cannot do yet, and how to turn the 
 
 ## Live-suite report
 
-The parts live suite's report for $($Commit.Substring(0, 12)) is in the pull request that merged it:
+The live suites' reports for $($Commit.Substring(0, 12)) are in the pull requests that merged its work; the one that merged it:
 
 $report
 "@

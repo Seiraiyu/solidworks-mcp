@@ -186,6 +186,7 @@ public class ExportDrawingTests : DrawingTestBase
         Assert.True(result.Document.Dirty);
         Assert.Empty(Doc.Saves);
         Assert.Contains(result.Checks, c => c.Contains("not saved to clear the flag"));
+        Assert.Contains(result.Checks, c => c.Contains(SupportedSolidWorks.MeasuredOn));
     }
 
     [Fact]

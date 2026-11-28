@@ -32,7 +32,7 @@ public static class ExplodedViewChecks
         if (!string.Equals(active, configuration, StringComparison.OrdinalIgnoreCase))
         {
             throw Invalid(configurationField,
-                $"{configurationField}: {view} shows {configuration} of {model.Info().Title}, but its active configuration is {active}, and where an exploded view puts each component is read in the assembly, which shows exploded views only of its active configuration (SOLIDWORKS 2026 SP4); activate {configuration} with sw_configuration_activate on {model.Info().Title} first");
+                $"{configurationField}: {view} shows {configuration} of {model.Info().Title}, but its active configuration is {active}, and where an exploded view puts each component is read in the assembly, which shows exploded views only of its active configuration (SOLIDWORKS 2026 SP4, 5.D live run; handled the same on 2027 SP0, 7.C); activate {configuration} with sw_configuration_activate on {model.Info().Title} first");
         }
         var views = asm.ExplodedViews(configuration).Where(v => asm.ExplodeSteps(v).Count > 0).ToList();
         if (views.Count == 0)

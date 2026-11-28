@@ -178,7 +178,7 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
     /// {configuration} the shares no longer added up to the whole). Each body's IBody2.GetMassProperties at its part's
     /// density, its centre moved into the assembly by the part component's placement; a subassembly's share is its
     /// resolved part components', suppressed ones left out as the whole leaves them out. Not IMassProperty2.SelectedItems:
-    /// on SOLIDWORKS 2026 SP4 setting it to a component crashed SOLIDWORKS (auCmdTarget_c::objectFromDispatch; plan 4.B,
+    /// on SOLIDWORKS 2026 SP4 (handled the same on 2027 SP0; not re-measured, 7.C) setting it to a component crashed SOLIDWORKS (auCmdTarget_c::objectFromDispatch; plan 4.B,
     /// Task 14 round 1).
     /// </summary>
     public ComponentMass? Mass(object component, out string? refused)
@@ -355,7 +355,7 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
     /// <summary>
     /// Selects the two sides (IEntity.Select4, IFeature.Select2, IComponent2.Select4), then IAssemblyDoc.AddMate5 on the
     /// selection. Not CreateMate: its EntitiesToMate is a SAFEARRAY of dispatch, the kind of setter that crashed
-    /// SOLIDWORKS 2026 SP4 in plan 4.B (IMassProperty2.SelectedItems); selecting is how SetFixed and Delete work, proven live.
+    /// SOLIDWORKS 2026 SP4 in plan 4.B (IMassProperty2.SelectedItems; handled the same on 2027 SP0, not re-measured, 7.C); selecting is how SetFixed and Delete work, proven live.
     /// </summary>
     public object? AddMate(MateSpec spec, out string? error)
     {
@@ -452,7 +452,7 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
 
     /// <summary>IComponent2.GetRemainingDOFs: two rotations (point and direction each), then two translations; points in metres.</summary>
     /// <remarks>
-    /// Live 4.C run (SOLIDWORKS 2026 SP4): every under-defined, mated component answered swRemainingDofs_Unavailable,
+    /// Live 4.C run (SOLIDWORKS 2026 SP4; again on 2027 SP0, 7.C): every under-defined, mated component answered swRemainingDofs_Unavailable,
     /// and selecting it first (as Move Component has it) changed nothing, so it is not selected: a read must not clear
     /// the user's selection.
     /// </remarks>

@@ -140,12 +140,12 @@ public sealed class ExplodeCreateOperation : AssemblyChangeOperation<ExplodeCrea
             if (shownBefore != null) asm.ShowExploded(shownBefore, true);
             if (!emptied)
                 throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS would not delete the steps of {view}; tried {deleted}", new JsonObject { ["view"] = view, ["tried"] = deleted });
-            // SOLIDWORKS 2026 SP4's API cannot delete an exploded view: its steps are gone, the view is left empty, and that is
+            // SOLIDWORKS' API cannot delete an exploded view (2026 SP4, and again on 2027 SP0, 7.C): its steps are gone, the view is left empty, and that is
             // a partial rollback, reported in remaining, never a clean one.
             if (ExplodeRequests.Listed(doc, asm, view))
             {
                 throw new SwAgentException(ErrorCode.OperationFailed,
-                    $"{view}'s steps were deleted, but SOLIDWORKS 2026 SP4 cannot delete an exploded view through its API, so {view} is left in the assembly, empty",
+                    $"{view}'s steps were deleted, but SOLIDWORKS cannot delete an exploded view through its API (as on {SupportedSolidWorks.MeasuredOn}), so {view} is left in the assembly, empty",
                     new JsonObject { ["view"] = view, ["view_left_empty"] = true, ["tried"] = deleted });
             }
         });
@@ -260,7 +260,7 @@ public sealed class ExplodeCreateOperation : AssemblyChangeOperation<ExplodeCrea
             if (!(step.DistanceMm > 0 && step.DistanceMm <= 10_000)) throw PatternRequests.Invalid($"{at}/distance_mm", $"{at}/distance_mm must be more than 0 and at most 10000 mm, not {step.DistanceMm}");
             r.DistanceMm = step.DistanceMm.Value;
             r.Reverse = step.Reverse == true;
-            // Plan 4.E live run: on SOLIDWORKS 2026 SP4, AddExplodeStep2 with an angle makes two steps and turns the components
+            // Plan 4.E live run: on SOLIDWORKS 2026 SP4 (handled the same on 2027 SP0; not re-measured, 7.C), AddExplodeStep2 with an angle makes two steps and turns the components
             // about their own origins or the assembly's, whichever axis is selected, never about the axis asked; so a turn is refused.
             if (step.RotateAbout != null || step.AngleDeg != null)
                 throw PatternRequests.Invalid($"{at}/rotate_about", RotateRefused);
@@ -270,10 +270,10 @@ public sealed class ExplodeCreateOperation : AssemblyChangeOperation<ExplodeCrea
     }
 
     /// <summary>Why rotate_about and angle_deg are refused (plan 4.E live run).</summary>
-    public const string RotateRefused = "SOLIDWORKS 2026 SP4 does not turn explode steps about a chosen axis through its API (it turns them about their own origins, and makes two steps); leave out rotate_about and angle_deg, and turn components with component.place";
+    public const string RotateRefused = "SOLIDWORKS 2026 SP4 did not turn explode steps about a chosen axis through its API (it turned them about their own origins, and made two steps; plan 4.E live run, not re-measured on " + SupportedSolidWorks.MeasuredOn + "); leave out rotate_about and angle_deg, and turn components with component.place";
 
     /// <summary>Why name is refused (plan 4.E live run).</summary>
-    public const string NameRefused = "SOLIDWORKS 2026 SP4 does not rename exploded views through its API (it cannot select one); leave out name, and SOLIDWORKS names the view (Exploded View1)";
+    public const string NameRefused = "SOLIDWORKS does not rename exploded views through its API (it cannot select one: 2026 SP4, plan 4.E live run, and " + SupportedSolidWorks.MeasuredOn + ", 7.C); leave out name, and SOLIDWORKS names the view (Exploded View1)";
 }
 
 /// <summary>
@@ -387,7 +387,7 @@ public sealed class ExplodeDeleteOperation : AssemblyChangeOperation<ExplodeDele
         if (steps > 0 && !asm.DeleteExplodedView(view, out how))
             throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS would not delete the steps of {view}; tried {how}", new JsonObject { ["view"] = view, ["tried"] = how });
         bool left = ExplodeRequests.Listed(doc, asm, view);
-        context.Log.Info($"{Name}: {view} of {configuration}, {steps} steps; {how}{(left ? "; the view is left, empty (SOLIDWORKS 2026 SP4 cannot delete it)" : "")}");
+        context.Log.Info($"{Name}: {view} of {configuration}, {steps} steps; {how}{(left ? "; the view is left, empty (SOLIDWORKS cannot delete it, as on " + SupportedSolidWorks.MeasuredOn + ")" : "")}");
         return new ExplodeDeleteResult { Deleted = view, Configuration = configuration, Steps = steps, ViewLeftEmpty = left };
     }
 

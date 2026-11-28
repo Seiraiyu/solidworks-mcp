@@ -68,7 +68,7 @@ public sealed class ExportDrawingOperation : Operation<ExportDrawingRequest, Exp
                 new JsonObject { ["check"] = "models", ["models"] = changed.Select(c => (object?)c).ToList() });
         }
         checks.Add(markedDirty
-            ? $"{after.Title} kept its path ({after.Path}), its {snapshot}; SOLIDWORKS marked it as having unsaved changes (an export may on SOLIDWORKS 2026 SP4), and it was not saved to clear the flag"
+            ? $"{after.Title} kept its path ({after.Path}), its {snapshot}; SOLIDWORKS marked it as having unsaved changes (as an export may on {SupportedSolidWorks.MeasuredOn}), and it was not saved to clear the flag"
             : $"{after.Title} kept its path ({after.Path}), its unsaved-changes flag ({(after.Dirty ? "dirty" : "clean")}) and its {snapshot}");
         checks.Add($"the models it shows kept their unsaved-changes flags and rebuild errors; {shown ?? "no sheet"} is shown, as before");
         if (madeActive != null) checks.Add($"{after.Title} was made active for the export and {madeActive} active again afterwards");

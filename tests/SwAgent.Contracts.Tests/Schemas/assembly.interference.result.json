@@ -140,7 +140,7 @@
     },
     "marked_dirty": {
       "type": "boolean",
-      "description": "True when SOLIDWORKS' interference session marked an assembly that had no unsaved changes as having them (seen on SOLIDWORKS 2026 SP4; the API cannot clear the flag). Nothing in the model changed: the components are where they were, and the assembly was not saved to clear the flag."
+      "description": "True when SOLIDWORKS' interference session marked an assembly that had no unsaved changes as having them (seen on SOLIDWORKS 2026 SP4 and SOLIDWORKS 2027 SP0; the API cannot clear the flag). Nothing in the model changed: the components are where they were, and the assembly was not saved to clear the flag."
     }
   },
   "required": [

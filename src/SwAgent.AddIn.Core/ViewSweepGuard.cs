@@ -6,7 +6,7 @@ namespace SwAgent.AddIn.Core;
 
 /// <summary>
 /// The guard around a read of what a drawing view shows of one component (IView.GetVisibleEntities2 with a component).
-/// SOLIDWORKS 2026 SP4 opened a view's PropertyManager on such a read and left it open (5.D live run, round 4: Drawing
+/// SOLIDWORKS 2026 SP4 (handled the same on 2027 SP0; not re-measured, 7.C) opened a view's PropertyManager on such a read and left it open (5.D live run, round 4: Drawing
 /// View8), which leaves SOLIDWORKS busy with nothing said. So every per-component sweep reads which command is running
 /// (ISldWorks.GetRunningCommandInfo) before and after: one that was not running before and is after is cleared
 /// (IModelDoc2.ClearSelection2) and the read refused with operation_failed, saying what SOLIDWORKS was left in and

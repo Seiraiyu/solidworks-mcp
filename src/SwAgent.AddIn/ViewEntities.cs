@@ -18,7 +18,7 @@ public sealed class ResolvedViewEntity
 
     /// <summary>
     /// The entity as the part has it, which is what is described and measured: SP4 can give a view's proxy (Entity)
-    /// its position in another frame (5.C live run, round 4).
+    /// its position in another frame (5.C live run, round 4; handled the same on 2027 SP0, not re-measured, 7.C).
     /// </summary>
     public object Own { get; }
 

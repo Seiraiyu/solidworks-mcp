@@ -73,7 +73,7 @@ public static class BomRows
 
     /// <summary>
     /// The configuration a bill lists: IBomFeature.Configuration when it names one, else the one configuration
-    /// IBomFeature.GetConfigurations(true, out visible) shows (SP4 read Configuration as "" for a top-level bill, 5.D live
+    /// IBomFeature.GetConfigurations(true, out visible) shows (SP4 read Configuration as "" for a top-level bill; handled the same on 2027 SP0, not re-measured, 7.C; 5.D live
     /// run); null when it shows none, or more than one.
     /// </summary>
     public static string? ConfigurationOf(string? configuration, object? names, object? visible)

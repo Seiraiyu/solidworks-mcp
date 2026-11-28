@@ -28,7 +28,7 @@ sealed partial class FakeDrawing
     /// <summary>When true, ExportPdf reports SOLIDWORKS' generic save error and writes nothing.</summary>
     public bool PdfFails { get; set; }
 
-    /// <summary>When set, an export of a saved drawing marks it as having unsaved changes (SOLIDWORKS 2026 SP4's exports may).</summary>
+    /// <summary>When set, an export of a saved drawing marks it as having unsaved changes (SOLIDWORKS 2026 SP4's and 2027 SP0's exports may, 7.C).</summary>
     public bool ExportMarksDirty { get; set; }
 
     /// <summary>When set, the PDF leaves out the last sheet asked for.</summary>

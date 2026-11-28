@@ -61,7 +61,7 @@ public sealed class DocumentOpenResult
     public bool ReadOnly { get; set; }
 
     [Required]
-    [Description("What SOLIDWORKS warned about while opening it (swFileLoadWarning_e names), for example swFileLoadWarning_ModelOutOfDate.")]
+    [Description("What SOLIDWORKS warned about while opening it (swFileLoadWarning_e names), for example swFileLoadWarning_ModelOutOfDate; and missing_references_prompt_cancelled when SOLIDWORKS asked, after the open, to locate the missing files (" + SupportedSolidWorks.MeasuredOn + " does; 2026 SP4 did not) and the add-in cancelled that prompt, so they stay missing.")]
     public List<string> Warnings { get; set; } = new List<string>();
 
     [Required]

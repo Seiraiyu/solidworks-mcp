@@ -530,11 +530,12 @@ public sealed partial class DrawingsSuite : IClassFixture<DrawingsSuiteRun>
     });
 
     [SkippableFact, Step(16)]
-    public Task A_detail_around_the_hole_shows_it_at_2_to_1_or_is_refused_as_the_known_gap() => _run.CaseAsync(16, "view.detail of the front view around the hole, r 8 at 2:1 at (330, 90): detail B whose drawn edges lie in its circle and show the hole as a circle of r 10 at its centre, reported (and read by drawing.read) at (330, 90); or, if SP4 makes it empty, refused with check empty and nothing left (the stated gap)", async () =>
+    public Task A_detail_around_the_hole_shows_it_at_2_to_1_or_is_refused_as_the_known_gap() => _run.CaseAsync(16, "view.detail of the front view around the hole, r 8 at 2:1 at (330, 90): detail B whose drawn edges lie in its circle and show the hole as a circle of r 10 at its centre, reported (and read by drawing.read) at (330, 90); or, if SOLIDWORKS makes it empty, refused with check empty and nothing left (the stated gap)", async () =>
     {
         await _run.RequireOnlyOwnDocumentsAsync();
         string hole = await HoleEdge();
         int before = (await Read()).Sheets.Sum(s => s.Views.Count);
+        var beforeDetail = DateTime.Now;
         ViewDetailResult detail;
         try
         {
@@ -550,6 +551,9 @@ public sealed partial class DrawingsSuite : IClassFixture<DrawingsSuiteRun>
         }
         Assert.Equal("B", detail.Label);
         Assert.Equal(2, detail.View.Scale.Numerator);
+        // 7.C probe, report only: is a detail's Position still its own origin on SOLIDWORKS 2027? On 2026 SP4 it was (5.B
+        // live run), about 20 mm from the circle's centre, and view.detail moved the view by its transform; it logs that.
+        string? moved = await AddinLog.LastLineAsync($"view.detail: {detail.View.Name} drew the circle's centre", beforeDetail);
         // Where it is: the hole's centre drawn at (330, 90) (below), which is also its reported position (5.B review: not
         // SOLIDWORKS' Position, its own origin).
         Near(330, detail.View.Position.X, "the detail's position, x");
@@ -563,7 +567,7 @@ public sealed partial class DrawingsSuite : IClassFixture<DrawingsSuiteRun>
         Near(330, circle.Centre!.X, "the hole's centre in the detail, x");
         Near(90, circle.Centre.Y, "the hole's centre in the detail, y");
         Views["detail"] = detail.View.Name;
-        return $"{detail.View.Name} ({detail.Label}) around {detail.CentreIs} at {detail.View.Position} (drawing.read {read.Position}), {detail.PointsInside} drawn points inside its circle, extents {detail.View.Extents}; the hole drawn r {circle.RadiusMm} at {circle.Centre}";
+        return $"{detail.View.Name} ({detail.Label}) around {detail.CentreIs} at {detail.View.Position} (drawing.read {read.Position}), {detail.PointsInside} drawn points inside its circle, extents {detail.View.Extents}; the hole drawn r {circle.RadiusMm} at {circle.Centre}" + $" | report only, the add-in's log: {moved ?? "drawn where asked, not moved"}";
     });
 
     /// <summary>The tab's straight edge on its base face nearest (x, y), as model.find gives it within 1 µm at the face's level.</summary>
@@ -807,7 +811,7 @@ public sealed partial class DrawingsSuite : IClassFixture<DrawingsSuiteRun>
         var line = Assert.Single(lines.Made);
         Assert.NotEmpty(line.Attached);
 
-        // Round 8 measured SP4 keeping a centre mark on its circle whatever SetPosition2 is given, so annotation.set
+        // Round 8 measured SP4 keeping a centre mark on its circle whatever SetPosition2 is given (the same refusal on 2027 SP0, not re-measured, 7.C), so annotation.set
         // refuses to move one; it is still where it was, at the hole's centre.
         var stuck = await Refused(() => Call<AnnotationSetRequest, AnnotationResult>(new AnnotationSetRequest { Document = Drawing, Annotation = mark.Reference!, At = new SheetPoint(125, 185) }));
         Assert.Equal(ErrorCode.InvalidArgument, stuck.Code);
@@ -823,7 +827,20 @@ public sealed partial class DrawingsSuite : IClassFixture<DrawingsSuiteRun>
     {
         await _run.RequireOnlyOwnDocumentsAsync();
         var (_, _, bottom, hole) = await FrontEdges();
-        var datum = await Call<AnnotationDatumRequest, AnnotationResult>(new AnnotationDatumRequest { Document = Drawing, Label = "A", AttachTo = InFront(bottom), At = new SheetPoint(140, 150) });
+        // 7.C probe, report only: does SOLIDWORKS 2027 find a drawing edge by sheet coordinates? 2026 SP4 found none for a
+        // datum tag (5.C live run), which is why every attachment is picked by reference. The front view's bottom edge, at
+        // the middle of its drawn extents, in metres on the sheet; nothing is activated, and the selection is cleared.
+        var extents = (await View(Views["front"])).Extents!;
+        double x = (extents.Min.X + extents.Max.X) / 2 / 1000, y = extents.Min.Y / 1000;
+        var picked = await Call<ApiCallRequest, ApiCallResult>(new ApiCallRequest
+        {
+            Document = Drawing, Target = "document", Member = "Extension.SelectByID2", Rebuild = false,
+            Args = new List<object?> { "", "EDGE", x, y, 0.0, false, 0L, null, 0L },
+        });
+        var count = await Call<ApiCallRequest, ApiCallResult>(new ApiCallRequest { Document = Drawing, Target = "document", Member = "SelectionManager.GetSelectedObjectCount2", Args = new List<object?> { -1L }, Rebuild = false });
+        await Call<ApiCallRequest, ApiCallResult>(new ApiCallRequest { Document = Drawing, Target = "document", Member = "ClearSelection2", Args = new List<object?> { true }, Rebuild = false });
+        string pickNote = FormattableString.Invariant($"SelectByID2 EDGE at ({x * 1000:0.###}, {y * 1000:0.###}) mm answered {picked.Result}, {count.Result} selected");
+        var datum =await Call<AnnotationDatumRequest, AnnotationResult>(new AnnotationDatumRequest { Document = Drawing, Label = "A", AttachTo = InFront(bottom), At = new SheetPoint(140, 150) });
         Assert.Equal("A", datum.Annotation.Label);
         Assert.Single(datum.Annotation.Attached);
         var gtol = await Call<AnnotationGtolRequest, AnnotationResult>(new AnnotationGtolRequest
@@ -840,7 +857,7 @@ public sealed partial class DrawingsSuite : IClassFixture<DrawingsSuiteRun>
         Assert.Equal("/datums/0", noB.Error.Details!["field"]);
         var flatness = await Refused(() => Call<AnnotationGtolRequest, AnnotationResult>(new AnnotationGtolRequest { Document = Drawing, Characteristic = GtolCharacteristic.Flatness, ToleranceMm = 0.05, Datums = new List<string> { "A" }, AttachTo = InFront(bottom) }));
         Assert.Equal("/datums", flatness.Error.Details!["field"]);
-        return $"{datum.Annotation.Name} label {datum.Annotation.Label} at {datum.Annotation.Position}; {gtol.Annotation.Name}: {WireNames.ForEnum(frame.Characteristic!.Value)} Ø{frame.ToleranceMm} {WireNames.ForEnum(frame.MaterialCondition ?? MaterialCondition.None)} | {string.Join(" | ", frame.Datums)} at {gtol.Annotation.Position}; B refused ({noB.Message}); flatness to A refused";
+        return $"{datum.Annotation.Name} label {datum.Annotation.Label} at {datum.Annotation.Position}; {gtol.Annotation.Name}: {WireNames.ForEnum(frame.Characteristic!.Value)} Ø{frame.ToleranceMm} {WireNames.ForEnum(frame.MaterialCondition ?? MaterialCondition.None)} | {string.Join(" | ", frame.Datums)} at {gtol.Annotation.Position}; B refused ({noB.Message}); flatness to A refused | report only, through api.call: {pickNote}";
     });
 
     [SkippableFact, Step(26)]
@@ -1035,7 +1052,10 @@ public sealed partial class DrawingsSuite : IClassFixture<DrawingsSuiteRun>
         Assert.Equal(1, t.Rows.Single(r => string.Equals(r.Path, Pin, StringComparison.OrdinalIgnoreCase)).Quantity);
         Unmarked(bom.Change.Models);
         Made["bom"] = t.Reference!;
-        return $"{t.Name} ({t.Feature}) in {took.TotalMilliseconds:0} ms on {t.Sheet}, view {t.View ?? "none"}, at {t.Position}: columns {string.Join(" | ", t.Columns)}; rows {string.Join("; ", t.Rows.Select(r => $"{r.ItemNumber}: {string.Join(" | ", r.Cells)} ({string.Join(", ", r.Components)})"))}";
+        // 7.C probe, report only: does SOLIDWORKS 2027 give a table an id (GetPersistReference3)? api.call answers an
+        // object as its ref when SOLIDWORKS can persist it, else only its interface's name. The bill is on the sheet's view.
+        var table = await Call<ApiCallRequest, ApiCallResult>(new ApiCallRequest { Document = Drawing, Target = "document", Member = "GetFirstView.GetFirstTableAnnotation", Rebuild = false });
+        return $"{t.Name} ({t.Feature}) in {took.TotalMilliseconds:0} ms on {t.Sheet}, view {t.View ?? "none"}, at {t.Position}: columns {string.Join(" | ", t.Columns)}; rows {string.Join("; ", t.Rows.Select(r => $"{r.ItemNumber}: {string.Join(" | ", r.Cells)} ({string.Join(", ", r.Components)})"))}; report only, the sheet view's first table through api.call: {JsonCodec.Serialize(table.Result)} (a ref means GetPersistReference3 gave an id)";
     });
 
     [SkippableFact, Step(34)]

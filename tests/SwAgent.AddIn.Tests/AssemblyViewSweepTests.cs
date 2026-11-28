@@ -7,7 +7,7 @@ namespace SwAgent.AddIn.Tests;
 
 /// <summary>
 /// Every per-component read of what an assembly view shows is guarded (ViewSweepGuard, PR #33 review): SP4 opened a
-/// view's PropertyManager on one (5.D live run, round 4), so a read that leaves SOLIDWORKS in a command is cleared and
+/// view's PropertyManager on one (5.D live run, round 4; handled the same on 2027 SP0, not re-measured, 7.C), so a read that leaves SOLIDWORKS in a command is cleared and
 /// refused, whichever of the sweeps it was and whichever operation read it.
 /// </summary>
 public class AssemblyViewSweepTests : AssemblyDrawingTestBase

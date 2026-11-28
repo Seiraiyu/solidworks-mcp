@@ -23,7 +23,7 @@ internal sealed partial class SolidWorksDrawing
         view.GetVisibleComponents() is object[] all ? all.OfType<IComponent2>() : Enumerable.Empty<IComponent2>();
 
     /// <summary>
-    /// The root segment SP4 puts before the names of a view's components (pinblock-2 in pinblock-2/pin-1), or null:
+    /// The root segment SP4 (handled the same on 2027 SP0; not re-measured, 7.C) puts before the names of a view's components (pinblock-2 in pinblock-2/pin-1), or null:
     /// names are given as the assembly names them, without it (ViewComponentNames).
     /// </summary>
     static string? RootOf(IView view) =>
@@ -57,7 +57,7 @@ internal sealed partial class SolidWorksDrawing
         double[] numbers;
         string? root;
         List<string?> owners;
-        // While the drawing is the active document, SP4 gives an exploded view's GetPolylines7 edges without the
+        // While the drawing is the active document, SP4 (handled the same on 2027 SP0; not re-measured, 7.C) gives an exploded view's GetPolylines7 edges without the
         // component they belong to, so every component measured none (5.E live run, the make-a-drawing scenario; case 31
         // passed only because the assembly it had just made was active). Read with the view's model made the active
         // document, then put back what was active, and hide the model again if it had no window of its own before.

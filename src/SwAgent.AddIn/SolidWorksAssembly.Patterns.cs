@@ -12,7 +12,7 @@ namespace SwAgent.AddIn;
 /// <summary>
 /// Component patterns and interference (plan 4.D). Patterns are made by selecting with marks and calling the
 /// selection-based IFeatureManager methods, never by setting SeedComponentArray: that is a SAFEARRAY-of-dispatch setter,
-/// the kind that crashed SOLIDWORKS 2026 SP4 in plan 4.B, and SOLIDWORKS' own help disagrees on the marks. So each
+/// the kind that crashed SOLIDWORKS 2026 SP4 in plan 4.B (handled the same on 2027 SP0; not re-measured, 7.C), and SOLIDWORKS' own help disagrees on the marks. So each
 /// method tries a short list of mark schemes and keeps the first that makes a pattern of the right kind; tried says how
 /// each went, and the live run (plan 4.D, Task 13) records which one SOLIDWORKS takes.
 /// </summary>
@@ -95,10 +95,10 @@ internal sealed partial class SolidWorksAssembly
         }
         if (seeds.Count == 0)
         {
-            // The definition gave none (measured on 2026 SP4, plan 4.D live run): take the components among the feature's
+            // The definition gave none (measured on 2026 SP4, plan 4.D live run, and again on 2027 SP0, 7.C case 22: GetParents): take the components among the feature's
             // parents that some instance is a copy of. The parents also hold the components whose entities gave the
             // direction or axis (plan 4.D round 3 logged the plate); those DirectionOwners finds are left out, even when they
-            // are another copy of the seed's part (plan 4.E, Task 9), unless that leaves the file no seed. On 2026 SP4 it finds
+            // are another copy of the seed's part (plan 4.E, Task 9), unless that leaves the file no seed. On 2026 SP4 (handled the same on 2027 SP0; not re-measured, 7.C) it finds
             // them only for linear patterns: a circular pattern's Axis gave no component (plan 4.E live run), so its axis's
             // component stays among the parents and is read as a seed when it is a copy of the seed's part.
             var parents = (f.GetParents() as object[] ?? Array.Empty<object>()).OfType<IFeature>()
@@ -347,7 +347,7 @@ internal sealed partial class SolidWorksAssembly
     /// alongside the pattern's copies; none for any other feature.
     /// </summary>
     /// <remarks>
-    /// Measured on SOLIDWORKS 2026 SP4 (plan 4.D live run): a CirPattern's GetFaces gives only the copies, not the faces of
+    /// Measured on SOLIDWORKS 2026 SP4 (plan 4.D live run; handled the same on 2027 SP0, not re-measured, 7.C): a CirPattern's GetFaces gives only the copies, not the faces of
     /// the cut it repeats, so a pin on the seed hole was 28.284 mm from the nearest of the three it listed.
     /// </remarks>
     static List<object> PatternedFeatures(ISwDocument model, object feature)

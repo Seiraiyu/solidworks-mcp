@@ -172,7 +172,7 @@ sealed partial class FakeAssembly
         return step.Name;
     }
 
-    /// <summary>As SOLIDWORKS 2026 SP4: deleting a view deletes its steps and leaves the view, empty, unless ViewsCanBeDeleted.</summary>
+    /// <summary>As SOLIDWORKS 2026 SP4 and 2027 SP0 (7.C): deleting a view deletes its steps and leaves the view, empty, unless ViewsCanBeDeleted.</summary>
     public bool ViewsCanBeDeleted { get; set; }
 
     public bool DeleteExplodedView(string view, out string tried)
