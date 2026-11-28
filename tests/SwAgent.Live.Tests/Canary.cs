@@ -11,7 +11,7 @@ using Xunit;
 namespace SwAgent.Live.Tests;
 
 /// <summary>
-/// The SP4 canary (design 356 and 363): one sketch line created through COM from outside SOLIDWORKS, without
+/// The canary (design 356 and 363): one sketch line created through COM from outside SOLIDWORKS, without
 /// CommandInProgress, which crashed SOLIDWORKS 2026 SP4 every time it was measured, and crashed 2027 SP0 too (7.C run,
 /// fault module sldUiu). It is expected to crash SOLIDWORKS.
 /// It is the only code in this project that makes a model-changing COM call from outside the UI thread, and it exists
