@@ -136,7 +136,7 @@ public sealed class AddinLoader
 
     /// <summary>
     /// Makes sure the add-in serves process <paramref name="processId"/> before <paramref name="deadlineUtc"/>. Throws
-    /// sw_unsupported_version when its sldworks.exe is a version this release does not support; sw_starting while SOLIDWORKS is starting; addin_not_loaded when the add-in is not registered or its pipe never
+    /// sw_unsupported_version when its sldworks.exe is a version this release does not support; sw_starting while SOLIDWORKS is starting; elevation_mismatch when it is missing from the Running Object Table because it runs at another elevation; addin_not_loaded when the add-in is not registered or its pipe never
     /// appears; api_error when LoadAddIn fails; busy (started false, loading true) when the deadline ends while the add-in
     /// is still loading, or when SOLIDWORKS was too busy to take LoadAddIn.
     /// </summary>
@@ -158,6 +158,7 @@ public sealed class AddinLoader
             var readiness = await ProbeAsync(processId, deadlineUtc).ConfigureAwait(false);
             if (!readiness.Ready)
             {
+                CheckElevation(processId, readiness);
                 throw new SwAgentException(ErrorCode.SwStarting,
                     $"SOLIDWORKS (process {processId}) has not finished starting: {readiness.Reason}; wait for it, and answer any sign-in or update prompt in SOLIDWORKS yourself",
                     new JsonObject { ["process_id"] = (long)processId, ["reason"] = readiness.Reason });
@@ -205,6 +206,34 @@ public sealed class AddinLoader
         _log.LogError("SOLIDWORKS process {Pid} is {Version}, which this release does not support; the add-in is not loaded", processId, version);
         throw new SwAgentException(SupportedSolidWorks.UnsupportedError(version.Major, version.ToString(), processId));
     }
+
+    /// <summary>
+    /// elevation_mismatch when SOLIDWORKS is missing from the ROT and runs at another elevation or integrity level than
+    /// swmcp (issue #38: Windows hides ROT entries across levels). A SOLIDWORKS token swmcp cannot read, from a swmcp
+    /// that is not elevated, means SOLIDWORKS runs higher.
+    /// </summary>
+    void CheckElevation(int processId, SolidWorksReadiness readiness)
+    {
+        if (readiness.Reason != ComSolidWorksAttach.NotInRunningObjectTable) return;
+        var self = Inspector.Self();
+        if (self == null) return;
+        var solidWorks = Inspector.Token(processId);
+        bool mismatch = solidWorks == null ? !self.Elevated : solidWorks.DiffersFrom(self);
+        if (!mismatch) return;
+        string them = solidWorks?.ToString() ?? "at a level swmcp cannot read (higher than swmcp's)";
+        _log.LogError("SOLIDWORKS process {Pid} runs {Them} and swmcp runs {Self}: elevation mismatch", processId, them, self);
+        throw new SwAgentException(ErrorCode.ElevationMismatch,
+            $"SOLIDWORKS (process {processId}) runs {them} and swmcp runs {self}; Windows hides a program from one at another level, " +
+            "so swmcp cannot reach it. Start the MCP client (or this terminal) without \"Run as administrator\", or run both at the same level",
+            new JsonObject
+            {
+                ["process_id"] = (long)processId,
+                ["swmcp"] = Describe(self),
+                ["solidworks"] = solidWorks == null ? null : Describe(solidWorks),
+            });
+    }
+
+    static JsonObject Describe(ProcessToken token) => new JsonObject { ["elevated"] = token.Elevated, ["integrity"] = token.IntegrityName };
 
     /// <summary>The registered add-in DLL; throws addin_not_loaded, saying to run swmcp addin register, when there is none.</summary>
     public string RegisteredPath()

@@ -292,4 +292,39 @@ public class AddinLoaderTests
             Directory.Delete(dir, true);
         }
     }
+
+    [Fact]
+    public async Task Missing_from_the_ROT_at_another_elevation_is_elevation_mismatch()
+    {
+        var attach = new FakeAttach((_, _) => 0) { Readiness = new SolidWorksReadiness(false, ComSolidWorksAttach.NotInRunningObjectTable) };
+        var inspector = new FakeInspector
+        {
+            SelfToken = new ProcessToken(true, ProcessToken.High),
+            SolidWorksToken = new ProcessToken(false, ProcessToken.Medium),
+        };
+        var e = await Assert.ThrowsAsync<SwAgentException>(() => Loader(attach, () => false, inspector: inspector).EnsureLoadedAsync(7, Soon));
+        Assert.Equal(ErrorCode.ElevationMismatch, e.Code);
+        Assert.Contains("Run as administrator", e.Message);
+        Assert.Equal(true, ((JsonObject)e.Error.Details!["swmcp"]!)["elevated"]);
+        Assert.Equal("medium", ((JsonObject)e.Error.Details["solidworks"]!)["integrity"]);
+        Assert.Equal(0, attach.Loads);
+    }
+
+    [Fact]
+    public async Task Missing_from_the_ROT_at_the_same_level_is_still_starting()
+    {
+        var attach = new FakeAttach((_, _) => 0) { Readiness = new SolidWorksReadiness(false, ComSolidWorksAttach.NotInRunningObjectTable) };
+        var e = await Assert.ThrowsAsync<SwAgentException>(() => Loader(attach, () => false).EnsureLoadedAsync(7, Soon));
+        Assert.Equal(ErrorCode.SwStarting, e.Code);
+    }
+
+    [Fact]
+    public async Task An_unreadable_SOLIDWORKS_token_from_a_process_that_is_not_elevated_is_elevation_mismatch()
+    {
+        var attach = new FakeAttach((_, _) => 0) { Readiness = new SolidWorksReadiness(false, ComSolidWorksAttach.NotInRunningObjectTable) };
+        var inspector = new FakeInspector { SolidWorksToken = null };
+        var e = await Assert.ThrowsAsync<SwAgentException>(() => Loader(attach, () => false, inspector: inspector).EnsureLoadedAsync(7, Soon));
+        Assert.Equal(ErrorCode.ElevationMismatch, e.Code);
+        Assert.Null(e.Error.Details!["solidworks"]);
+    }
 }
