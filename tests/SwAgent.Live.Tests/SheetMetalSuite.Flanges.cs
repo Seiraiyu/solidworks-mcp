@@ -141,7 +141,7 @@ public sealed partial class SheetMetalSuite
     });
 
     [SkippableFact, Step(11)]
-    public Task Closed_and_open_hems_fold_their_edge_and_the_other_kinds_are_refused() => _run.CaseAsync(11, "sheetmetal.hem on new tabs' 100 mm edge: closed 10 and open 10 with gap 1, each a Hem, the edge gone, the volume within the band (the measured values are recorded); teardrop and rolled refused at kind with nothing made", async () =>
+    public Task Closed_and_open_hems_fold_their_edge_and_the_other_kinds_are_refused() => _run.CaseAsync(11, "sheetmetal.hem on new tabs' 100 mm edge: closed 10 and open 10 with gap 1, each a Hem, the edge gone, the volume within the band (the measured values are recorded); teardrop and rolled refused at kind with nothing made; teardrop and rolled probed through api.call (report only)", async () =>
     {
         await _run.RequireOnlyOwnDocumentsAsync();
         var notes = new List<string>();
@@ -166,6 +166,33 @@ public sealed partial class SheetMetalSuite
             Assert.Equal(ErrorCode.InvalidArgument, refused.Code);
             Assert.Equal("kind", refused.Error.Details!["field"]);
             notes.Add($"{WireNames.ForEnum(hem.Kind)} refused: {refused.Message}");
+        }
+        // 7.B probe, report only: does SOLIDWORKS 2027 make a teardrop or a rolled hem through InsertSheetMetalHem2,
+        // which 2026 SP4 did not (6.B live run)? It goes through api.call on a tab of its own, with the add-in's own
+        // arguments (inside, relief rectangular, ratio 0.5), so sheetmetal.hem's refusal above stands either way.
+        foreach (var (kind, type, radiusMm, angleDeg) in new[] { ("teardrop", 2L, 2.0, 270.0), ("rolled", 3L, 3.0, 200.0) })
+        {
+            var (probe, _) = await Sheet($"hem-probe-{kind}");
+            var (level, n) = await BaseFaceOf(probe);
+            var select = await Call<ApiCallRequest, ApiCallResult>(new ApiCallRequest
+            {
+                Document = probe,
+                Target = "document",
+                Member = "Extension.SelectByID2",
+                Rebuild = false,
+                Args = new List<object?> { "", "EDGE", 0.050, 0.060, level * n.Z / 1000, false, 0L, null, 0L },
+            });
+            var made = await Call<ApiCallRequest, ApiCallResult>(new ApiCallRequest
+            {
+                Document = probe,
+                Target = "document",
+                Member = "FeatureManager.InsertSheetMetalHem2",
+                Args = new List<object?> { type, 0L, false, 0.0, 0.0, angleDeg * Math.PI / 180, radiusMm / 1000, 0.0, null, true, 1L, 1L, true, 0.5, 0.0, 0.0 },
+            });
+            var types = (await Call<ModelTreeRequest, ModelTreeResult>(new ModelTreeRequest { Document = probe })).Features.Select(f => f.Type).ToList();
+            double added = await VolumeOf(probe) - 12000;
+            notes.Add(FormattableString.Invariant(
+                $"probe {kind} (InsertSheetMetalHem2 type {type} through api.call): SelectByID2 {select.Result}, returned {(made.Result == null ? "null" : "a feature")}, rebuild errors {made.Rebuild?.Errors ?? 0}, {added:0.###} mm³ added, a Hem in the tree: {types.Contains("Hem")}"));
         }
         Near(12000, await VolumeOf(tab), "the tab after the refusals");
         return string.Join(" | ", notes);
