@@ -105,6 +105,9 @@ public sealed partial class ModelIoSuite
     public Task An_open_assembly_and_drawing_list_their_files() => _run.CaseAsync(22, "file.references of case 2's open pair.SLDASM: block.SLDPRT, a component, found and loaded, equal to assembly.components' files; of its open block.SLDDRW: block.SLDPRT as drawing_model, equal to drawing.read's models", async () =>
     {
         await _run.RequireOnlyOwnDocumentsAsync();
+        // Case 13 closes the pair, the block and the drawing before importing the pair's STEP (10.C live run): open them again.
+        await Call<DocumentOpenRequest, DocumentOpenResult>(new DocumentOpenRequest { Path = Assembly });
+        await Call<DocumentOpenRequest, DocumentOpenResult>(new DocumentOpenRequest { Path = Drawing });
         var pair = await References("references_open", new FileReferencesRequest { Document = Assembly });
         Assert.True(pair.Open);
         var block = Assert.Single(pair.References, r => r.Level == 1);
@@ -114,6 +117,8 @@ public sealed partial class ModelIoSuite
         var model = Assert.Single(drawing.References);
         Assert.Equal((FileReferenceKind.DrawingModel, FileReferenceState.Found), (model.Kind, model.State));
         Assert.Contains(drawing.Checks, c => c.Contains("drawing.read"));
+        await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = Drawing, Discard = true });
+        await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = Assembly, Discard = true });
         return $"pair: {Listed(pair)}; drawing: {Listed(drawing)}; {string.Join("; ", pair.Checks.Concat(drawing.Checks))}";
     });
 
