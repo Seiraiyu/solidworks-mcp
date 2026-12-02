@@ -88,4 +88,50 @@ public class MaterialOperationTests : DocumentTestBase
         Assert.Equal("database", e.Error.Details!["field"]);
         Assert.Contains("solidworks materials, Custom Materials", e.Error.Message);
     }
+
+    MaterialGetResult Get(string? document = null) => Run(new MaterialGetOperation(Services), new MaterialGetRequest { Document = document ?? Block });
+
+    [Fact]
+    public void Each_configuration_and_each_body_is_read()
+    {
+        _part.Materials["Default"] = ("solidworks materials", "AISI 1020");
+        _part.SolidBodyList[1].Own["Default"] = ("solidworks materials", "Copper");
+        var r = Get();
+        Assert.Equal(new[] { "Default", "Long" }, r.Configurations.Select(c => c.Configuration));
+        var d = r.Configurations[0];
+        Assert.Equal(("AISI 1020", "solidworks materials", true), (d.Material, d.Database, d.Active));
+        Assert.Equal(new[] { ("Block", "AISI 1020", false, 8000.0), ("Cube", "Copper", true, 1000.0) }, d.Bodies.Select(b => (b.Body, b.Material!, b.Own, b.VolumeMm3)));
+        var l = r.Configurations[1];
+        Assert.Null(l.Material);
+        Assert.False(l.Active);
+        Assert.All(l.Bodies, b => Assert.Null(b.Material));
+    }
+
+    [Fact]
+    public void A_body_whose_own_material_is_its_configurations_is_not_its_own()
+    {
+        _part.Materials["Default"] = ("solidworks materials", "AISI 1020");
+        _part.SolidBodyList[0].Own["Default"] = ("SOLIDWORKS Materials", "aisi 1020");
+        Assert.False(Get().Configurations[0].Bodies[0].Own);
+    }
+
+    [Fact]
+    public void An_assembly_is_refused_with_its_part_files()
+    {
+        var asm = Sw.Track(FakeDocument.NewAssembly("stand.SLDASM", PathOf("stand.SLDASM")));
+        asm.Uses.Add(PathOf("block.SLDPRT"));
+        asm.Uses.Add(PathOf("sub.SLDASM"));
+        var e = Fails(() => Get(asm.Document.Path));
+        Assert.Equal(ErrorCode.WrongDocumentType, e.Code);
+        Assert.Equal(new List<object?> { PathOf("block.SLDPRT") }, (List<object?>)e.Error.Details!["parts"]!);
+        Assert.Contains("block.SLDPRT", e.Error.Message);
+        Assert.Contains("document.open", e.Error.Message);
+    }
+
+    [Fact]
+    public void A_drawing_is_refused()
+    {
+        var drawing = Sw.Track(FakeDocument.NewDrawing("block.SLDDRW", PathOf("block.SLDDRW")));
+        Assert.Equal(ErrorCode.WrongDocumentType, Fails(() => Get(drawing.Document.Path)).Code);
+    }
 }

@@ -89,6 +89,13 @@ public static class DocumentLocator
                 string instead = InsteadInAssembly.TryGetValue(operation, out var tool) ? tool : PartOnly;
                 details["instead"] = instead;
                 message += "; " + instead;
+                if (operation.StartsWith("material.", StringComparison.Ordinal))
+                {
+                    // Design 1123, Material: name the part files the assembly uses, so the agent knows which to open.
+                    var parts = doc.UsedFiles().Where(f => f.EndsWith(".SLDPRT", StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    details["parts"] = parts.Select(p => (object?)p).ToList();
+                    message += parts.Count == 0 ? " (it uses no part files)" : $" (its part files: {string.Join(", ", parts.Select(p => Path.GetFileName(p)))})";
+                }
             }
             if (type == DocumentType.Drawing)
             {
@@ -113,10 +120,15 @@ public static class DocumentLocator
         ["model.tree"] = "assembly.components lists an assembly's components, and model.find its components' faces, edges and vertices",
         ["model.dimensions"] = "open a component's part with document.open to read its dimensions",
         ["export.part"] = "export.assembly writes an assembly as STEP, Parasolid, STL or 3MF",
+        ["material.get"] = MaterialInstead,
+        ["material.set"] = MaterialInstead,
     };
 
     /// <summary>The way to change a component's geometry, for every other part-only operation.</summary>
     const string PartOnly = "to change a component's geometry, open its part with document.open, change it there, then document.rebuild the assembly";
+
+    /// <summary>What a material operation asked of an assembly should do instead (design 1123, Material).</summary>
+    const string MaterialInstead = "a material belongs to a part: open a component's part with document.open and use material.get or material.set there";
 
     /// <summary>What a model export asked of a drawing should use instead (design 611, Error handling).</summary>
     const string DrawingExport = "export.drawing writes a drawing's sheets as PDF, DXF or DWG";

@@ -81,3 +81,33 @@ public sealed class MaterialListOperation : Operation<MaterialListRequest, Mater
         }
     }
 }
+
+public sealed class MaterialGetOperation : Operation<MaterialGetRequest, MaterialGetResult>
+{
+    readonly AddInServices _services;
+
+    public MaterialGetOperation(AddInServices services)
+    {
+        _services = services;
+    }
+
+    protected override MaterialGetResult Run(MaterialGetRequest request, IOperationContext context)
+    {
+        var doc = DocumentLocator.FindPart(_services.SolidWorks, request.Document, Name);
+        string active = doc.ActiveConfiguration();
+        return new MaterialGetResult { Document = doc.Info(), Configurations = doc.ConfigurationNames().Select(c => MaterialScopes.Of(doc, c, active)).ToList() };
+    }
+
+    /// <summary>Each configuration read again has the same material.</summary>
+    protected override void Verify(MaterialGetRequest request, MaterialGetResult result, IOperationContext context)
+    {
+        var doc = DocumentLocator.Find(_services.SolidWorks, DocumentKeys.Of(result.Document));
+        if (!doc.ConfigurationNames().SequenceEqual(result.Configurations.Select(c => c.Configuration)))
+            throw new SwAgentException(ErrorCode.VerificationFailed, "the part's configurations changed while they were read; ask again");
+        foreach (var c in result.Configurations)
+        {
+            if (!MaterialScopes.Same(doc.MaterialOf(c.Configuration)?.Name, c.Material))
+                throw new SwAgentException(ErrorCode.VerificationFailed, $"the material of {c.Configuration} changed while it was read; ask again");
+        }
+    }
+}
