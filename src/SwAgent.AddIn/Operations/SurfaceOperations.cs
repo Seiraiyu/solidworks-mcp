@@ -557,3 +557,95 @@ public sealed class SurfaceOffsetOperation : SurfaceOperation<SurfaceOffsetReque
         result.Checks.Add(FormattableString.Invariant($"its boundary lies {_distance:0.######} mm from the faces it offset, to 1e-6 mm"));
     }
 }
+
+/// <summary>
+/// surface.knit (design 1135, Surfaces; plan 11.E): surface bodies knitted into one, or into a solid. SOLIDWORKS names
+/// the knitted body itself, so the result is found as the surfaces that are not the ones left alone; a solid as the
+/// solid that was not there before.
+/// </summary>
+public sealed class SurfaceKnitOperation : SurfaceOperation<SurfaceKnitRequest>
+{
+    /// <summary>The widest gap a knit may be asked to close, mm.</summary>
+    public const double MaxGapMm = 1;
+
+    List<BodyFacts> _bodies = new List<BodyFacts>();
+    HashSet<string> _others = new HashSet<string>(StringComparer.Ordinal);
+    HashSet<string> _solidsBefore = new HashSet<string>(StringComparer.Ordinal);
+    double _area;
+
+    public SurfaceKnitOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "knit";
+
+    protected override string Type => SurfaceFacts.KnitType;
+
+    protected override string? DocumentOf(SurfaceKnitRequest request) => request.Document;
+
+    protected override SurfaceOutcome Outcome(SurfaceKnitRequest request) => request.FormSolid == true ? SurfaceOutcome.Solid : SurfaceOutcome.Changed;
+
+    protected override object Make(ISwDocument doc, SurfaceKnitRequest request)
+    {
+        bool solid = request.FormSolid == true;
+        _bodies = BodyChanges.Named(Services.References, doc, request.Bodies, "bodies", BodyKind.Surface);
+        if (_bodies.Count < 2 && !solid)
+            throw FeatureFacts.Invalid("bodies", $"a knit joins surface bodies into one, and bodies names only {_bodies[0].Name}; name two or more, or ask form_solid to close one into a solid");
+        if (request.GapToleranceMm is double gap && (double.IsNaN(gap) || gap <= 0 || gap > MaxGapMm))
+            throw FeatureFacts.Invalid("gap_tolerance_mm", FormattableString.Invariant($"gap_tolerance_mm must be more than 0 and at most {MaxGapMm} mm, not {gap}"));
+        var all = doc.ListBodies();
+        var named = new HashSet<string>(_bodies.Select(b => b.Name), StringComparer.Ordinal);
+        _others = new HashSet<string>(all.Where(b => b.Kind == BodyKind.Surface && !named.Contains(b.Name)).Select(b => b.Name), StringComparer.Ordinal);
+        _solidsBefore = new HashSet<string>(all.Where(b => b.Kind == BodyKind.Solid).Select(b => b.Name), StringComparer.Ordinal);
+        _area = _bodies.Sum(b => b.AreaMm2);
+        var spec = new SurfaceKnitSpec { FormSolid = solid, GapToleranceMm = request.GapToleranceMm };
+        return doc.SurfaceKnit(_bodies.Select(b => b.Body).ToList(), spec)
+            ?? throw FeatureFacts.NotMade(doc, What, $"of {string.Join(", ", named)}", "check that the bodies meet edge to edge, within gap_tolerance_mm when it is given");
+    }
+
+    /// <summary>One surface of their area; or, with form_solid, none of them left and one new solid of their area that is all the volume the part gained.</summary>
+    protected override void Measure(ISwDocument doc, SurfaceKnitRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made)
+    {
+        const string why = "the area of the bodies it knitted";
+        var now = doc.ListBodies();
+        var left = now.Where(b => b.Kind == BodyKind.Surface && !_others.Contains(b.Name)).ToList();
+        if (request.FormSolid != true)
+        {
+            if (left.Count != 1)
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    $"the knit {result.Feature.Name} left {left.Count} surface bodies ({string.Join(", ", left.Select(b => b.Name))}) of the {_bodies.Count} it was given, not one",
+                    new JsonObject { ["check"] = "one_body", ["expected"] = 1, ["measured"] = left.Count });
+            }
+            result.Checks.Add($"it knitted {_bodies.Count} bodies into one ({left[0].Name})");
+            SurfaceFacts.AreaIs(result, What, _area, left[0].AreaMm2, why);
+            return;
+        }
+        if (left.Count > 0)
+        {
+            var open = left.SelectMany(b => doc.OpenEdges(b.Body)).ToList();
+            double length = SurfaceAreas.Length(open.SelectMany(e => doc.CurvesOf(e)));
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                FormattableString.Invariant($"the knit {result.Feature.Name} did not close into a solid: {left.Count} surface {(left.Count == 1 ? "body is" : "bodies are")} left, with {open.Count} open {(open.Count == 1 ? "edge" : "edges")} ({length:0.######} mm)"),
+                new JsonObject { ["check"] = "form_solid", ["open_edges"] = open.Count, ["open_length_mm"] = length });
+        }
+        var solids = now.Where(b => b.Kind == BodyKind.Solid && !_solidsBefore.Contains(b.Name)).ToList();
+        if (solids.Count != 1)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the knit {result.Feature.Name} made {solids.Count} new solid bodies, not one",
+                new JsonObject { ["check"] = "solid_body", ["expected"] = 1, ["measured"] = solids.Count });
+        }
+        var solid = solids[0];
+        result.Checks.Add(FormattableString.Invariant($"it knitted {_bodies.Count} bodies into a solid ({solid.Name}) of {solid.VolumeMm3:0.###} mm³"));
+        SurfaceFacts.AreaIs(result, What, _area, solid.AreaMm2, why);
+        double after = Volume(doc, doc.SolidBodyCount());
+        if (!BodyChecks.SameVolume(VolumeBefore + solid.VolumeMm3, after, SurfaceFacts.AreaTolerance))
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                FormattableString.Invariant($"the part's solid volume went {VolumeBefore:0.###} -> {after:0.###} mm³, not up by the knitted solid's {solid.VolumeMm3:0.###} mm³: another solid changed"),
+                new JsonObject { ["check"] = "solids", ["expected"] = VolumeBefore + solid.VolumeMm3, ["measured"] = after });
+        }
+        result.Checks.Add(FormattableString.Invariant($"the part's solid volume grew by exactly its volume: {VolumeBefore:0.###} -> {after:0.###} mm³"));
+    }
+}
