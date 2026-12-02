@@ -90,7 +90,9 @@ public sealed class MechanicalMateDiagnostics : IClassFixture<MechanicalMateDiag
         var g = Groups(new[] { await M.CylinderOf("gear20") }, new[] { await M.CylinderOf("gear40") });
         string plain = await Diag(new DiagMechanicalMateRequest { Kind = MateKind.Gear, Groups = g, RatioA = 20, RatioB = 40, DriveComponent = M["gear20"], DriveAxis = Z });
         string reversed = await Diag(new DiagMechanicalMateRequest { Kind = MateKind.Gear, Groups = g, RatioA = 20, RatioB = 40, Reverse = true, DriveComponent = M["gear20"], DriveAxis = Z });
-        return $"{plain} ## reversed: {reversed}";
+        // A ratio other than the cylinders' sizes shows whether SOLIDWORKS takes a ratio at all (pass 4).
+        string other = await Diag(new DiagMechanicalMateRequest { Kind = MateKind.Gear, Groups = g, RatioA = 10, RatioB = 30, Recipe = 0 });
+        return $"{plain} ## reversed: {reversed} ## 10:30: {other}";
     });
 
     [SkippableFact, Step(5)]
@@ -143,7 +145,8 @@ public sealed class MechanicalMateDiagnostics : IClassFixture<MechanicalMateDiag
         var g = Groups(new[] { await M.CylinderOf("slotplate", new Point3(25, 500, 5)) }, new[] { await M.CylinderOf("pin") });
         string centred = await Diag(new DiagMechanicalMateRequest { Kind = MateKind.Slot, Groups = g, Option = WidthOption.Centred });
         string percent = await Diag(new DiagMechanicalMateRequest { Kind = MateKind.Slot, Groups = g, Option = WidthOption.Percent, Percent = 25 });
-        return $"{centred} ## percent 25: {percent}";
+        string distance = await Diag(new DiagMechanicalMateRequest { Kind = MateKind.Slot, Groups = g, Option = WidthOption.Distance, DistanceMm = 5, Recipe = 0 });
+        return $"{centred} ## percent 25: {percent} ## distance 5: {distance}";
     });
 
     [SkippableFact, Step(9)]

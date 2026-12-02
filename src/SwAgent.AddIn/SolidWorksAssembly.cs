@@ -586,8 +586,71 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
         bool took = made.ModifyDefinition(data, _doc, null);
         string? released = access == "accessed" && !took ? Late(data, "ReleaseSelectionAccess") : null;
         _doc.EditRebuild3();
+        string? dims = SetByDimensions(made, spec);
         return (took ? "definition set" : "ModifyDefinition returned false")
-            + (access == null ? "" : $"; AccessSelections {access}") + (released == null ? "" : $"; ReleaseSelectionAccess {released}");
+            + (access == null ? "" : $"; AccessSelections {access}") + (released == null ? "" : $"; ReleaseSelectionAccess {released}")
+            + (dims == null ? "" : $"; {dims}");
+    }
+
+    /// <summary>
+    /// 12.B's diagnostic passes found a mechanical mate's numbers (gear ratio, screw advance, slot distance and percent)
+    /// not taken through its definition, while its flags and options were. The fourth pass tries the mate's own driving
+    /// dimensions: each number still held at another value is set on the dimension that shows the held value, by
+    /// IDimension.SetSystemValue3 (a scalar; no selection or entity is set). Returns every dimension and what was done.
+    /// </summary>
+    string? SetByDimensions(IFeature made, AdvancedMateSpec spec)
+    {
+        // (what, held, wanted) in the definition's own units; SOLIDWORKS holds a gear's ratio as b:a (pass 2).
+        var pairs = new List<(string What, double Held, double Want)>();
+        switch (made.GetDefinition())
+        {
+            case IGearMateFeatureData g:
+                pairs.Add(("GearRatioNumerator", g.GearRatioNumerator, spec.RatioDenominator));
+                pairs.Add(("GearRatioDenominator", g.GearRatioDenominator, spec.RatioNumerator));
+                break;
+            case IScrewMateFeatureData s when spec.DistancePerTurnMm is double per:
+                pairs.Add(("RevolutionVal", s.RevolutionVal, per / Mm));
+                break;
+            case ISlotMateFeatureData sl:
+                if (spec.Option == WidthOption.Distance) pairs.Add(("Distance", sl.Distance, (spec.DistanceMm ?? 0) / Mm));
+                if (spec.Option == WidthOption.Percent) pairs.Add(("Percent", sl.Percent, (spec.Percent ?? 0) / 100));
+                break;
+            default:
+                return null;
+        }
+        var dims = new List<IDimension>();
+        for (object? d = made.GetFirstDisplayDimension(); d != null; d = made.GetNextDisplayDimension(d))
+        {
+            if (d is IDisplayDimension dd && dd.GetDimension2(0) is IDimension dim) dims.Add(dim);
+        }
+        var said = new List<string> { $"dimensions [{string.Join(" ", dims.Select(x => $"{x.FullName}={x.SystemValue.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}"))}]" };
+        var used = new HashSet<IDimension>();
+        foreach (var (what, held, want) in pairs)
+        {
+            if (Math.Abs(held - want) <= 1e-12 * Math.Max(1, Math.Abs(want))) continue;
+            // The dimension may show the value as held or in mm where the definition holds metres (or the reverse).
+            IDimension? match = null;
+            double scale = 1;
+            foreach (double k in new[] { 1.0, 1 / Mm, Mm })
+            {
+                match = dims.FirstOrDefault(x => !used.Contains(x) && Math.Abs(x.SystemValue - held * k) <= 1e-9 * Math.Max(1, Math.Abs(held * k)));
+                if (match != null)
+                {
+                    scale = k;
+                    break;
+                }
+            }
+            if (match == null)
+            {
+                said.Add($"{what}: no dimension shows {held.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}");
+                continue;
+            }
+            used.Add(match);
+            int status = match.SetSystemValue3(want * scale, (int)swSetValueInConfiguration_e.swSetValue_InThisConfiguration, null);
+            said.Add($"{what}: {match.FullName} set to {(want * scale).ToString("R", System.Globalization.CultureInfo.InvariantCulture)}, {(swSetValueReturnStatus_e)status}");
+        }
+        _doc.EditRebuild3();
+        return string.Join("; ", said);
     }
 
     /// <summary>Calls a method the interop does not declare on <paramref name="target"/> through IDispatch; "accessed" or why not.</summary>
