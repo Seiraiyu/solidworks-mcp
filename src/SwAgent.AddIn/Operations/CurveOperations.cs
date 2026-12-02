@@ -20,4 +20,196 @@ public static class CurveFacts
 
     /// <summary>How close a curve's points must be to where they belong, mm (design 1135).</summary>
     public const double PointToleranceMm = 1e-6;
+
+    /// <summary>A 2D sketch with something drawn in it; invalid_argument naming <paramref name="field"/> otherwise.</summary>
+    public static SketchContents Sketch2d(ISwDocument doc, object sketch, string field, string what)
+    {
+        var c = doc.ReadSketch(sketch);
+        if (c.ThreeD) throw FeatureFacts.Invalid(field, $"{field}: {c.Name} is a 3D sketch; a {what} needs a 2D sketch on a plane (sketch.create)");
+        if (!c.Segments.Any(s => !s.Construction)) throw FeatureFacts.Invalid(field, $"{field}: {c.Name} has nothing drawn in it for a {what}");
+        return c;
+    }
+
+    /// <summary>A point of a 2D sketch in the part, mm.</summary>
+    public static Point3 ToModel(SketchContents c, Point2 p) => new Point3(
+        c.Origin.X + p.X * c.XAxis.X + p.Y * c.YAxis.X,
+        c.Origin.Y + p.X * c.XAxis.Y + p.Y * c.YAxis.Y,
+        c.Origin.Z + p.X * c.XAxis.Z + p.Y * c.YAxis.Z);
+
+    /// <summary>The curves a curve feature is, in model space; verification_failed when SOLIDWORKS gives it none.</summary>
+    public static List<ModelCurve> Curves(ISwDocument doc, FeatureResult result, object feature, string what)
+    {
+        var edges = doc.CurveEdges(feature);
+        if (edges.Count == 0)
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the {what} {result.Feature.Name} has no curve to measure", new JsonObject { ["check"] = "curve" });
+        return edges.SelectMany(e => doc.CurvesOf(e)).ToList();
+    }
+
+    /// <summary>The curves make one chain; verification_failed with the gap otherwise.</summary>
+    public static CurveChain Chain(FeatureResult result, IReadOnlyList<ModelCurve> curves, string what)
+    {
+        var chain = CurveChains.Join(curves);
+        if (chain.Connected) return chain;
+        throw new SwAgentException(ErrorCode.VerificationFailed,
+            FormattableString.Invariant($"the {what} {result.Feature.Name} is not one chain: its pieces leave a {chain.GapMm:0.######} mm gap at {chain.End}"),
+            new JsonObject { ["check"] = "curve_chain", ["measured"] = chain.GapMm });
+    }
+
+    /// <summary>The chain runs from <paramref name="start"/> to <paramref name="end"/>, either way round, to <see cref="PointToleranceMm"/>.</summary>
+    public static void EndsAt(FeatureResult result, string what, CurveChain chain, Point3 start, Point3 end)
+    {
+        double direct = Math.Max(SketchCurves.Distance(chain.Start, start), SketchCurves.Distance(chain.End, end));
+        double swapped = Math.Max(SketchCurves.Distance(chain.End, start), SketchCurves.Distance(chain.Start, end));
+        double off = Math.Min(direct, swapped);
+        if (off > PointToleranceMm)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                FormattableString.Invariant($"the {what} {result.Feature.Name} runs from {chain.Start} to {chain.End}, not from {start} to {end}: an end is {off:0.######} mm off"),
+                new JsonObject { ["check"] = "curve_ends", ["expected"] = $"{start} to {end}", ["measured"] = $"{chain.Start} to {chain.End}" });
+        }
+        result.Checks.Add($"it runs from {start} to {end}, to 1e-6 mm");
+    }
+}
+
+/// <summary>curve.helix (design 1135, Curves): a helix or spiral from a sketch's one circle, checked by its ends and, without taper, its length.</summary>
+public sealed class CurveHelixOperation : ModelChangeOperation<CurveHelixRequest, FeatureResult>
+{
+    public CurveHelixOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    /// <summary>A helix's length to its formula, relative (design 1135). Q1587: if plan 11.C's Task 11 measures SOLIDWORKS' helix further off, Task 12 sets this to the measured error, at most 1e-4.</summary>
+    public const double LengthTolerance = 1e-6;
+
+    public const double MaxRevolutions = 1000;
+
+    HelixShape? _shape;
+    object? _feature;
+
+    protected override string? DocumentOf(CurveHelixRequest request) => request.Document;
+
+    static string What(HelixMode mode) => mode == HelixMode.Spiral ? "spiral" : "helix";
+
+    protected override FeatureResult Change(ISwDocument doc, CurveHelixRequest request, ModelTransaction tx, IOperationContext context)
+    {
+        var spec = Spec(request);
+        string what = What(spec.Mode);
+        var (sketch, _) = Services.References.Resolve(doc, request.Sketch, "sketch", ReferenceKind.Sketch);
+        var contents = CurveFacts.Sketch2d(doc, sketch, "sketch", what);
+        var drawn = contents.Segments.Where(s => !s.Construction).ToList();
+        if (drawn.Count != 1 || drawn[0].Kind != SketchSegmentKind.Circle || drawn[0].Center == null || drawn[0].RadiusMm == null)
+            throw FeatureFacts.Invalid("sketch", $"sketch: a {what} starts from a sketch holding exactly one circle, and {contents.Name} holds {string.Join(", ", drawn.Select(s => WireNames.ForEnum(s.Kind)))}");
+        double radius = drawn[0].RadiusMm!.Value;
+        if (spec.TaperDeg > 0 && !spec.TaperOutward && spec.HeightMm * Math.Tan(spec.TaperDeg * Math.PI / 180) >= radius)
+            throw FeatureFacts.Invalid("taper_deg", FormattableString.Invariant($"taper_deg: narrowing by {spec.TaperDeg:0.###}° over {spec.HeightMm:0.###} mm takes the {radius:0.###} mm radius to nothing; use a smaller taper, or taper_outward"));
+        _shape = Shape(contents, drawn[0].Center!, radius, spec);
+        var feature = _feature = doc.Helix(sketch, spec)
+            ?? throw FeatureFacts.NotMade(doc, what, $"on {contents.Name}", "check that the sketch holds its one circle and nothing else drawn");
+        return FeatureFacts.Made(Services.References, doc, feature, tx);
+    }
+
+    /// <summary>
+    /// The curve the parameters define: start angle 0 along the sketch's x axis, angles counterclockwise about the
+    /// sketch's normal unless clockwise, rising along the normal unless reversed. <MEASURED: Task 12 writes here what
+    /// Task 11 measured on SOLIDWORKS 2027, and changes the zero direction or the turn if it differs.>
+    /// </summary>
+    internal static HelixShape Shape(SketchContents c, Point2 center, double radius, HelixSpec spec) =>
+        new HelixShape(CurveFacts.ToModel(c, center), c.Normal, c.XAxis, radius)
+        {
+            PitchMm = spec.PitchMm,
+            Revolutions = spec.Revolutions,
+            HeightMm = spec.HeightMm,
+            StartAngleDeg = spec.StartAngleDeg,
+            Spiral = spec.Mode == HelixMode.Spiral,
+            Clockwise = spec.Clockwise,
+            Reverse = spec.Reverse,
+            TaperDeg = spec.TaperDeg,
+            TaperOutward = spec.TaperOutward,
+        };
+
+    static string Takes(HelixMode mode) => mode switch
+    {
+        HelixMode.HeightAndRevolutions => "height_mm and revolutions",
+        HelixMode.HeightAndPitch => "height_mm and pitch_mm",
+        _ => "pitch_mm and revolutions",
+    };
+
+    static double Turns(double? value)
+    {
+        if (value == null) throw FeatureFacts.Invalid("revolutions", "this helix needs revolutions");
+        double v = value.Value;
+        if (double.IsNaN(v) || v <= 0 || v > MaxRevolutions) throw FeatureFacts.Invalid("revolutions", $"revolutions must be more than 0 and at most {MaxRevolutions}, not {v}");
+        return v;
+    }
+
+    /// <summary>The request as SOLIDWORKS takes it: the mode's two numbers checked and the third worked out; invalid_argument names the first field that is wrong.</summary>
+    internal static HelixSpec Spec(CurveHelixRequest r)
+    {
+        var mode = r.Mode ?? HelixMode.PitchAndRevolutions;
+        string name = WireNames.ForEnum(mode);
+        bool spiral = mode == HelixMode.Spiral;
+        void NotHere(double? value, string field)
+        {
+            if (value != null) throw FeatureFacts.Invalid(field, $"{field} is not given for {name}: it takes {Takes(mode)}");
+        }
+        var spec = new HelixSpec { Mode = mode, Clockwise = r.Clockwise == true, Reverse = r.Reverse == true };
+        if (mode != HelixMode.HeightAndRevolutions) spec.PitchMm = FeatureFacts.Length(r.PitchMm, "pitch_mm", $"a helix by {name}");
+        else NotHere(r.PitchMm, "pitch_mm");
+        if (mode == HelixMode.HeightAndRevolutions || mode == HelixMode.HeightAndPitch) spec.HeightMm = FeatureFacts.Length(r.HeightMm, "height_mm", $"a helix by {name}");
+        else NotHere(r.HeightMm, "height_mm");
+        if (mode != HelixMode.HeightAndPitch) spec.Revolutions = Turns(r.Revolutions);
+        else NotHere(r.Revolutions, "revolutions");
+        switch (mode)
+        {
+            case HelixMode.PitchAndRevolutions:
+                spec.HeightMm = spec.PitchMm * spec.Revolutions;
+                break;
+            case HelixMode.HeightAndRevolutions:
+                spec.PitchMm = spec.HeightMm / spec.Revolutions;
+                break;
+            case HelixMode.HeightAndPitch:
+                spec.Revolutions = spec.HeightMm / spec.PitchMm;
+                if (spec.Revolutions > MaxRevolutions) throw FeatureFacts.Invalid("pitch_mm", $"height_mm over pitch_mm makes {spec.Revolutions} revolutions, more than {MaxRevolutions}");
+                break;
+        }
+        double start = r.StartAngleDeg ?? 0;
+        if (double.IsNaN(start) || start < 0 || start >= 360) throw FeatureFacts.Invalid("start_angle_deg", $"start_angle_deg must be 0 or more and less than 360, not {start}");
+        spec.StartAngleDeg = start;
+        if (r.TaperDeg != null)
+        {
+            if (spiral) throw FeatureFacts.Invalid("taper_deg", "taper_deg is for a helix; a spiral stays in its sketch's plane");
+            if (!(r.TaperDeg > 0 && r.TaperDeg < 90)) throw FeatureFacts.Invalid("taper_deg", $"taper_deg must be more than 0 and less than 90 degrees, not {r.TaperDeg}");
+            spec.TaperDeg = r.TaperDeg.Value;
+            spec.TaperOutward = r.TaperOutward == true;
+        }
+        else if (r.TaperOutward != null)
+        {
+            throw FeatureFacts.Invalid("taper_outward", "taper_outward is for a tapered helix; give taper_deg too");
+        }
+        if (spiral && r.Reverse != null) throw FeatureFacts.Invalid("reverse", "reverse is for a helix; a spiral stays in its sketch's plane");
+        return spec;
+    }
+
+    /// <summary>The feature is a helix, one chain from the start to the end the parameters give, as long as the formula without taper, and the volume is unchanged.</summary>
+    protected override void Check(ISwDocument doc, CurveHelixRequest request, FeatureResult result)
+    {
+        var shape = _shape!;
+        string what = shape.Spiral ? "spiral" : "helix";
+        FeatureFacts.ExpectType(doc, result, CurveFacts.HelixType, what);
+        var chain = CurveFacts.Chain(result, CurveFacts.Curves(doc, result, _feature!, what), what);
+        CurveFacts.EndsAt(result, what, chain, shape.Start, shape.End);
+        if (shape.LengthMm is double expected)
+        {
+            double measured = chain.LengthMm;
+            if (Math.Abs(measured - expected) > LengthTolerance * expected)
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    FormattableString.Invariant($"the helix {result.Feature.Name} is {measured:0.######} mm long, not revolutions × √((2πr)² + pitch²) = {expected:0.######} mm"),
+                    new JsonObject { ["check"] = "curve_length", ["expected"] = expected, ["measured"] = measured });
+            }
+            result.Checks.Add(FormattableString.Invariant($"it is {measured:0.######} mm long: revolutions × √((2πr)² + pitch²) = {expected:0.######} mm"));
+        }
+        FeatureFacts.VolumeChanged(result, what, VolumeBefore, Volume(doc, doc.SolidBodyCount()), 0);
+    }
 }

@@ -1,0 +1,122 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using SwAgent.AddIn.Operations;
+using SwAgent.Contracts;
+using Xunit;
+
+namespace SwAgent.AddIn.Tests;
+
+public class CurveHelixTests : FeatureTestBase
+{
+    internal FeatureResult Helix(CurveHelixRequest request) => Run(new CurveHelixOperation(Services), request);
+
+    /// <summary>A circle at the origin on front, the next sketch (Sketch2 after Part()).</summary>
+    internal void Circle(double radius = 10) =>
+        Sketch(new SketchGeometry { Circles = new List<SketchCircle> { new SketchCircle { Id = "c", Center = P(0, 0), RadiusMm = radius } } });
+
+    [Fact]
+    public void A_helix_by_pitch_and_revolutions_is_checked_by_its_ends_and_length()
+    {
+        var doc = Part();
+        Circle();
+        var made = Helix(new CurveHelixRequest { Sketch = "Sketch2", PitchMm = 5, Revolutions = 4 });
+        Assert.Equal("Helix/Spiral1", made.Feature.Name);
+        double expected = 4 * Math.Sqrt(Math.Pow(20 * Math.PI, 2) + 25);
+        Assert.Contains(made.Checks, c => c == FormattableString.Invariant($"it is {expected:0.######} mm long: revolutions × √((2πr)² + pitch²) = {expected:0.######} mm"));
+        Assert.Contains(made.Checks, c => c.StartsWith("it runs from (10, 0, 0) to (10, "));
+        Assert.Contains(made.Checks, c => c.StartsWith("the volume stayed"));
+        var spec = doc.Helices.Single();
+        Assert.Equal((HelixMode.PitchAndRevolutions, 5.0, 4.0, 20.0, 0.0), (spec.Mode, spec.PitchMm, spec.Revolutions, spec.HeightMm, spec.StartAngleDeg));
+    }
+
+    [Theory]
+    [InlineData(HelixMode.HeightAndRevolutions, null, 4.0, 20.0)]
+    [InlineData(HelixMode.HeightAndPitch, 5.0, null, 20.0)]
+    public void Each_mode_works_out_its_third_number(HelixMode mode, double? pitch, double? turns, double? height)
+    {
+        var doc = Part();
+        Circle();
+        Helix(new CurveHelixRequest { Sketch = "Sketch2", Mode = mode, PitchMm = pitch, Revolutions = turns, HeightMm = height });
+        var spec = doc.Helices.Single();
+        Assert.Equal((5.0, 4.0, 20.0), (spec.PitchMm, spec.Revolutions, spec.HeightMm));
+    }
+
+    [Fact]
+    public void A_spiral_moves_out_in_the_sketchs_plane_and_is_checked_by_its_ends()
+    {
+        var doc = Part();
+        Circle();
+        var made = Helix(new CurveHelixRequest { Sketch = "Sketch2", Mode = HelixMode.Spiral, PitchMm = 2, Revolutions = 3, Clockwise = true });
+        Assert.Contains(made.Checks, c => c.StartsWith("it runs from (10, 0, 0) to (16, "));
+        Assert.DoesNotContain(made.Checks, c => c.Contains("mm long"));
+        Assert.Equal((0.0, true), (doc.Helices.Single().HeightMm, doc.Helices.Single().Clockwise));
+    }
+
+    [Fact]
+    public void A_tapered_helix_is_checked_by_its_ends()
+    {
+        var doc = Part();
+        Circle();
+        var made = Helix(new CurveHelixRequest { Sketch = "Sketch2", PitchMm = 10, Revolutions = 1, TaperDeg = 45, TaperOutward = true });
+        Assert.Contains(made.Checks, c => c.StartsWith("it runs from (10, 0, 0) to (20, "));
+        Assert.Equal((45.0, true), (doc.Helices.Single().TaperDeg, doc.Helices.Single().TaperOutward));
+    }
+
+    [Fact]
+    public void A_helix_of_the_wrong_length_is_rolled_back_and_its_sketch_kept()
+    {
+        var doc = Part();
+        Circle();
+        doc.HelixLengthError = 0.01;
+        var e = Fails(() => Helix(new CurveHelixRequest { Sketch = "Sketch2", PitchMm = 5, Revolutions = 4 }));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Equal("curve_length", e.Error.Details!["check"]);
+        Assert.DoesNotContain(doc.Tree, f => f.Name == "Helix/Spiral1");
+        Assert.NotNull(doc.FeatureByName("Sketch2"));
+    }
+
+    [Fact]
+    public void A_helix_ending_elsewhere_or_changing_the_volume_is_rolled_back()
+    {
+        var doc = Part();
+        Circle();
+        doc.CurveEndError = 0.001;
+        Assert.Equal("curve_ends", Fails(() => Helix(new CurveHelixRequest { Sketch = "Sketch2", PitchMm = 5, Revolutions = 4 })).Error.Details!["check"]);
+        doc.CurveEndError = 0;
+        doc.CurveVolumeMm3 = 5;
+        Assert.Equal("volume_change", Fails(() => Helix(new CurveHelixRequest { Sketch = "Sketch2", PitchMm = 5, Revolutions = 4 })).Error.Details!["check"]);
+        Assert.DoesNotContain(doc.Tree, f => f.Type == CurveFacts.HelixType);
+    }
+
+    [Fact]
+    public void SOLIDWORKS_making_no_helix_is_operation_failed()
+    {
+        var doc = Part();
+        Circle();
+        doc.FeatureRefuses = true;
+        Assert.Equal(ErrorCode.OperationFailed, Fails(() => Helix(new CurveHelixRequest { Sketch = "Sketch2", PitchMm = 5, Revolutions = 4 })).Code);
+    }
+
+    [Fact]
+    public void Requests_that_cannot_make_a_helix_name_their_field()
+    {
+        var doc = Part();
+        Sketch(new SketchGeometry { Circles = new List<SketchCircle> { new SketchCircle { Id = "a", Center = P(0, 0), RadiusMm = 5 }, new SketchCircle { Id = "b", Center = P(30, 0), RadiusMm = 5 } } });
+        Circle();
+        string Field(CurveHelixRequest r) => (string)Fails(() => Helix(r)).Error.Details!["field"]!;
+        Assert.Equal("sketch", Field(new CurveHelixRequest { Sketch = "Sketch2", PitchMm = 5, Revolutions = 4 }));
+        Assert.Equal("sketch", Field(new CurveHelixRequest { Sketch = "Sketch1", PitchMm = 5, Revolutions = 4 }));
+        Assert.Equal("revolutions", Field(new CurveHelixRequest { Sketch = "Sketch3", PitchMm = 5 }));
+        Assert.Equal("revolutions", Field(new CurveHelixRequest { Sketch = "Sketch3", PitchMm = 5, Revolutions = 1001 }));
+        Assert.Equal("height_mm", Field(new CurveHelixRequest { Sketch = "Sketch3", PitchMm = 5, Revolutions = 4, HeightMm = 20 }));
+        Assert.Equal("pitch_mm", Field(new CurveHelixRequest { Sketch = "Sketch3", Mode = HelixMode.HeightAndRevolutions, PitchMm = 5, Revolutions = 4, HeightMm = 20 }));
+        Assert.Equal("start_angle_deg", Field(new CurveHelixRequest { Sketch = "Sketch3", PitchMm = 5, Revolutions = 4, StartAngleDeg = 360 }));
+        Assert.Equal("taper_deg", Field(new CurveHelixRequest { Sketch = "Sketch3", Mode = HelixMode.Spiral, PitchMm = 2, Revolutions = 3, TaperDeg = 10 }));
+        Assert.Equal("reverse", Field(new CurveHelixRequest { Sketch = "Sketch3", Mode = HelixMode.Spiral, PitchMm = 2, Revolutions = 3, Reverse = false }));
+        Assert.Equal("taper_outward", Field(new CurveHelixRequest { Sketch = "Sketch3", PitchMm = 5, Revolutions = 4, TaperOutward = true }));
+        // 10 mm of rise narrowing at 60° takes the 10 mm radius to nothing.
+        Assert.Equal("taper_deg", Field(new CurveHelixRequest { Sketch = "Sketch3", PitchMm = 10, Revolutions = 1, TaperDeg = 60 }));
+        Assert.Empty(doc.Helices);
+    }
+}
