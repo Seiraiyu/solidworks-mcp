@@ -69,6 +69,31 @@ public static class MateChecks
             new JsonObject { ["check"] = failing.Condition, ["expected"] = failing.Expected, ["measured"] = failing.Measured, ["tolerance"] = failing.Tolerance });
     }
 
+    /// <summary>The limits SOLIDWORKS holds are the ones asked for (0.001 mm, 0.01 degrees); verification_failed naming the first that is not.</summary>
+    public static void RequireLimits(MateFacts facts, double? minMm, double? maxMm, double? minDeg, double? maxDeg)
+    {
+        void One(string check, double? asked, double? held, double tolerance)
+        {
+            if (asked is double want && !(held is double got && Math.Abs(got - want) <= tolerance))
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    $"{facts.Name}'s {check} is {(held == null ? "not set" : held.Value.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture))}, not {want.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)}",
+                    new JsonObject { ["check"] = check, ["expected"] = want, ["measured"] = held });
+        }
+        One("min_mm", minMm, facts.MinMm, MateGeometry.DistanceToleranceMm);
+        One("max_mm", maxMm, facts.MaxMm, MateGeometry.DistanceToleranceMm);
+        One("min_deg", minDeg, facts.MinDeg, MateGeometry.AngleToleranceDeg);
+        One("max_deg", maxDeg, facts.MaxDeg, MateGeometry.AngleToleranceDeg);
+    }
+
+    /// <summary>The value measured for a limit mate's type lies within the limits it holds; nothing for a mate without limits.</summary>
+    public static IEnumerable<MateMeasurement> Within(MateFacts facts, IReadOnlyList<MateMeasurement> measured)
+    {
+        if (facts.MinMm is double lo && facts.MaxMm is double hi && measured.FirstOrDefault(m => m.Condition == "distance_mm") is MateMeasurement d)
+            yield return MateGeometry.WithinLimits("distance_within_limits_mm", d.Measured, lo, hi);
+        if (facts.MinDeg is double a0 && facts.MaxDeg is double a1 && measured.FirstOrDefault(m => m.Condition == "angle_deg") is MateMeasurement a)
+            yield return MateGeometry.WithinLimits("angle_within_limits_deg", a.Measured, a0, a1);
+    }
+
     public static MateInfo Describe(ReferenceService references, ISwDocument doc, ISwAssembly asm, object mate)
     {
         var facts = asm.ReadMate(mate);
@@ -170,14 +195,20 @@ public sealed class MateAddOperation : AssemblyChangeOperation<MateAddRequest, M
         var facts = asm.ReadMate(mate);
         if (facts.Error != null)
             throw new SwAgentException(ErrorCode.VerificationFailed, $"{facts.Name} has the mate error {facts.Error}", new JsonObject { ["check"] = "mate_error", ["measured"] = facts.Error });
+        MateChecks.RequireLimits(facts, request.MinMm, request.MaxMm, request.MinDeg, request.MaxDeg);
         result.Measured = request.Type == MateType.Lock
             ? MateGeometry.Locked(_lockA!, _lockB!, asm.Read(_a!.Entity).Transform, asm.Read(_b!.Entity).Transform).ToList()
             : MateChecks.Measure(doc, request.Type,
                 MateChecks.Again(Services.References, doc, _a!, "/entities/0/entity"),
                 MateChecks.Again(Services.References, doc, _b!, "/entities/1/entity"),
                 request.DistanceMm, request.AngleDeg);
+        result.Measured.AddRange(MateChecks.Within(facts, result.Measured).ToList());
         MateChecks.Require(result.Measured, facts.Name);
         result.Mate.Alignment = facts.Alignment;
+        result.Mate.MinMm = facts.MinMm;
+        result.Mate.MaxMm = facts.MaxMm;
+        result.Mate.MinDeg = facts.MinDeg;
+        result.Mate.MaxDeg = facts.MaxDeg;
     }
 }
 
@@ -272,6 +303,7 @@ public sealed class MateEditOperation : AssemblyChangeOperation<MateEditRequest,
             throw Failed(facts.Name, "distance_mm", Num(d), Num(facts.DistanceMm));
         if (request.AngleDeg is double g && !(Math.Abs((facts.AngleDeg ?? double.NaN) - g) <= MateGeometry.AngleToleranceDeg))
             throw Failed(facts.Name, "angle_deg", Num(g), Num(facts.AngleDeg));
+        MateChecks.RequireLimits(facts, request.MinMm, request.MaxMm, request.MinDeg, request.MaxDeg);
         if (facts.Suppressed) return;
         if (facts.Error != null)
             throw new SwAgentException(ErrorCode.VerificationFailed, $"{facts.Name} has the mate error {facts.Error}", new JsonObject { ["check"] = "mate_error", ["measured"] = facts.Error });
@@ -279,6 +311,7 @@ public sealed class MateEditOperation : AssemblyChangeOperation<MateEditRequest,
         var a = facts.Entities[0].Entity;
         var b = facts.Entities[1].Entity;
         result.Measured = MateChecks.Measure(doc, facts.Type!.Value, (a, Services.References.Describe(doc, a)), (b, Services.References.Describe(doc, b)), facts.DistanceMm, facts.AngleDeg);
+        result.Measured.AddRange(MateChecks.Within(facts, result.Measured).ToList());
         MateChecks.Require(result.Measured, facts.Name);
     }
 

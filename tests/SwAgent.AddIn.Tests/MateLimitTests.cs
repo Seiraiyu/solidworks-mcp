@@ -60,4 +60,22 @@ public class MateLimitTests : MateTestBase
         var r = Run(new MateEditOperation(Services), new MateEditRequest { Document = "stand.SLDASM", Mate = Asm.MateItems.Single().Facts.Name, MinMm = 2, MaxMm = 30 });
         Assert.Equal((2.0, 30.0), (r.Mate.MinMm!.Value, r.Mate.MaxMm!.Value));
     }
+
+    [Fact]
+    public void A_limit_mate_reports_its_value_within_the_limits()
+    {
+        Asm.OnMate = (_, _) => Move(Block, 10, 0, 0);
+        var r = AddLimited(10, 5, 15);
+        Assert.Contains(r.Measured, m => m.Condition == "distance_within_limits_mm" && m.Measured == 10);
+    }
+
+    [Fact]
+    public void Limits_SOLIDWORKS_did_not_keep_fail_the_check_and_the_mate_is_deleted()
+    {
+        Asm.OnMate = (asm, m) => { Move(Block, 10, 0, 0); m.Facts.MinMm = 0; m.Facts.MaxMm = 0; };
+        var e = Fails(() => AddLimited(10, 5, 15));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Equal("min_mm", e.Error.Details!["check"]);
+        Assert.Empty(Asm.MateItems);
+    }
 }
