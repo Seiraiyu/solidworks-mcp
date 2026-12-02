@@ -30,7 +30,9 @@ public sealed class AssemblyDrawingExtrasSuiteRun : LiveRun
 /// unsaved changes, an existing target and flatten false, and opens the copies with the originals closed. For 12.E, it
 /// makes an auxiliary view of a chamfered block's inclined face and measures the face at true size, breaks a bar's view with
 /// a dimension across the break and takes the break out again, and checks that crops, label, flip and gap_mm are refused
-/// as stated gaps (#91 to #94). It never ends SOLIDWORKS, stops the run if a document it did not create is open, and closes everything
+/// as stated gaps (#91 to #94). For 12.F, it puts a revision table on a sheet and adds revisions A and B, checking
+/// each row reads back (the Revision property is reported, not checked: #97), then hole tables of a plate with four Ø6
+/// holes, by its face and by two named holes, each row checked against the model, and deletes all three tables. It never ends SOLIDWORKS, stops the run if a document it did not create is open, and closes everything
 /// it made at the end. Skipped unless SWMCP_LIVE=1.
 /// </summary>
 [TestCaseOrderer(StepOrderer.TypeName, StepOrderer.AssemblyName)]
@@ -57,6 +59,13 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
     static ViewExtrasModels? _ve;
 
     ViewExtrasModels Ve => _ve ??= new ViewExtrasModels(_run);
+
+    static TableModels? _tb;
+
+    TableModels Tb => _tb ??= new TableModels(_run);
+
+    static string? _revisionTable;
+    static TableHoleResult? _faceHoles;
 
     Task<TResult> Call<TRequest, TResult>(TRequest request)
         where TRequest : class
@@ -629,8 +638,80 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
         return $"{e.Code}: {e.Message}";
     });
 
-    [SkippableFact, Step(32)]
-    public Task Everything_the_suite_made_is_closed() => _run.CaseAsync(32, "the suite's documents closed", async () =>
+    [SkippableFact, Step(33)]
+    public Task The_table_models_are_built() => _run.CaseAsync(33, "tb-plate (80 x 60 x 10, four Ø6 holes on a 40 x 30 pattern from (20, 15)) and tb-tables.SLDDRW (Letter): the plate's front at (90, 120)", async () =>
+    {
+        await Tb.BuildAsync();
+        return $"{Tb.Front}; corner {Tb.Corner}; face {Tb.Face}; {Tb.HoleEdges.Count} holes";
+    });
+
+    [SkippableFact, Step(34)]
+    public Task A_sheet_gets_one_revision_table() => _run.CaseAsync(34, "table.revision on Sheet1: a revision table with no rows, the sheet's one; a second refused (invalid_argument, one per sheet)", async () =>
+    {
+        var r = await Call<TableRevisionRequest, TableResult>(new TableRevisionRequest { Document = Tb.Drawing });
+        Assert.Equal(TableKind.Revision, r.Table.Kind);
+        Assert.Empty(r.Table.Rows);
+        _revisionTable = r.Table.Reference ?? r.Table.Name;
+        var again = await Assert.ThrowsAsync<SwAgentException>(() => Call<TableRevisionRequest, TableResult>(new TableRevisionRequest { Document = Tb.Drawing }));
+        Assert.Equal(ErrorCode.InvalidArgument, again.Code);
+        return $"{r.Table.Name} at {r.Table.Position}, columns {string.Join(", ", r.Table.Columns)}; second: {again.Message}";
+    });
+
+    [SkippableFact, Step(35)]
+    public Task Revisions_A_and_B_are_added_and_read_back() => _run.CaseAsync(35, "table.add_revision A 'First issue' 2026-12-02 SL, then the next with no revision given: B 'Holes added'; the table reads two rows, A then B, with their cells as written; the drawing's Revision property and the table's current revision are reported, not checked (SOLIDWORKS 2027 SP0 does not update the property, #97)", async () =>
+    {
+        var a = await Call<TableAddRevisionRequest, TableAddRevisionResult>(new TableAddRevisionRequest { Document = Tb.Drawing, Table = _revisionTable!, Revision = "A", Description = "First issue", Date = "2026-12-02", Approved = "SL" });
+        Assert.Equal("A", a.Revision);
+        var b = await Call<TableAddRevisionRequest, TableAddRevisionResult>(new TableAddRevisionRequest { Document = Tb.Drawing, Table = _revisionTable!, Description = "Holes added" });
+        Assert.Equal("B", b.Revision);
+        Assert.Equal(2, b.Table.Rows.Count);
+        var read = await Call<TableReadRequest, TableReadResult>(new TableReadRequest { Document = Tb.Drawing, Table = _revisionTable });
+        var rows = Assert.Single(read.Tables).Rows;
+        Assert.Equal(2, rows.Count);
+        Assert.Contains("A", rows[0].Cells);
+        Assert.Contains("First issue", rows[0].Cells);
+        Assert.Contains("2026-12-02", rows[0].Cells);
+        Assert.Contains("SL", rows[0].Cells);
+        Assert.Contains("B", rows[1].Cells);
+        Assert.Contains("Holes added", rows[1].Cells);
+        return $"rows {string.Join(" // ", rows.Select(r => string.Join(" | ", r.Cells)))}; current revision {read.Tables[0].CurrentRevision ?? "none"}; {b.Property} = {b.PropertyValue ?? "none"} (reported only, #97)";
+    });
+
+    [SkippableFact, Step(36)]
+    public Task A_hole_table_of_the_front_face_lists_each_hole() => _run.CaseAsync(36, "table.hole of the plate's front, origin the corner (0, 0, 10), the front face: four rows, tags unique, X and Y (20, 15), (60, 15), (20, 45), (60, 45) and size Ø6 each, to the precision their cells show", async () =>
+    {
+        var r = await Call<TableHoleRequest, TableHoleResult>(new TableHoleRequest { Document = Tb.Drawing, View = Tb.Front, Origin = Tb.On(Tb.Corner), Face = Tb.On(Tb.Face), At = new SheetPoint(150, 150) });
+        _faceHoles = r;
+        Assert.Equal(TableKind.Hole, r.Table.Kind);
+        Assert.Equal(4, r.Holes.Count);
+        Assert.Equal(4, r.Holes.Select(h => h.Tag).Distinct().Count());
+        foreach (var (x, y) in TableModels.Centres)
+        {
+            var h = r.Holes.SingleOrDefault(row => Math.Abs(row.ExpectedXMm - x) < 1e-6 && Math.Abs(row.ExpectedYMm - y) < 1e-6);
+            Assert.True(h != null, $"no row for the hole at ({x}, {y})");
+            Assert.Equal(6, h!.ExpectedDiameterMm, 6);
+        }
+        return $"{r.Table.Name} in {r.Units}: " + string.Join("; ", r.Holes.Select(h => $"{h.Tag} ({h.XMm}, {h.YMm}) Ø{h.DiameterMm}"));
+    });
+
+    [SkippableFact, Step(37)]
+    public Task A_hole_table_of_two_named_holes_then_the_tables_deleted() => _run.CaseAsync(37, "table.hole of the holes at (20, 15) and (60, 45) named by their circles: two rows; then table.delete of both hole tables and the revision table: table.read lists none", async () =>
+    {
+        var two = await Call<TableHoleRequest, TableHoleResult>(new TableHoleRequest
+        {
+            Document = Tb.Drawing, View = Tb.Front, Origin = Tb.On(Tb.Corner), Holes = new List<ViewEntity> { Tb.On(Tb.HoleEdges[0]), Tb.On(Tb.HoleEdges[3]) }, At = new SheetPoint(150, 70),
+        });
+        Assert.Equal(2, two.Holes.Count);
+        var tables = new List<string> { two.Table.Reference ?? two.Table.Name, _revisionTable! };
+        if (_faceHoles != null) tables.Add(_faceHoles.Table.Reference ?? _faceHoles.Table.Name);
+        var deleted = await Call<TableDeleteRequest, TableDeleteResult>(new TableDeleteRequest { Document = Tb.Drawing, Tables = tables });
+        var left = await Call<TableReadRequest, TableReadResult>(new TableReadRequest { Document = Tb.Drawing });
+        Assert.Empty(left.Tables);
+        return $"{two.Table.Name}: " + string.Join("; ", two.Holes.Select(h => $"{h.Tag} ({h.XMm}, {h.YMm})")) + $"; deleted {string.Join(", ", deleted.Deleted)}";
+    });
+
+    [SkippableFact, Step(38)]
+    public Task Everything_the_suite_made_is_closed() => _run.CaseAsync(38, "the suite's documents closed", async () =>
     {
         var state = await _run.RequireOnlyOwnDocumentsAsync();
         int closed = 0;
