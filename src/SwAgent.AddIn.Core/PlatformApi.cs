@@ -127,6 +127,11 @@ public sealed partial class PlatformApi
     public static string Describe(object o) =>
         Marshal.IsComObject(o) ? $"COM object ({o.GetType().FullName})" : $"managed {o.GetType().FullName}";
 
+    /// <summary>True when <paramref name="o"/> is IEnoSwInterface, or one of the allowed interfaces, of <paramref name="api"/>.</summary>
+    public static bool IsEntry(object o, Assembly? api) =>
+        api != null && new[] { PlatformMembers.EntryInterface }.Concat(PlatformMembers.Interfaces)
+            .Any(n => api.GetType(PlatformMembers.Namespace + "." + n, throwOnError: false) is Type t && t.IsInstanceOfType(o));
+
     /// <summary>
     /// The bridge over the add-in object <paramref name="addInObject"/> gives, using the interface types in the assembly
     /// <paramref name="findAssembly"/> finds; platform_unavailable when either is missing.
