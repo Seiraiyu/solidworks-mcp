@@ -133,10 +133,21 @@ public sealed class DiagTablesOperation : Operation<DiagTablesRequest, DiagTable
         result.PropertyBefore = Property(drawing, property);
         string last = t.Rows.Count == 0 ? "" : DrawingTables.Cell(t, t.Rows[t.Rows.Count - 1], TableRecipes.RevisionColumn) ?? "";
         string revision = request.Revision ?? RevisionScheme.Next(last) ?? "A";
-        context.Log.Info($"{Name} revision: trying {result.Recipe} on {t.Name}: {revision}");
-        int? id = drawing.AddRevision(t.Sheet, t.Name, revision, request.Description, request.Date, request.Approved, request.Recipe);
-        result.Made = id != null;
-        Commands(drawing, t.Sheet, result, context);
+        var settings = TableRecipes.SymbolPreferenceOff(request.Recipe);
+        // The user's own SOLIDWORKS preference: changed only through the journalled scope, which puts it back when the call
+        // ends or throws and, after a crash, at the next load.
+        var preferences = settings.Count == 0 ? null : _services.ExportPreferences
+            ?? throw new SwAgentException(ErrorCode.ApiError, $"{result.Recipe} sets a SOLIDWORKS preference for the call, but the scoped preferences are not set up in this add-in load; nothing was asked");
+        int? id;
+        using (preferences?.Apply(Name, settings))
+        {
+            if (preferences != null) result.Said.Add("preferences for the call: " + string.Join(", ", preferences.ReadBack(settings)));
+            context.Log.Info($"{Name} revision: trying {result.Recipe} on {t.Name}: {revision}");
+            id = drawing.AddRevision(t.Sheet, t.Name, revision, request.Description, request.Date, request.Approved, request.Recipe);
+            result.Made = id != null;
+            Commands(drawing, t.Sheet, result, context);
+        }
+        if (preferences != null) result.Said.Add("preferences after: " + string.Join(", ", preferences.ReadBack(settings)));
         Read(drawing, t.Sheet, t.Name, result);
         result.PropertyAfter = Property(drawing, property);
         if (!doc.Rebuild(false)) result.Said.Add("the drawing's rebuild reported failure");

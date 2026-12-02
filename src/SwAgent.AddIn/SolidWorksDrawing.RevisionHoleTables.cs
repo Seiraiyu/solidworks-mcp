@@ -47,18 +47,15 @@ internal sealed partial class SolidWorksDrawing
         if (!(t is IRevisionTableAnnotation rev)) return null;
         ShowSheet(sheet);
         _doc.ClearSelection2(true);
-        bool? drawingWas = null, swWas = null;
+        bool? drawingWas = null;
         try
         {
+            // Recipe 2's preference is the user's SOLIDWORKS one: the caller turns it off around this call through the
+            // journalled ScopedPreferences (TableRecipes.SymbolPreferenceOff), so a crash still puts it back at the next load.
             if (recipe == 1)
             {
                 drawingWas = _doc.Extension.GetUserPreferenceToggle(TableRecipes.SymbolOnNewRevision, 0);
                 _doc.Extension.SetUserPreferenceToggle(TableRecipes.SymbolOnNewRevision, 0, false);
-            }
-            if (recipe == 2)
-            {
-                swWas = _sw.GetUserPreferenceToggle(TableRecipes.SymbolOnNewRevision);
-                _sw.SetUserPreferenceToggle(TableRecipes.SymbolOnNewRevision, false);
             }
             int id = rev.AddRevision(revision);
             int row = rev.GetRowNumberForId(id);
@@ -71,7 +68,6 @@ internal sealed partial class SolidWorksDrawing
         finally
         {
             if (drawingWas is bool d) _doc.Extension.SetUserPreferenceToggle(TableRecipes.SymbolOnNewRevision, 0, d);
-            if (swWas is bool w) _sw.SetUserPreferenceToggle(TableRecipes.SymbolOnNewRevision, w);
             _doc.ClearSelection2(true);
         }
     }

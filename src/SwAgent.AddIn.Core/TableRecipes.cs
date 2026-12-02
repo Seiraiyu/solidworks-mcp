@@ -119,6 +119,15 @@ public static class TableRecipes
         return Crashed.TryGetValue((kind, index), out var run) ? $"{Say(kind, index)} crashed or hung SOLIDWORKS ({run}) and is never asked again" : null;
     }
 
+    /// <summary>
+    /// The user's SOLIDWORKS preference a revision recipe needs set for its call (recipe 2: 'add a revision symbol on a new
+    /// revision' off), applied by the caller through the journalled ScopedPreferences so that it is put back on failure and,
+    /// after a crash, at the next load; empty for every other recipe.
+    /// </summary>
+    public static IReadOnlyList<PreferenceSetting> SymbolPreferenceOff(int revisionRecipe) => revisionRecipe == 2
+        ? new[] { new PreferenceSetting("swDrawingEnableSymbolAddingNewRevision", PreferenceKind.Toggle, SymbolOnNewRevision, 0) }
+        : Array.Empty<PreferenceSetting>();
+
     /// <summary>The marks a hole recipe selects the origin and the holes with.</summary>
     public static (int Origin, int Holes) Marks(int recipe) => HoleMarks[recipe];
 

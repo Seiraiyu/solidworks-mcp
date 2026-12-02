@@ -33,6 +33,9 @@ sealed partial class FakeDrawing
     /// <summary>When set, AddRevision leaves this command open (what swDrawingEnableSymbolAddingNewRevision may do).</summary>
     public string? AddRevisionLeavesCommand { get; set; }
 
+    /// <summary>Runs inside AddRevision, where SOLIDWORKS would add the row: a test reads the preferences then, or throws.</summary>
+    public Action? DuringAddRevision { get; set; }
+
     public bool HoleTableFails { get; set; }
 
     /// <summary>When set, every hole row's X reads this much off, mm.</summary>
@@ -66,6 +69,7 @@ sealed partial class FakeDrawing
         Recipes.Add($"revision {recipe}");
         var t = Tabled.FirstOrDefault(x => x.Revision && x.Sheet == sheet && x.Name == table);
         if (t == null || AddRevisionFails) return null;
+        DuringAddRevision?.Invoke();
         int id = ++_revisionIds;
         t.Rows.Add(new TableRow { Cells = { "", revision, RevisionDescriptionIgnored ? "" : description ?? "", date ?? "2026-12-02", approved ?? "" } });
         t.RevisionIds.Add(id);

@@ -148,7 +148,8 @@ public interface ISwDrawing
     /// <summary>
     /// Adds a row to a revision table (IRevisionTableAnnotation.AddRevision(<paramref name="revision"/>), as revision recipe
     /// <paramref name="recipe"/> says), then writes each of description, date and approved given into its row's cell of
-    /// that column type (ITableAnnotation.set_Text): its id, or null when SOLIDWORKS added none. The caller reads it back.
+    /// that column type (ITableAnnotation.set_Text): its id, or null when SOLIDWORKS added none. The caller reads it back,
+    /// and applies any user preference the recipe needs (TableRecipes.SymbolPreferenceOff) around the call.
     /// </summary>
     int? AddRevision(string sheet, string table, string revision, string? description, string? date, string? approved, int recipe);
 

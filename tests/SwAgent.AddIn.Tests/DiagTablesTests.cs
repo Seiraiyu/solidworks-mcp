@@ -54,6 +54,51 @@ public class DiagTablesTests : TablesTestBase
     }
 
     [Fact]
+    public void Recipe_2_turns_the_users_symbol_preference_off_through_the_journal_and_puts_it_back()
+    {
+        var prefs = new FakePreferences();
+        prefs.Values[(PreferenceKind.Toggle, TableRecipes.SymbolOnNewRevision)] = 1;
+        string journal = PathOf("scoped-preferences-journal.json");
+        var services = Diagnostics();
+        services.ExportPreferences = new ScopedPreferences(prefs, journal, NullLog.Instance);
+        string table = Drw.InsertRevisionTable("Sheet1", null, TableAnchor.TopRight, 0)!;
+        double? during = null;
+        bool journalled = false;
+        Drw.DuringAddRevision = () =>
+        {
+            during = prefs.Get(PreferenceKind.Toggle, TableRecipes.SymbolOnNewRevision);
+            journalled = System.IO.File.Exists(journal);
+        };
+        var r = Run(new DiagTablesOperation(services), new DiagTablesRequest { Kind = TableCallKind.Revision, Recipe = 2, Table = table });
+        Assert.True(r.Made);
+        Assert.Equal(0, during);
+        Assert.True(journalled);
+        Assert.Equal(1, prefs.Get(PreferenceKind.Toggle, TableRecipes.SymbolOnNewRevision));
+        Assert.False(System.IO.File.Exists(journal));
+    }
+
+    [Fact]
+    public void Recipe_2_puts_the_preference_back_when_the_call_throws()
+    {
+        var prefs = new FakePreferences();
+        prefs.Values[(PreferenceKind.Toggle, TableRecipes.SymbolOnNewRevision)] = 1;
+        var services = Diagnostics();
+        services.ExportPreferences = new ScopedPreferences(prefs, PathOf("scoped-preferences-journal.json"), NullLog.Instance);
+        string table = Drw.InsertRevisionTable("Sheet1", null, TableAnchor.TopRight, 0)!;
+        Drw.DuringAddRevision = () => throw new System.Runtime.InteropServices.COMException("RPC failed");
+        Assert.ThrowsAny<System.Exception>(() => Run(new DiagTablesOperation(services), new DiagTablesRequest { Kind = TableCallKind.Revision, Recipe = 2, Table = table }));
+        Assert.Equal(1, prefs.Get(PreferenceKind.Toggle, TableRecipes.SymbolOnNewRevision));
+    }
+
+    [Fact]
+    public void Recipe_2_is_refused_without_the_preference_journal()
+    {
+        string table = Drw.InsertRevisionTable("Sheet1", null, TableAnchor.TopRight, 0)!;
+        Assert.Equal(ErrorCode.ApiError, Fails(() => Diag(new DiagTablesRequest { Kind = TableCallKind.Revision, Recipe = 2, Table = table })).Code);
+        Assert.DoesNotContain("revision 2", Drw.Recipes);
+    }
+
+    [Fact]
     public void A_hole_table_is_made_with_the_rows_the_model_gives_and_deleted()
     {
         var r = Diag(new DiagTablesRequest { Kind = TableCallKind.HoleTable, Recipe = 2, View = PlateFront.Facts.Name, Origin = OnPlate(Corner), Face = OnPlate(FrontFace) });
