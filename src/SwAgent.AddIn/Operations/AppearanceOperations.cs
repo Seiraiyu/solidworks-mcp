@@ -181,3 +181,44 @@ public static class AppearanceScopes
         }
     }
 }
+
+/// <summary>appearance.list (design 1123, Appearances; plan 9.D): read-only; the document's appearance, then each target's own, in one configuration.</summary>
+public sealed class AppearanceListOperation : Operation<AppearanceListRequest, AppearanceListResult>
+{
+    readonly AddInServices _services;
+
+    public AppearanceListOperation(AddInServices services)
+    {
+        _services = services;
+    }
+
+    protected override AppearanceListResult Run(AppearanceListRequest request, IOperationContext context)
+    {
+        var doc = DocumentLocator.FindModel(_services.SolidWorks, request.Document, Name);
+        string active = doc.ActiveConfiguration();
+        string configuration = request.Configuration == null ? active : ConfigurationFacts.Existing(doc, request.Configuration, "configuration");
+        var entries = new List<AppearanceEntry> { AppearanceScopes.Entry(_services, doc, AppearanceSubject.Document, configuration) };
+        foreach (var s in AppearanceScopes.All(doc))
+        {
+            if (s.Kind == AppearanceTargetKind.Body && configuration != active) continue;
+            if (doc.OwnAppearance(s, configuration) == null) continue;
+            entries.Add(AppearanceScopes.Entry(_services, doc, s, configuration));
+        }
+        return new AppearanceListResult { Document = doc.Info(), Configuration = configuration, Active = configuration == active, Appearances = entries };
+    }
+
+    /// <summary>The document's appearance read again is the same, and the active configuration has not changed.</summary>
+    protected override void Verify(AppearanceListRequest request, AppearanceListResult result, IOperationContext context)
+    {
+        var doc = DocumentLocator.Find(_services.SolidWorks, DocumentKeys.Of(result.Document));
+        if ((doc.ActiveConfiguration() == result.Configuration) != result.Active)
+            throw new SwAgentException(ErrorCode.VerificationFailed, "the active configuration changed while the appearances were read; ask again");
+        var again = AppearanceScopes.Entry(_services, doc, AppearanceSubject.Document, result.Configuration);
+        var first = result.Appearances[0];
+        if (again.Colour != first.Colour || Math.Abs(again.Transparency - first.Transparency) > Colour.Step)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the appearance of {result.Document.Title} changed while it was read; ask again",
+                new JsonObject { ["check"] = "appearance", ["expected"] = first.Colour, ["measured"] = again.Colour });
+        }
+    }
+}

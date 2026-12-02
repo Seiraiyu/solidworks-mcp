@@ -128,4 +128,64 @@ public class AppearanceOperationTests : DocumentTestBase
         Assert.Equal(6, all.Count(s => s.Kind == AppearanceTargetKind.Face));
         Assert.Equal(AppearanceTargetKind.Component, Assert.Single(AppearanceScopes.All(Stand().Doc)).Kind);
     }
+
+    AppearanceListResult List(string? configuration = null, string? document = null) =>
+        Run(new AppearanceListOperation(Services), new AppearanceListRequest { Document = document ?? Block, Configuration = configuration });
+
+    [Fact]
+    public void A_part_with_no_appearance_lists_only_its_materials_grey()
+    {
+        var r = List();
+        var only = Assert.Single(r.Appearances);
+        Assert.Equal((AppearanceTargetKind.Document, "#CCCCCC", 0.0, AppearanceSource.Material), (only.Target.Kind, only.Colour, only.Transparency, only.Source));
+        Assert.Equal(("Default", true), (r.Configuration, r.Active));
+    }
+
+    [Fact]
+    public void Each_target_with_its_own_appearance_is_listed_body_feature_face()
+    {
+        _part.OwnAppearanceIs(AppearanceSubject.Document, "Default", Red);
+        _part.OwnAppearanceIs(new AppearanceSubject(AppearanceTargetKind.Body, "Cube", null), "Default", Green);
+        _part.OwnAppearanceIs(Subject(_boss, AppearanceTargetKind.Feature), "Default", Green);
+        _part.OwnAppearanceIs(Subject(Face(3), AppearanceTargetKind.Face), "Default", Red);
+        var r = List();
+        Assert.Equal(new[] { AppearanceTargetKind.Document, AppearanceTargetKind.Body, AppearanceTargetKind.Feature, AppearanceTargetKind.Face }, r.Appearances.Select(a => a.Target.Kind));
+        Assert.All(r.Appearances, a => Assert.Equal(AppearanceSource.Own, a.Source));
+        Assert.Equal(("#00FF00", 0.1), (r.Appearances[1].Colour, r.Appearances[1].Transparency));
+        Assert.Equal("Cube", r.Appearances[1].Target.Name);
+        Assert.Equal(("Boss-Extrude1", Ref(_boss)), (r.Appearances[2].Target.Name, r.Appearances[2].Target.Reference));
+        var face = r.Appearances[3].Target;
+        Assert.Equal(("Boss-Extrude1", (string?)null, Ref(Face(3))), (face.Feature, face.Name, face.Reference));
+    }
+
+    [Fact]
+    public void Another_configuration_is_read_without_activating_it_and_bodies_are_not_listed_there()
+    {
+        _part.OwnAppearanceIs(Subject(_boss, AppearanceTargetKind.Feature), "Long", Red);
+        _part.OwnAppearanceIs(new AppearanceSubject(AppearanceTargetKind.Body, "Cube", null), "Long", Green);
+        var r = List("Long");
+        Assert.Equal(("Long", false), (r.Configuration, r.Active));
+        Assert.Equal(new[] { AppearanceTargetKind.Document, AppearanceTargetKind.Feature }, r.Appearances.Select(a => a.Target.Kind));
+        Assert.Equal("Default", _part.Active);
+        Assert.Single(List().Appearances);
+    }
+
+    [Fact]
+    public void An_unknown_configuration_and_a_drawing_are_refused()
+    {
+        Assert.Equal("configuration", Fails(() => List("Short")).Error.Details!["field"]);
+        var drawing = Sw.Track(FakeDocument.NewDrawing("block.SLDDRW", PathOf("block.SLDDRW")));
+        Assert.Equal(ErrorCode.WrongDocumentType, Fails(() => List(document: drawing.Document.Path)).Code);
+    }
+
+    [Fact]
+    public void An_assembly_lists_its_components_with_their_own()
+    {
+        var (stand, block) = Stand();
+        stand.OwnAppearanceIs(new AppearanceSubject(AppearanceTargetKind.Component, "block-1", block.Entity), "Default", Red);
+        var r = List(document: stand.Document.Path);
+        Assert.Equal(new[] { AppearanceTargetKind.Document, AppearanceTargetKind.Component }, r.Appearances.Select(a => a.Target.Kind));
+        Assert.Equal(("block-1", "#FF0000"), (r.Appearances[1].Target.Name, r.Appearances[1].Colour));
+        Assert.NotNull(r.Appearances[1].Target.Reference);
+    }
 }
