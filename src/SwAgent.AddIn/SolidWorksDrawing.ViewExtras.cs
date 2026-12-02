@@ -179,6 +179,9 @@ internal sealed partial class SolidWorksDrawing
         _doc.ClearSelection2(true);
     }
 
+    public SheetBox? Outline(string view) =>
+        View(view).GetOutline() is double[] o && o.Length >= 4 ? new SheetBox { Min = new SheetPoint(o[0] * Mm, o[1] * Mm), Max = new SheetPoint(o[2] * Mm, o[3] * Mm) } : null;
+
     public bool Uncrop(string view, int recipe)
     {
         var v = View(view);

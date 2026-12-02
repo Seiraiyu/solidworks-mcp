@@ -127,12 +127,14 @@ public sealed class ViewExtrasDiagnostics : IClassFixture<ViewExtrasDiagnosticsR
     });
 
     [SkippableFact, Step(4)]
-    public Task An_auxiliary_view_flipped_and_not_aligned() => _run.CaseAsync(4, "auxiliary with case 3's recipe: not aligned, flipped, label B, 80 mm off the edge; whether each reads back", async () =>
+    public Task An_auxiliary_view_flipped_and_not_aligned() => _run.CaseAsync(4, "auxiliary with case 3's recipe: aligned, label B, 60 mm off the edge (does a label other than A read back?); then not aligned, flipped, label C, 80 mm off the edge; whether each reads back", async () =>
     {
         if (_auxiliary is not int recipe) return "not asked: no recipe made an auxiliary view in case 3";
+        var near = M.Beside(60, ViewExtrasModels.ParentAt);
+        var b = await Ask(new DiagViewExtrasRequest { View = M.Parent, Kind = ViewExtraKind.Auxiliary, Recipe = recipe, Edge = new ViewEntity { View = M.Parent, Reference = M.Edge }, At = near, Label = "B" });
         var at = M.Beside(80, ViewExtrasModels.ParentAt);
-        var r = await Ask(new DiagViewExtrasRequest { View = M.Parent, Kind = ViewExtraKind.Auxiliary, Recipe = recipe, Edge = new ViewEntity { View = M.Parent, Reference = M.Edge }, At = at, Aligned = false, Flip = true, Label = "B" });
-        return $"{Said(r)}; asked at {at}; {Sight(r, at)}";
+        var r = await Ask(new DiagViewExtrasRequest { View = M.Parent, Kind = ViewExtraKind.Auxiliary, Recipe = recipe, Edge = new ViewEntity { View = M.Parent, Reference = M.Edge }, At = at, Aligned = false, Flip = true, Label = "C" });
+        return $"{Said(b)}; asked at {near}; {Sight(b, near)} ## {Said(r)}; asked at {at}; {Sight(r, at)}";
     });
 
     [SkippableFact, Step(5)]
@@ -172,7 +174,7 @@ public sealed class ViewExtrasDiagnostics : IClassFixture<ViewExtrasDiagnosticsR
     });
 
     [SkippableFact, Step(7)]
-    public Task A_circle_crop_with_each_recipe() => _run.CaseAsync(7, "crop the second front to a 10 mm radius circle about (30, 20, 20), each crop recipe in turn until one crops, each undone with uncrop recipe 0", async () =>
+    public Task A_circle_crop_with_each_recipe() => _run.CaseAsync(7, "crop the second front to a 10 mm radius circle about (30, 20, 20), each crop recipe in turn until one crops, each undone with uncrop recipe 2 (EditUndo2(1) straight after; uncrop 0 did not take a crop off in run 20261202-153905-188)", async () =>
     {
         var said = new List<string>();
         for (int recipe = 0; recipe < 2; recipe++)
@@ -180,7 +182,7 @@ public sealed class ViewExtrasDiagnostics : IClassFixture<ViewExtrasDiagnosticsR
             DiagViewExtrasResult r;
             try
             {
-                r = await Ask(new DiagViewExtrasRequest { View = M.CropView, Kind = ViewExtraKind.Crop, Recipe = recipe, UndoRecipe = 0, Circle = Circle });
+                r = await Ask(new DiagViewExtrasRequest { View = M.CropView, Kind = ViewExtraKind.Crop, Recipe = recipe, UndoRecipe = 2, Circle = Circle });
             }
             catch (SwAgentException e) when (e.Code == ErrorCode.InvalidArgument && e.Message.Contains("crashed"))
             {
@@ -191,7 +193,7 @@ public sealed class ViewExtrasDiagnostics : IClassFixture<ViewExtrasDiagnosticsR
             if (r.Made)
             {
                 _crop = recipe;
-                if (r.Undone.Contains("cropped now False")) _uncrop = 0;
+                if (r.Undone.Contains("cropped now False")) _uncrop = 2;
                 break;
             }
         }
@@ -201,22 +203,8 @@ public sealed class ViewExtrasDiagnostics : IClassFixture<ViewExtrasDiagnosticsR
     static CropCircle Circle => new CropCircle { Centre = new ModelPlace { Point = new Point3(30, 20, 20) }, RadiusMm = 10 };
 
     [SkippableFact, Step(8)]
-    public Task A_crop_taken_off_by_cropping_again() => _run.CaseAsync(8, "crop again with case 7's recipe and keep it; uncrop recipe 1 (IView.Crop with nothing selected); if still cropped, uncrop recipe 0", async () =>
-    {
-        if (_crop is not int recipe) return "not asked: nothing cropped in case 7";
-        var kept = await Ask(new DiagViewExtrasRequest { View = M.CropView, Kind = ViewExtraKind.Crop, Recipe = recipe, Keep = true, Circle = Circle });
-        var said = new List<string> { Said(kept) };
-        var one = await Ask(new DiagViewExtrasRequest { View = M.CropView, Kind = ViewExtraKind.Uncrop, Recipe = 1 });
-        said.Add(Said(one));
-        if (one.Made) _uncrop ??= 1;
-        else
-        {
-            var zero = await Ask(new DiagViewExtrasRequest { View = M.CropView, Kind = ViewExtraKind.Uncrop, Recipe = 0 });
-            said.Add(Said(zero));
-            if (zero.Made) _uncrop ??= 0;
-        }
-        return string.Join(" ## ", said);
-    });
+    public Task A_crop_taken_off_by_cropping_again() => _run.CaseAsync(8, "not asked: uncrop recipe 1 (IView.Crop with nothing selected) opened the interactive Crop View command in run 20261202-153905-188 and is refused; uncrop recipe 0 did not take a crop off there", () =>
+        Task.FromResult("not asked: uncrop recipe 1 is refused (it opened the Crop View command)"));
 
     [SkippableFact, Step(9)]
     public Task A_crop_taken_off_by_undo() => _run.CaseAsync(9, "crop again with case 7's recipe and keep it; uncrop recipe 2 (EditUndo2(1)) straight after; if still cropped, the uncrop that worked in case 7 or 8", async () =>
@@ -226,7 +214,7 @@ public sealed class ViewExtrasDiagnostics : IClassFixture<ViewExtrasDiagnosticsR
         var said = new List<string> { Said(kept) };
         var undo = await Ask(new DiagViewExtrasRequest { View = M.CropView, Kind = ViewExtraKind.Uncrop, Recipe = 2 });
         said.Add(Said(undo));
-        if (!undo.Made && _uncrop is int other) said.Add(Said(await Ask(new DiagViewExtrasRequest { View = M.CropView, Kind = ViewExtraKind.Uncrop, Recipe = other })));
+        if (!undo.Made && _uncrop is int other && other != 2) said.Add(Said(await Ask(new DiagViewExtrasRequest { View = M.CropView, Kind = ViewExtraKind.Uncrop, Recipe = other })));
         return string.Join(" ## ", said);
     });
 

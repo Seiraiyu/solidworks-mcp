@@ -206,6 +206,7 @@ public sealed class DiagViewExtrasOperation : Operation<DiagViewExtrasRequest, D
         try
         {
             result.ExtentsAfter = DrawingReader.Extents(drawing, facts);
+            result.Notes.Add($"outline (IView.GetOutline) {drawing.Outline(view)?.ToString() ?? "none"}");
             // Each polyline's own box, so a view whose extents read oddly (a broken one) shows what SOLIDWORKS drew.
             var lines = ViewGeometry.DrawnPolylines(drawing.Polylines(view), facts.Position, (double)facts.Scale.Numerator / facts.Scale.Denominator);
             result.Notes.Add($"{lines.Count} polylines: " + string.Join("; ", lines.Take(24).Select(l => l.Count == 0 ? "empty"

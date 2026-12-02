@@ -169,6 +169,13 @@ sealed partial class FakeDrawing
         return ViewExtraRecipes.CropNoError;
     }
 
+    /// <summary>The fake's outline is the box around what it draws.</summary>
+    public SheetBox? Outline(string view)
+    {
+        var v = View(view);
+        return ViewGeometry.DrawnExtents(Polylines(view), v.Facts.Position, (double)v.Facts.Scale.Numerator / v.Facts.Scale.Denominator);
+    }
+
     public bool Uncrop(string view, int recipe)
     {
         Calls.Add($"uncrop {view}");

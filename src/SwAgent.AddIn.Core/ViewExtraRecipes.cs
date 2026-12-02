@@ -55,7 +55,11 @@ public static class ViewExtraRecipes
     static readonly int? RollbackUncropPinned = null;
 
     /// <summary>Recipes that crashed or hung SOLIDWORKS, with the run that found it: never asked again.</summary>
-    static readonly Dictionary<(ViewExtraKind Kind, int Index), string> Crashed = new Dictionary<(ViewExtraKind, int), string>();
+    static readonly Dictionary<(ViewExtraKind Kind, int Index), string> Crashed = new Dictionary<(ViewExtraKind, int), string>
+    {
+        // Not a crash: it opened SOLIDWORKS' interactive Crop View command and left it open, so nothing could run after it.
+        [(ViewExtraKind.Uncrop, 1)] = "run 20261202-153905-188: it opened the interactive Crop View command and left it open",
+    };
 
     /// <summary>
     /// What SOLIDWORKS 2027 cannot do, with why and the issue: a kind by its wire name (auxiliary, break, crop, uncrop), or

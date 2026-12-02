@@ -358,6 +358,9 @@ public interface ISwDrawing
 
     /// <summary>Takes a crop off a view as uncrop recipe <paramref name="recipe"/> says (ViewExtraRecipes). False when SOLIDWORKS refused or nothing could be selected; the caller reads the view back.</summary>
     bool Uncrop(string view, int recipe);
+
+    /// <summary>The box IView.GetOutline gives a view, sheet mm; null when SOLIDWORKS gives none.</summary>
+    SheetBox? Outline(string view);
 }
 
 /// <summary>A sheet as SOLIDWORKS holds it, or the values to give one. Sheet mm.</summary>

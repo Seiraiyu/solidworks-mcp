@@ -54,4 +54,11 @@ public class ViewExtraRecipesTests
         Assert.Contains("detail or broken", ViewExtraRecipes.CropAnswer(2));
         Assert.Contains("nothing could be drawn", ViewExtraRecipes.CropAnswer(null));
     }
+
+    [Fact]
+    public void Uncrop_recipe_1_is_refused_and_rollbacks_skip_it()
+    {
+        Assert.Contains("crashed or hung", ViewExtraRecipes.Refusal(ViewExtraKind.Uncrop, 1));
+        Assert.DoesNotContain(1, ViewExtraRecipes.For(ViewExtraKind.Uncrop));
+    }
 }

@@ -57,15 +57,15 @@ public class DiagViewExtrasTests : ViewExtrasTestBase
     {
         var r = Diag(new DiagViewExtrasRequest
         {
-            View = Front.Facts.Name, Kind = ViewExtraKind.Crop, Recipe = 0, UndoRecipe = 1,
+            View = Front.Facts.Name, Kind = ViewExtraKind.Crop, Recipe = 0, UndoRecipe = 2,
             Circle = new CropCircle { Centre = new ModelPlace { Point = new Point3(30, 20, 20) }, RadiusMm = 10 },
         });
         Assert.True(r.Made);
         Assert.Equal(ViewExtraRecipes.CropNoError, r.CropAnswer);
         Assert.True(r.Cropped);
-        Assert.Contains("uncrop recipe 1", r.Undone);
+        Assert.Contains("uncrop recipe 2", r.Undone);
         Assert.False(Drw.ReadView(Front.Facts.Name)!.Cropped);
-        Assert.Equal(new[] { "crop 0", "uncrop 1" }, Drw.Recipes);
+        Assert.Equal(new[] { "crop 0", "uncrop 2" }, Drw.Recipes);
     }
 
     [Fact]
@@ -76,5 +76,20 @@ public class DiagViewExtrasTests : ViewExtrasTestBase
         var r = Diag(new DiagViewExtrasRequest { View = Front.Facts.Name, Kind = ViewExtraKind.Uncrop, Recipe = 0 });
         Assert.True(r.Made);
         Assert.False(r.Cropped);
+    }
+
+    [Fact]
+    public void Uncrop_recipe_1_is_never_asked_again()
+    {
+        var e = Fails(() => Diag(new DiagViewExtrasRequest { View = Front.Facts.Name, Kind = ViewExtraKind.Uncrop, Recipe = 1 }));
+        Assert.Contains("Crop View", e.Message);
+        Assert.Empty(Drw.Recipes);
+    }
+
+    [Fact]
+    public void The_outline_is_read_after_the_call()
+    {
+        var r = Diag(new DiagViewExtrasRequest { View = BarView.Facts.Name, Kind = ViewExtraKind.Break, Recipe = 1, Orientation = BreakOrientation.Horizontal, FromMm = 50, ToMm = 150 });
+        Assert.Contains(r.Notes, n => n.StartsWith("outline (IView.GetOutline) (")); 
     }
 }
