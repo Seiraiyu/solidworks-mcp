@@ -64,7 +64,7 @@ public sealed class DiagPackAndGoOperation : Operation<DiagPackAndGoRequest, Dia
                 if (File.Exists(f.Source))
                 {
                     file.SourceBytes = new FileInfo(f.Source).Length;
-                    file.SameBytes = File.ReadAllBytes(f.Source).SequenceEqual(File.ReadAllBytes(f.SavedTo));
+                    file.SameBytes = SameBytes(f.Source, f.SavedTo, context);
                 }
             }
             result.Files.Add(file);
@@ -89,6 +89,31 @@ public sealed class DiagPackAndGoOperation : Operation<DiagPackAndGoRequest, Dia
         after.Where(a => before.TryGetValue(a.Key, out var was) && was != a.Value)
             .Select(a => $"{a.Key}: {(before[a.Key] ? "dirty" : "clean")}->{(a.Value ? "dirty" : "clean")}")
             .ToList();
+
+    /// <summary>
+    /// Whether two files hold the same bytes; null when either cannot be read. SOLIDWORKS 2027 holds an open document's file
+    /// so that a plain read is refused (12.D's first diagnostic run), so both are read sharing read and write.
+    /// </summary>
+    static bool? SameBytes(string a, string b, IOperationContext context)
+    {
+        try
+        {
+            return Read(a).SequenceEqual(Read(b));
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        {
+            context.Log.Warn($"diag.pack_and_go: could not compare {a} with {b}: {e.Message}");
+            return null;
+        }
+    }
+
+    static byte[] Read(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        return memory.ToArray();
+    }
 
     static (long Bytes, DateTime Written) Stamp(string path)
     {

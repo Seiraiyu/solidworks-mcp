@@ -56,6 +56,24 @@ public class DiagPackAndGoTests : IDisposable
     }
 
     [Fact]
+    public void A_source_held_open_for_writing_is_still_compared()
+    {
+        // SOLIDWORKS 2027 holds an open document's file so that File.ReadAllBytes is refused (12.D's first diagnostic run).
+        using var held = new FileStream(_asm.Document.Path!, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+        var r = Pack(new DiagPackAndGoRequest { Document = "gears.SLDASM", Folder = Out });
+        Assert.Equal(false, r.Files.Single(f => f.Source.EndsWith("gears.SLDASM")).SameBytes);
+    }
+
+    [Fact]
+    public void A_source_that_cannot_be_read_leaves_same_bytes_unknown()
+    {
+        using var held = new FileStream(_asm.Document.Path!, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var r = Pack(new DiagPackAndGoRequest { Document = "gears.SLDASM", Folder = Out });
+        Assert.Null(r.Files.Single(f => f.Source.EndsWith("gears.SLDASM")).SameBytes);
+        Assert.Equal("succeed", r.Files.Single(f => f.Source.EndsWith("gears.SLDASM")).Status);
+    }
+
+    [Fact]
     public void A_folder_with_files_is_refused_and_nothing_packed()
     {
         Directory.CreateDirectory(Out);

@@ -71,7 +71,7 @@
           },
           "same_bytes": {
             "type": "boolean",
-            "description": "Whether the copy's bytes are the source's."
+            "description": "Whether the copy's bytes are the source's; absent when either file could not be read."
           },
           "stored": {
             "type": "array",
@@ -94,7 +94,6 @@
           "status",
           "bytes",
           "source_bytes",
-          "same_bytes",
           "stored",
           "resolved"
         ],

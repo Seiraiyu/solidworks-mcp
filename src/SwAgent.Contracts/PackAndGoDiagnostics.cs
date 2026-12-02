@@ -90,8 +90,8 @@ public sealed class DiagPackFile
     [Description("The source's size in bytes.")]
     public long SourceBytes { get; set; }
 
-    [Description("Whether the copy's bytes are the source's.")]
-    public bool SameBytes { get; set; }
+    [Description("Whether the copy's bytes are the source's; absent when either file could not be read.")]
+    public bool? SameBytes { get; set; }
 
     [Required]
     [Description("The references the copy stores (GetDocumentDependencies2, no search).")]
