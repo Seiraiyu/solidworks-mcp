@@ -113,7 +113,7 @@ public class ScreenshotOperationTests : DrawingTestBase
         Assert.False(_part.Pictures.Single().TreeShown);
         Assert.True(_part.TreeShown);
         Assert.Contains("the FeatureManager tree (shown)", result.Restored);
-        Assert.Contains(result.Checks, c => c == "the FeatureManager tree is shown again, the graphics area as it was");
+        Assert.Contains(result.Checks, c => c.StartsWith("the FeatureManager tree is shown again (the visible box narrowed from "));
     }
 
     [Fact]
