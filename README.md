@@ -220,6 +220,37 @@ The file is then checked on disk. It must have been written by this call and not
 
 The document is made active for the picture. Afterwards the view (orientation, zoom and position), the display style, the sheet shown, your selection and the active document are put back, and read back to prove it; nothing is saved. The picture is checked on disk: a PNG of the size asked, written by this call, and not blank: enough of its pixels must differ from the background (read down the picture's left edge, so SOLIDWORKS' gradient background counts as background), and, zoomed to fit, they must span enough of it. A drawing sheet, thin lines on white, has lower limits of its own than a model. SaveBMP pictures SOLIDWORKS' whole document window, the strip behind the FeatureManager tree included, which cut wide models off on the right; so for a zoomed picture the tree is hidden, then shown again, which is proven by the visible graphics area narrowing back (a tree you had hidden stays hidden). A zoomed picture of a model still off the middle is re-centred on what it shows, and its checks say by how much; a drawing sheet is never re-centred, because where each view sits on the sheet is what its picture shows. A blank picture answers `verification_failed` (`picture_blank`) and is left for you to look at. A minimised SOLIDWORKS draws nothing, so the call is refused until its window is restored; the add-in never moves, restores or resizes SOLIDWORKS' window. While you are editing a sketch or have a command open, the call waits (`busy`, `user_editing`), because it changes the view and the selection.
 
+### 3DEXPERIENCE
+
+swmcp works with documents stored on the 3DEXPERIENCE platform through the session your SOLIDWORKS already has. It never signs in, never handles a password, token or cookie, and never calls the platform's web services. **It never writes to the platform**: it never saves, uploads, deletes, reserves, revises or promotes anything there. It reads, opens read-only and exports.
+
+What works, measured on SOLIDWORKS 2027 SP0 with the R2027x 3DEXPERIENCE PLM Services add-in:
+
+- **Platform awareness.** A document that lives on the platform has `platform` in its info (in `sw_status`, and in every result that returns a document): its PLM id and model type. A local file has none. `sw_platform_status` says whether SOLIDWORKS is `online`, `offline` or has no platform session (`none`).
+- **Guards.** `sw_document_save` and `sw_document_save_as` refuse a platform document, and an assembly or drawing whose save would save one first, with `platform_document` (exit 33). The escape hatch refuses `SaveTo3DExperience`, `Make3DExperienceCompatible`, `Set3DExperienceType` and `ShowBatchSaveTo3DExperienceDlg` on anything, any save of a platform document, and any save of a local document that uses a platform document with unsaved changes. `sw_document_close` with `discard` closes a platform document: closing uploads nothing.
+- **Opening by PLM id.** `sw_document_open` with `plm_id` (32 hexadecimal characters) opens an item from SOLIDWORKS' work folder. It is **always read-only**, so an agent cannot edit a platform document by accident: `read_only: false` is refused. An assembly opens with every component resolved. SOLIDWORKS must be online, unless the item is open already, when it is made active. To change an item, export it and open the local copy.
+- **Export.** `sw_platform_export` with `plm_ids` and a `target` folder that does not exist or is empty copies each item, with every document it uses and the drawings beside it, into its own subfolder as native `.sldprt`, `.sldasm` and `.slddrw` files, through SOLIDWORKS' Pack and Go. It opens each item read-only, packs it and closes it without saving. Every copied assembly's and drawing's references, as SOLIDWORKS resolves them, must be inside the subfolder. The result lists every file written and each item's outcome: `exported`, `skipped`, `failed` (with the reason) or `not_started`. The copies carry no PLM id and open with no platform: the live suite opens them from a copied folder with nothing missing.
+  - An item that is open in SOLIDWORKS already, or that uses a document open already, is `skipped`: close it and export again. Pack and Go marks an assembly as changed, so swmcp packs only what it opened itself.
+  - A part used by two exported assemblies is copied into both subfolders.
+  - Items left when the deadline nears are `not_started`: export them in another call, into a new empty target. An export never merges into or overwrites a folder.
+
+What does not work on R2027x:
+
+- **Whole-bookmark download is unavailable.** It needs the PLM Services add-in's own API, and no route to that API binds on R2027x (#58). `sw_platform_bookmark_export` answers `platform_unavailable` (exit 23) and points to `sw_platform_export`: export the bookmark's items by their PLM ids instead.
+- For the same reason, `sw_platform_status` reports the connection, tenant and work folder as unknown and lists every capability of that API as missing; `sw_platform_item` gives only what SOLIDWORKS itself knows (title, type, local file, model type, whether it is open), with no revision, maturity, bookmarks or drawings; and `sw_platform_bookmarks` answers `platform_unavailable`. Each says why.
+- There is no platform search, and no listing of the bookmark tree or of a bookmark's contents: those need the platform's web services, which swmcp does not call.
+
+**Backing up a bookmark** (issue #40):
+
+1. Start SOLIDWORKS from the 3DEXPERIENCE dashboard and sign in. `sw_platform_status` must say `online`.
+2. Find the PLM ids of the bookmark's top-level items: its assemblies, and each part or drawing no assembly uses. Open them by hand from the bookmark in the 3DEXPERIENCE task pane, and read each one's `platform.plm_id` from `sw_status`'s open documents.
+3. Close them, since an export skips items that are open.
+4. Call `sw_platform_export` with those `plm_ids` and a new folder as `target`.
+5. Read the outcomes. Every item should be `exported`. Export the `not_started` ones again into another new folder, and close and retry the `skipped` ones.
+6. To prove the backup stands alone, copy the folder somewhere else and open its assemblies and drawings with `sw_document_open` by `path`: `missing` must be empty.
+
+Errors: `platform_unavailable` (exit 23) when SOLIDWORKS is offline or has no platform session, or a capability is missing, with `details.reason`; `platform_document` (exit 33) when a call would write a platform document, naming `platform.export` in `details.use`; `invalid_argument` for a malformed PLM id or a `target` that is not empty. A 3DEXPERIENCE sign-in or licence window is `needs_person` and is never answered.
+
 ### The escape hatch
 
 `sw_api_call` calls a member of SOLIDWORKS' API by late binding, for what the other tools do not cover yet.
@@ -370,7 +401,7 @@ Logs are in `%LOCALAPPDATA%\solidworks-mcp\logs\` and are kept 14 days:
 
 ## Upgrading and uninstalling
 
-To upgrade, install the new release the same way. Its `swmcp.exe` is in a new version folder, so run `claude mcp remove --scope user solidworks` and then the `claude_code` line it prints. The add-in speaks protocol version 18, and a SOLIDWORKS that still has an older add-in loaded answers `addin_incompatible`. Close SOLIDWORKS and start it again from the 3DEXPERIENCE dashboard, and the next call loads the new add-in. The earlier version's folder stays until you uninstall.
+To upgrade, install the new release the same way. Its `swmcp.exe` is in a new version folder, so run `claude mcp remove --scope user solidworks` and then the `claude_code` line it prints. The add-in speaks protocol version 27, and a SOLIDWORKS that still has an older add-in loaded answers `addin_incompatible`. Close SOLIDWORKS and start it again from the 3DEXPERIENCE dashboard, and the next call loads the new add-in. The earlier version's folder stays until you uninstall.
 
 ```powershell
 & "$app\swmcp.exe" uninstall
@@ -393,6 +424,7 @@ In your running SOLIDWORKS, an agent can:
 - make drawings of parts and assemblies: sheets, model, projected, section, detail and flat-pattern views, exploded assembly views, dimensions, notes, centre marks and lines, datums and tolerance frames, bills of materials and balloons, and the drawing's custom properties (see **Drawings**);
 - export drawings as PDF, DXF and DWG, each file checked on disk;
 - see a part, an assembly or a drawing sheet as a picture, with chosen entities highlighted (`sw_document_screenshot`);
+- open 3DEXPERIENCE items read-only by their PLM id, and export them to a local folder as native files with every document they use (see **3DEXPERIENCE**);
 - see what you have selected;
 - reach the rest of SOLIDWORKS' API through `sw_api_call`.
 
@@ -405,7 +437,8 @@ In this release it cannot:
 - set materials, appearances, equations, design tables or custom properties, except through `sw_api_call`;
 - make variable-radius fillets or chamfers other than distance-angle and distance-distance, or do surface, multibody, weldment or direct-editing work;
 - set a custom STL or 3MF mesh resolution, or write STEP AP242 on a seat without SOLIDWORKS MBD (see **Export**);
-- start, restart or end SOLIDWORKS, answer a 3DEXPERIENCE sign-in or licence prompt, or work on 3DEXPERIENCE documents: only local files;
+- start, restart or end SOLIDWORKS, or answer a 3DEXPERIENCE sign-in or licence prompt;
+- write anything to the 3DEXPERIENCE platform, edit a platform document in place, search the platform, or download a whole bookmark at once, which is unavailable on R2027x (see **3DEXPERIENCE**);
 - serve more than one client at a time;
 - load a new add-in into a running SOLIDWORKS: an upgrade needs SOLIDWORKS started again.
 
@@ -584,9 +617,9 @@ Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-model-io-suite\r
 
 #### Platform suite
 
-`PlatformSuite` checks swmcp's 3DEXPERIENCE support against the owner's tenant. It checks that SOLIDWORKS is online to the platform (`sw_platform_status`), and that a local part has no platform identity and still saves. It runs `diag.platform_probe` on a fixture: every capability of the PLM Services add-in's API, each read, an open by PLM id (read-only), an export of the fixture part and assembly, and a bookmark download, once to the end and once stopped at the first step. On the platform part the probe opened, `document.save`, `document.save_as` and the escape hatch's saves must all be refused. It never writes to the platform.
+`PlatformSuite` checks swmcp's 3DEXPERIENCE support against the owner's tenant. It checks that SOLIDWORKS is online to the platform (`sw_platform_status`), and that a local part has no platform identity and still saves. It runs `diag.platform_probe` on a fixture: the PLM Services add-in's API where it binds, an open by PLM id (read-only), and Pack and Go of the fixture part and assembly. On the platform part the probe opened, `document.save`, `document.save_as` and the escape hatch's saves must all be refused. It exports the fixture assembly and part with `platform.export` and opens the copies from another folder with nothing missing, checks `platform.item`, `platform.bookmarks` and `platform.bookmark_export` (or that they say they are unavailable), and opens the fixture part and assembly with `document.open` by `plm_id`: read-only, components resolved, saves refused. It never writes to the platform.
 
-It needs SOLIDWORKS signed in to 3DEXPERIENCE, and a fixture the owner makes by hand: a bookmark `swmcp-suite` holding `swmcp-part`, `swmcp-pin` (two revisions, one released), `swmcp-assembly` of both, and `swmcp-drawing` of the assembly. The fixture's ids go in `%LOCALAPPDATA%\solidworks-mcp\platform-fixture.json`, which is never committed:
+It needs SOLIDWORKS signed in to 3DEXPERIENCE, and a fixture the owner makes by hand: a bookmark `swmcp-suites` holding `swmcp-part`, `swmcp-pin` (two revisions, one released), `swmcp-assembly` of both, and a drawing of the assembly. The fixture's ids go in `%LOCALAPPDATA%\solidworks-mcp\platform-fixture.json`, which is never committed:
 
 ```json
 { "part": "<PLM id>", "assembly": "<PLM id>", "bookmark": "<bookmark id>" }

@@ -28,7 +28,8 @@ public static class Protocol
     /// 24: bodies: r1.body references, body.list, body.combine, body.move_copy, body.delete; model.find takes body; feature.extrude, feature.revolve, feature.sweep and feature.loft take bodies (their scope); ModelChange counts surface bodies.
     /// 25: 3DEXPERIENCE export: platform.item, platform.bookmarks, platform.export, platform.bookmark_export, diag.platform_routes.
     /// 26: advanced mates: mate.symmetric, mate.profile_center; limits on mate.add and mate.edit, checked by read-back; MateInfo kind, limits and values; mate.edit suppresses any mate; changes and document.rebuild put the user's selection back (selection_lost).
-    public const int Version = 26;
+    /// 27: 3DEXPERIENCE open: document.open takes plm_id (always read-only); its path is optional, one or the other.
+    public const int Version = 27;
 
     public const string PipeNamePrefix = "solidworks-mcp-";
 

@@ -108,6 +108,19 @@ public class PlatformExportTests : IDisposable
     }
 
     [Fact]
+    public void A_COM_error_fails_that_item_and_keeps_the_others()
+    {
+        _sw.PlatformItems[AsmId].Packed = () => throw new System.Runtime.InteropServices.COMException("Pack and Go broke", unchecked((int)0x80004005));
+        var result = Export(new PlatformExportRequest { PlmIds = { AsmId, PartId } });
+        var asm = result.Items.Single(i => i.PlmId == AsmId);
+        Assert.Equal(PlatformExportStatus.Failed, asm.Outcome);
+        Assert.Contains("0x80004005", asm.Reason);
+        Assert.Equal(PlatformExportStatus.Exported, result.Items.Single(i => i.PlmId == PartId).Outcome);
+        Assert.Contains("swmcp-assembly.SLDASM", _sw.ClosedTitles);
+        Assert.Empty(_sw.Docs);
+    }
+
+    [Fact]
     public void A_document_open_before_that_changes_fails_verification()
     {
         var other = _sw.Track(FakeDocument.Part("user.SLDPRT", @"C:\local\user.SLDPRT"));

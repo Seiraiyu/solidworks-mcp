@@ -96,8 +96,8 @@ public interface ISolidWorksApplication
     string? FilePlmId(string path);
 
     /// <summary>
-    /// Opens the platform item <paramref name="plmId"/> silently, read-only when asked: OpenDoc7 with
-    /// IDocumentSpecification.PLMObjectSpecification.PLMID (design 1124).
+    /// Opens the platform item <paramref name="plmId"/> silently, read-only when asked, an assembly with its components
+    /// resolved: OpenDoc7 with IDocumentSpecification.PLMObjectSpecification.PLMID (design 1124).
     /// </summary>
     OpenOutcome OpenByPlmId(string plmId, bool readOnly);
 
@@ -269,6 +269,8 @@ internal sealed class SolidWorksApplication : ISolidWorksApplication
         plm.PLMID = plmId;
         spec.Silent = true;
         spec.ReadOnly = readOnly;
+        // As an open by path (design 455): every component resolved, whatever the user's lightweight setting.
+        spec.LightWeight = false;
         var doc = _sw.OpenDoc7(spec);
         return new OpenOutcome(doc == null ? null : new SolidWorksDocument(_sw, doc), spec.Error, spec.Warning);
     }
