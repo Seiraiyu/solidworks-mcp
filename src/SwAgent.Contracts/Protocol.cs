@@ -25,7 +25,8 @@ public static class Protocol
     /// 21: screenshots: document.screenshot.
     /// 22: 3DEXPERIENCE: DocumentInfo.platform, platform.status, diag.platform_probe, the operation.progress event; platform_unavailable and platform_document.
     /// 23: equations: equation.list, equation.set, equation.delete; dimension.set refuses a dimension an equation drives.
-    public const int Version = 23;
+    /// 24: appearances: appearance.list, appearance.set, appearance.clear.
+    public const int Version = 24;
 
     public const string PipeNamePrefix = "solidworks-mcp-";
 
