@@ -70,11 +70,16 @@ Every tool that changes a part (the sketch, dimension, feature, reference geomet
 - `converts` in `sw_sketch_create`, `sw_sketch_modify` and `sw_sketch_create_3d` bring the part's edges, faces' outer
   loops and other sketches' entities into a sketch (projected onto a 2D sketch's plane), checked by length.
 - `offsets` in 2D sketches offset those, or the sketch's own entities, by a distance: chained, no caps. Each segment's
-  middle must lie at the distance from what it offset, and no end nearer. Without `reverse` an offset goes to
-  SOLIDWORKS' own side; `reverse` flips it.
+  middle must lie at the distance from what it offset, and no end nearer. A positive distance goes outside a closed
+  loop; `reverse` goes inside. A face is offset by converting it first, then offsetting what the convert made.
 - Relations and dimensions name what a convert or offset made as `id.1`, `id.2` … in the order of its references in
   the result.
 - A 3D sketch can be `sw_feature_sweep`'s path or guide and `sw_feature_loft`'s guide, never a profile.
+- `on_plane` is SOLIDWORKS' coincident relation between the entity and the plane or face: SOLIDWORKS 2027 adds no
+  separate on-plane relation through its API, so `sw_sketch_read` reads it back as `coincident`.
+- On SOLIDWORKS 2027, closing a 3D sketch with the 3D-sketch command a second time crashed SOLIDWORKS. The add-in
+  closes every sketch with the ordinary sketch command, so avoid that call through the escape hatch (`sw_api_call`)
+  as well.
 
 ### Features
 
