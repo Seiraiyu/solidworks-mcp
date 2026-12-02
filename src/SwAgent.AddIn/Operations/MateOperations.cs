@@ -25,6 +25,25 @@ public static class MateRequests
         if (alignment != null && (type == MateType.Lock || type == MateType.Perpendicular)) throw Invalid("/alignment", $"a {kind} mate has no alignment");
         if (flip == true && type != MateType.Distance && type != MateType.Angle) throw Invalid("/flip", "flip is for distance and angle mates: it puts the value on the other side");
     }
+
+    public static void ValidateLimits(MateType type, double? distanceMm, double? angleDeg, double? minMm, double? maxMm, double? minDeg, double? maxDeg)
+    {
+        string kind = WireNames.ForEnum(type);
+        if ((minMm == null) != (maxMm == null)) throw Invalid(minMm == null ? "/min_mm" : "/max_mm", "give min_mm and max_mm together");
+        if ((minDeg == null) != (maxDeg == null)) throw Invalid(minDeg == null ? "/min_deg" : "/max_deg", "give min_deg and max_deg together");
+        if (minMm != null && type != MateType.Distance) throw Invalid("/min_mm", $"min_mm and max_mm are limits of distance mates, not {kind}");
+        if (minDeg != null && type != MateType.Angle) throw Invalid("/min_deg", $"min_deg and max_deg are limits of angle mates, not {kind}");
+        if (minMm is double lo && maxMm is double hi)
+        {
+            if (!(lo >= 0 && lo <= hi && hi <= 100_000)) throw Invalid("/min_mm", $"limits must keep 0 <= min_mm <= max_mm <= 100000, not {lo} and {hi}");
+            if (distanceMm is double d && !(d >= lo && d <= hi)) throw Invalid("/distance_mm", $"distance_mm {d} lies outside the limits {lo} to {hi}");
+        }
+        if (minDeg is double a0 && maxDeg is double a1)
+        {
+            if (!(a0 >= 0 && a0 <= a1 && a1 <= 180)) throw Invalid("/min_deg", $"limits must keep 0 <= min_deg <= max_deg <= 180, not {a0} and {a1}");
+            if (angleDeg is double a && !(a >= a0 && a <= a1)) throw Invalid("/angle_deg", $"angle_deg {a} lies outside the limits {a0} to {a1}");
+        }
+    }
 }
 
 /// <summary>Describing and measuring mates, for every mate operation.</summary>
@@ -100,6 +119,7 @@ public sealed class MateAddOperation : AssemblyChangeOperation<MateAddRequest, M
     protected override MateAddResult Change(ISwDocument doc, ISwAssembly asm, MateAddRequest request, ModelTransaction tx, IOperationContext context)
     {
         MateRequests.Validate(request.Type, request.DistanceMm, request.AngleDeg, request.Alignment, request.Flip);
+        MateRequests.ValidateLimits(request.Type, request.DistanceMm, request.AngleDeg, request.MinMm, request.MaxMm, request.MinDeg, request.MaxDeg);
         if (request.Entities.Count != 2) throw MateRequests.Invalid("/entities", $"a mate joins two sides; {request.Entities.Count} were given");
         var a = _a = MateEntities.Resolve(Services.References, doc, asm, request.Type, request.Entities[0], 0);
         var b = _b = MateEntities.Resolve(Services.References, doc, asm, request.Type, request.Entities[1], 1);
@@ -176,8 +196,9 @@ public sealed class MateEditOperation : AssemblyChangeOperation<MateEditRequest,
 
     protected override MateEditResult Change(ISwDocument doc, ISwAssembly asm, MateEditRequest request, ModelTransaction tx, IOperationContext context)
     {
-        if (request.DistanceMm == null && request.AngleDeg == null && request.Alignment == null && request.Flip == null && request.Suppressed == null)
-            throw MateRequests.Invalid("/mate", "give at least one of distance_mm, angle_deg, alignment, flip and suppressed");
+        if (request.DistanceMm == null && request.AngleDeg == null && request.Alignment == null && request.Flip == null && request.Suppressed == null
+            && request.MinMm == null && request.MaxMm == null && request.MinDeg == null && request.MaxDeg == null)
+            throw MateRequests.Invalid("/mate", "give at least one of distance_mm, angle_deg, min_mm and max_mm, min_deg and max_deg, alignment, flip and suppressed");
         var mate = MateLookup.Find(Services.References, doc, asm, request.Mate, "/mate");
         var facts = asm.ReadMate(mate);
         if (!(facts.Type is MateType type))
@@ -185,6 +206,10 @@ public sealed class MateEditOperation : AssemblyChangeOperation<MateEditRequest,
         if (request.DistanceMm != null && type != MateType.Distance) throw MateRequests.Invalid("/distance_mm", $"{facts.Name} is a {WireNames.ForEnum(type)} mate; distance_mm is for distance mates");
         if (request.AngleDeg != null && type != MateType.Angle) throw MateRequests.Invalid("/angle_deg", $"{facts.Name} is a {WireNames.ForEnum(type)} mate; angle_deg is for angle mates");
         MateRequests.Validate(type, request.DistanceMm ?? facts.DistanceMm, request.AngleDeg ?? facts.AngleDeg, request.Alignment, request.Flip);
+        // A request with one limit of a pair is refused; the stored pair applies when neither is given.
+        MateRequests.ValidateLimits(type, request.DistanceMm ?? facts.DistanceMm, request.AngleDeg ?? facts.AngleDeg,
+            request.MinMm ?? (request.MaxMm == null ? facts.MinMm : null), request.MaxMm ?? (request.MinMm == null ? facts.MaxMm : null),
+            request.MinDeg ?? (request.MaxDeg == null ? facts.MinDeg : null), request.MaxDeg ?? (request.MinDeg == null ? facts.MaxDeg : null));
 
         if (request.Suppressed is bool suppress && suppress != facts.Suppressed)
         {

@@ -1,0 +1,43 @@
+using System.Linq;
+using SwAgent.AddIn.Operations;
+using SwAgent.Contracts;
+using Xunit;
+
+namespace SwAgent.AddIn.Tests;
+
+public class MateLimitTests : MateTestBase
+{
+    MateAddResult AddLimited(double distance, double? min, double? max, MateType type = MateType.Distance, double? angle = null, double? minDeg = null, double? maxDeg = null) =>
+        Run(new MateAddOperation(Services), new MateAddRequest
+        {
+            Document = "stand.SLDASM", Type = type, Entities = { Side(Ref(BlockLeft)), Side(Ref(PlateLeft)) },
+            DistanceMm = type == MateType.Distance ? distance : null, AngleDeg = angle, MinMm = min, MaxMm = max, MinDeg = minDeg, MaxDeg = maxDeg,
+        });
+
+    [Theory]
+    [InlineData(10.0, 5.0, null, "/max_mm")]
+    [InlineData(10.0, null, 15.0, "/min_mm")]
+    [InlineData(10.0, 15.0, 5.0, "/min_mm")]
+    [InlineData(20.0, 5.0, 15.0, "/distance_mm")]
+    public void Limits_come_in_pairs_in_order_around_the_value(double distance, double? min, double? max, string field)
+    {
+        var e = Fails(() => AddLimited(distance, min, max));
+        Assert.Equal(ErrorCode.InvalidArgument, e.Code);
+        Assert.Equal(field, e.Error.Details!["field"]);
+        Assert.Empty(Asm.Calls);
+    }
+
+    [Fact]
+    public void Limits_in_mm_are_for_distance_mates_only()
+    {
+        var e = Fails(() => AddLimited(0, 5, 15, MateType.Coincident));
+        Assert.Equal("/min_mm", e.Error.Details!["field"]);
+    }
+
+    [Fact]
+    public void Limits_in_degrees_are_for_angle_mates_only()
+    {
+        var e = Fails(() => AddLimited(10, null, null, MateType.Distance, minDeg: 0, maxDeg: 90));
+        Assert.Equal("/min_deg", e.Error.Details!["field"]);
+    }
+}

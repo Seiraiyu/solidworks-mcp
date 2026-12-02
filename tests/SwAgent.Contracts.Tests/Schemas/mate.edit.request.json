@@ -1,6 +1,6 @@
 {
   "type": "object",
-  "description": "Changes a standard mate in place, in the active configuration: a distance mate's distance_mm, an angle mate's angle_deg, the alignment, the flip, or whether it is suppressed. Give at least one. Checked by measuring as mate.add is (a suppressed mate imposes nothing, so only its state is checked); otherwise the old values are put back, and so is every component the solve moved. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "description": "Changes a standard mate in place, in the active configuration: a distance mate's distance_mm, an angle mate's angle_deg, a limit mate's limits (min_mm/max_mm, min_deg/max_deg; setting them makes a distance or angle mate a limit mate), the alignment, the flip, or whether it is suppressed. Give at least one. Checked by measuring as mate.add is (a suppressed mate imposes nothing, so only its state is checked); otherwise the old values are put back, and so is every component the solve moved. References are opaque: pass one back exactly as it was given, and never build or change one.",
   "properties": {
     "document": {
       "type": "string",
@@ -17,6 +17,22 @@
     "angle_deg": {
       "type": "number",
       "description": "An angle mate's new angle, degrees, 0 to 180."
+    },
+    "min_mm": {
+      "type": "number",
+      "description": "A distance mate's new lower limit, mm, with max_mm: changes a limit mate's limits, or sets them and makes it a limit mate. At most distance_mm."
+    },
+    "max_mm": {
+      "type": "number",
+      "description": "A distance mate's new upper limit, mm, with min_mm: at least distance_mm, at most 100000."
+    },
+    "min_deg": {
+      "type": "number",
+      "description": "An angle mate's new lower limit, degrees, with max_deg: changes a limit mate's limits, or sets them and makes it a limit mate. At most angle_deg."
+    },
+    "max_deg": {
+      "type": "number",
+      "description": "An angle mate's new upper limit, degrees, with min_deg: at least angle_deg, at most 180."
     },
     "alignment": {
       "type": "string",

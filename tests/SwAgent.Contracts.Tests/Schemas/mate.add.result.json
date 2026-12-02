@@ -723,6 +723,10 @@
       ],
       "additionalProperties": false,
       "description": "What changed in the assembly; moved lists the components the solve moved."
+    },
+    "drive": {
+      "type": "string",
+      "description": "For a limit mate: how the drive check went. Either what was driven past the upper limit and where SOLIDWORKS stopped it, or why nothing could be driven, in which case the limits were checked by reading them back only."
     }
   },
   "required": [
