@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using SwAgent.AddIn.Core;
+using SwAgent.AddIn.Operations;
 using SwAgent.Contracts;
 
 namespace SwAgent.AddIn.Tests;
@@ -58,4 +59,13 @@ public abstract class WeldmentTestBase : FeatureTestBase
     internal static string Field(SwAgentException e) => (string)e.Error.Details!["field"]!;
 
     internal static string Check(SwAgentException e) => (string)e.Error.Details!["check"]!;
+
+    internal WeldmentResult Member(WeldmentStructuralMemberRequest request) => Run(new WeldmentStructuralMemberOperation(Services), request);
+
+    /// <summary>ISO square tube 40 x 40 x 4 along the segments, in one group.</summary>
+    internal static WeldmentStructuralMemberRequest Tube(IEnumerable<string> segments, CornerTreatment? corner = null) => new WeldmentStructuralMemberRequest
+    {
+        Standard = "iso", Type = "square tube", Size = "40 x 40 x 4", Corner = corner,
+        Groups = new List<StructuralMemberGroup> { new StructuralMemberGroup { Segments = segments.ToList() } },
+    };
 }

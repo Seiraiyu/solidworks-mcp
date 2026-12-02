@@ -28,6 +28,109 @@ public static partial class WeldmentFacts
     /// <summary>The profile library: the preference's folders, else the running version's own (never written; Q1551).</summary>
     public static ProfileCatalogue Catalogue(AddInServices services) =>
         WeldmentProfiles.Read(services.SolidWorks.WeldmentProfileFolders(), WeldmentProfiles.VersionFolder(services.SolidWorks.RevisionNumber, services.ProgramData));
+
+    /// <summary>Records a feature just made in the transaction (deleting it, never its sketches, takes it back), and starts the result.</summary>
+    public static WeldmentResult Made(ReferenceService references, ISwDocument doc, object feature, ModelTransaction tx)
+    {
+        var made = new CreatedItem { Name = doc.Describe(feature).Name ?? "a feature", Kind = doc.KindOf(feature) ?? ReferenceKind.Feature };
+        tx.Made(made, () =>
+        {
+            doc.Delete(feature, children: false, absorbed: false);
+            doc.Rebuild(false);
+        });
+        var result = new WeldmentResult { Feature = references.Describe(doc, feature) };
+        made.Reference = result.Feature.Reference;
+        return result;
+    }
+
+    /// <summary>The folder features SOLIDWORKS keeps bodies in, which a change never records as made.</summary>
+    static readonly HashSet<string> Folders = new HashSet<string>(StringComparer.Ordinal) { "SolidBodyFolder", "SurfaceBodyFolder", CutListType };
+
+    /// <summary>
+    /// Records every top-level feature the call added besides <paramref name="made"/> (a structural member's Weldment
+    /// feature), so a rollback deletes them after the feature itself. Called whether or not the feature was made.
+    /// </summary>
+    public static void RecordAdded(ISwDocument doc, ModelTransaction tx, HashSet<string> before, object? made)
+    {
+        string? name = made == null ? null : doc.Describe(made).Name;
+        foreach (var f in doc.Features().Where(f => f.Parent == null && !before.Contains(f.Name) && f.Name != name && !Folders.Contains(f.Type)).ToList())
+        {
+            var feature = f.Feature;
+            tx.Made(new CreatedItem { Name = f.Name, Kind = ReferenceKind.Feature }, () =>
+            {
+                doc.Delete(feature, children: false, absorbed: false);
+                doc.Rebuild(false);
+            });
+        }
+    }
+
+    /// <summary>The part's solid bodies now.</summary>
+    public static List<BodyFacts> Solids(ISwDocument doc) => doc.ListBodies().Where(b => b.Kind == BodyKind.Solid).ToList();
+
+    /// <summary>The solid bodies whose names were not there before.</summary>
+    public static List<BodyFacts> NewSolids(ISwDocument doc, IReadOnlyList<BodyFacts> before)
+    {
+        var names = new HashSet<string>(before.Select(b => b.Name), StringComparer.Ordinal);
+        return Solids(doc).Where(b => !names.Contains(b.Name)).ToList();
+    }
+
+    /// <summary>Every body of <paramref name="before"/> but <paramref name="except"/> is still there with its volume and centre (BodyChecks.Match); verification_failed otherwise.</summary>
+    public static void Untouched(ISwDocument doc, WeldmentResult result, string what, IReadOnlyList<BodyFacts> before, ICollection<string> except)
+    {
+        var kept = before.Where(b => !except.Contains(b.Name)).ToList();
+        if (kept.Count == 0) return;
+        var (missing, _) = BodyChecks.Match(kept.Select(b => b.Signature).ToList(), Solids(doc).Select(b => b.Signature).ToList());
+        if (missing.Count > 0)
+        {
+            var names = missing.Select(i => kept[i].Name).ToList();
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the {what} {result.Feature.Name} changed {string.Join(", ", names)}, which it was not to touch",
+                new JsonObject { ["check"] = "others", ["bodies"] = names.Select(n => (object?)n).ToList() });
+        }
+        result.Checks.Add($"the part's other {kept.Count} solid {(kept.Count == 1 ? "body keeps its" : "bodies keep their")} volume and centre");
+    }
+
+    /// <summary>A body as the result names it.</summary>
+    public static WeldmentBody Body(ReferenceService references, ISwDocument doc, BodyFacts b) =>
+        new WeldmentBody { Name = b.Name, Reference = references.IssueBody(doc, b.Body, b.Name), VolumeMm3 = b.VolumeMm3 };
+
+    /// <summary>Whether <paramref name="p"/> lies in the box, to <see cref="PositionMm"/>.</summary>
+    public static bool Inside(Box3? box, Point3 p) => box != null
+        && p.X >= box.Min.X - PositionMm && p.X <= box.Max.X + PositionMm
+        && p.Y >= box.Min.Y - PositionMm && p.Y <= box.Max.Y + PositionMm
+        && p.Z >= box.Min.Z - PositionMm && p.Z <= box.Max.Z + PositionMm;
+
+    public static Point3 Middle(ModelCurve line) => new Point3((line.Start.X + line.End.X) / 2, (line.Start.Y + line.End.Y) / 2, (line.Start.Z + line.End.Z) / 2);
+
+    /// <summary>
+    /// The feature's definition reads back every number of <paramref name="asked"/> to 1e-9 relative and every text in any
+    /// case (11.A: a double set in a definition may not take); verification_failed (check definition) otherwise.
+    /// </summary>
+    public static void ReadsBack(ISwDocument doc, WeldmentResult result, object feature, WeldmentDefinition asked, string what)
+    {
+        var read = doc.ReadWeldment(feature)
+            ?? throw new SwAgentException(ErrorCode.VerificationFailed, $"the {what} {result.Feature.Name} has no definition SOLIDWORKS reads back as a {what}",
+                new JsonObject { ["check"] = "definition" });
+        foreach (var pair in asked.Numbers)
+        {
+            bool has = read.Numbers.TryGetValue(pair.Key, out double got);
+            if (!has || Math.Abs(got - pair.Value) > 1e-9 * Math.Max(1, Math.Abs(pair.Value)))
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    FormattableString.Invariant($"the {what} {result.Feature.Name} reads back {pair.Key} {(has ? got.ToString("0.#########", System.Globalization.CultureInfo.InvariantCulture) : "missing")}, not {pair.Value:0.#########} as asked"),
+                    new JsonObject { ["check"] = "definition", ["field"] = pair.Key, ["expected"] = pair.Value, ["measured"] = has ? got : (double?)null });
+            }
+        }
+        foreach (var pair in asked.Texts)
+        {
+            if (!read.Texts.TryGetValue(pair.Key, out string? got) || !string.Equals(got, pair.Value, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed, $"the {what} {result.Feature.Name} reads back {pair.Key} '{got}', not '{pair.Value}' as asked",
+                    new JsonObject { ["check"] = "definition", ["field"] = pair.Key, ["expected"] = pair.Value, ["measured"] = got });
+            }
+        }
+        var said = asked.Numbers.Select(p => FormattableString.Invariant($"{p.Key} {p.Value:0.######}")).Concat(asked.Texts.Select(p => $"{p.Key} {p.Value}")).ToList();
+        result.Checks.Add($"the definition reads back {string.Join(", ", said)}");
+    }
 }
 
 /// <summary>weldment.profiles (design 1135, Weldments): the profile library SOLIDWORKS offers, read from its folders without SOLIDWORKS' help but for the preference and a library's configurations.</summary>
@@ -67,5 +170,287 @@ public sealed class WeldmentProfilesOperation : Operation<WeldmentProfilesReques
     /// <summary>The library is files on disk, and SOLIDWORKS changed nothing: there is nothing to read again.</summary>
     protected override void Verify(WeldmentProfilesRequest request, WeldmentProfilesResult result, IOperationContext context)
     {
+    }
+}
+
+/// <summary>
+/// A weldment change (design 1135, Weldments; plan 11.F). Make checks the request, resolves what it names and makes the
+/// feature, recording any other feature it added; Check reads back that the feature has its type and its definition
+/// what was asked, then runs the operation's own Measure. A failure deletes the feature (and what it added):
+/// ModelChangeOperation rolls the transaction back.
+/// </summary>
+public abstract class WeldmentOperation<TRequest> : ModelChangeOperation<TRequest, WeldmentResult>
+    where TRequest : class
+{
+    object? _feature;
+
+    protected WeldmentOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    /// <summary>What the feature is called in messages (structural member).</summary>
+    protected abstract string What { get; }
+
+    /// <summary>SOLIDWORKS' type name for it (a <see cref="WeldmentFacts"/> constant).</summary>
+    protected abstract string Type { get; }
+
+    /// <summary>The part's solid bodies before the change.</summary>
+    protected IReadOnlyList<BodyFacts> Before { get; private set; } = Array.Empty<BodyFacts>();
+
+    /// <summary>Checks the request, resolves what it names, and makes the feature: never null (FeatureFacts.NotMade when SOLIDWORKS made none).</summary>
+    protected abstract object Make(ISwDocument doc, TRequest request, ModelTransaction tx);
+
+    /// <summary>What the definition must read back.</summary>
+    protected abstract WeldmentDefinition Asked(TRequest request);
+
+    /// <summary>The operation's own checks of what the feature built; it fills the result's bodies.</summary>
+    protected abstract void Measure(ISwDocument doc, TRequest request, WeldmentResult result);
+
+    protected sealed override WeldmentResult Change(ISwDocument doc, TRequest request, ModelTransaction tx, IOperationContext context)
+    {
+        Before = WeldmentFacts.Solids(doc);
+        _feature = Make(doc, request, tx);
+        return WeldmentFacts.Made(Services.References, doc, _feature, tx);
+    }
+
+    protected sealed override void Check(ISwDocument doc, TRequest request, WeldmentResult result)
+    {
+        FeatureFacts.ExpectType(doc, new FeatureResult { Feature = result.Feature }, Type, What);
+        WeldmentFacts.ReadsBack(doc, result, _feature!, Asked(request), What);
+        Measure(doc, request, result);
+    }
+}
+
+/// <summary>
+/// weldment.structural_member (design 1135, Weldments): members of one library profile along straight segments, each
+/// checked against the profile's area and its own straight edges, its segment's ends, and the cut list.
+/// </summary>
+public sealed class WeldmentStructuralMemberOperation : WeldmentOperation<WeldmentStructuralMemberRequest>
+{
+    sealed class Segment
+    {
+        public Segment(string reference, ModelCurve line)
+        {
+            Reference = reference;
+            Line = line;
+        }
+
+        public string Reference { get; }
+        public ModelCurve Line { get; }
+        public MemberEnd Start { get; set; } = MemberEnd.Free;
+        public MemberEnd End { get; set; } = MemberEnd.Free;
+    }
+
+    ProfileSize _profile = new ProfileSize();
+    List<Segment> _segments = new List<Segment>();
+    List<(int A, int B, Point3 At)> _corners = new List<(int, int, Point3)>();
+    double _gap;
+
+    public WeldmentStructuralMemberOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "structural member";
+
+    protected override string Type => WeldmentFacts.MemberType;
+
+    protected override string? DocumentOf(WeldmentStructuralMemberRequest request) => request.Document;
+
+    protected override object Make(ISwDocument doc, WeldmentStructuralMemberRequest r, ModelTransaction tx)
+    {
+        var groups = r.Groups ?? new List<StructuralMemberGroup>();
+        if (groups.Count == 0 || groups.Any(g => g?.Segments == null || g.Segments.Count == 0))
+            throw FeatureFacts.Invalid("groups", "groups: give at least one group, each with at least one segment");
+        if (r.GapMm != null && r.Corner == null) throw FeatureFacts.Invalid("gap_mm", "gap_mm is the gap at a treated corner: give corner too");
+        _gap = r.GapMm ?? 0;
+        if (double.IsNaN(_gap) || _gap < 0 || _gap > SketchDraft.Reach) throw FeatureFacts.Invalid("gap_mm", $"gap_mm must be at least 0 and at most {SketchDraft.Reach} mm, not {_gap}");
+        double rotation = r.RotationDeg ?? 0;
+        if (double.IsNaN(rotation) || Math.Abs(rotation) >= 360) throw FeatureFacts.Invalid("rotation_deg", $"rotation_deg must be more than -360 and less than 360 degrees, not {rotation}");
+        var references = Services.References;
+        var spec = new StructuralMemberSpec { Corner = r.Corner, GapMm = _gap, RotationDeg = rotation, Mirror = r.MirrorProfile };
+        _segments = new List<Segment>();
+        var seen = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (int g = 0; g < groups.Count; g++)
+        {
+            var entities = new List<object>();
+            for (int i = 0; i < groups[g].Segments.Count; i++)
+            {
+                string at = $"/groups/{g}/segments/{i}";
+                string text = groups[g].Segments[i] ?? "";
+                if (seen.TryGetValue(text, out string? first)) throw FeatureFacts.Invalid(at, $"{at} names the same segment as {first}");
+                seen[text] = at;
+                var (entity, _) = references.Resolve(doc, text, at, ReferenceKind.SketchEntity);
+                var curves = doc.CurvesOf(entity);
+                if (curves.Count != 1 || curves[0].Kind != CurveKind.Line)
+                {
+                    string kind = curves.Count == 1 ? WireNames.ForEnum(curves[0].Kind) : "curve";
+                    throw FeatureFacts.Invalid(at, $"{at}: structural members here follow straight lines, and this segment is a{(kind.StartsWith("a") ? "n" : "")} {kind}; draw it as lines");
+                }
+                entities.Add(entity);
+                _segments.Add(new Segment(text, curves[0]));
+            }
+            spec.Groups.Add(entities);
+        }
+        Ends(r.Corner);
+        if (r.Alignment != null)
+        {
+            spec.AlignTo = references.Resolve(doc, r.Alignment.To, "/alignment/to", ReferenceKind.SketchEntity, ReferenceKind.Edge, ReferenceKind.Axis).Entity;
+            spec.AlignAxis = r.Alignment.Axis ?? ProfileAxis.Horizontal;
+        }
+        _profile = WeldmentProfiles.Find(WeldmentFacts.Catalogue(Services), r.Standard ?? "", r.Type ?? "", r.Size ?? "", Services.SolidWorks.LibraryConfigurations);
+        spec.ProfilePath = _profile.Path;
+        spec.Configuration = _profile.Configuration;
+        var before = new HashSet<string>(doc.Features().Select(f => f.Name), StringComparer.Ordinal);
+        var made = doc.StructuralMember(spec);
+        WeldmentFacts.RecordAdded(doc, tx, before, made);
+        return made ?? throw FeatureFacts.NotMade(doc, What, $"of {_profile.Standard} {_profile.Type} {_profile.Size}",
+            "check that each group's segments are parallel or join end to end, and that no segment is in a member already");
+    }
+
+    /// <summary>Each segment's ends: free, or (with a corner treatment) mitred or butted where another segment's end meets it.</summary>
+    void Ends(CornerTreatment? corner)
+    {
+        _corners = new List<(int, int, Point3)>();
+        var kind = corner == CornerTreatment.EndMiter ? MemberEndKind.Miter : MemberEndKind.Butt;
+        for (int a = 0; a < _segments.Count; a++)
+        {
+            for (int b = a + 1; b < _segments.Count; b++)
+            {
+                foreach (bool aEnd in new[] { false, true })
+                {
+                    foreach (bool bEnd in new[] { false, true })
+                    {
+                        var p = aEnd ? _segments[a].Line.End : _segments[a].Line.Start;
+                        var q = bEnd ? _segments[b].Line.End : _segments[b].Line.Start;
+                        if (SketchCurves.Distance(p, q) > WeldmentFacts.PositionMm) continue;
+                        _corners.Add((a, b, p));
+                        if (corner == null) continue;
+                        double deg = MemberLength.CornerDeg(Away(_segments[a].Line, aEnd), Away(_segments[b].Line, bEnd));
+                        if (aEnd) _segments[a].End = new MemberEnd(kind, deg);
+                        else _segments[a].Start = new MemberEnd(kind, deg);
+                        if (bEnd) _segments[b].End = new MemberEnd(kind, deg);
+                        else _segments[b].Start = new MemberEnd(kind, deg);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>The direction a line leaves its end (<paramref name="atEnd"/>) or its start by.</summary>
+    static Vector3 Away(ModelCurve line, bool atEnd) => atEnd ? SketchCurves.Minus(line.Start, line.End) : SketchCurves.Minus(line.End, line.Start);
+
+    protected override WeldmentDefinition Asked(WeldmentStructuralMemberRequest r)
+    {
+        var d = new WeldmentDefinition();
+        d.Texts["profile"] = _profile.Path;
+        d.Texts["configuration"] = _profile.Configuration;
+        d.Texts["corner"] = r.Corner == null ? "none" : WireNames.ForEnum(r.Corner.Value);
+        d.Numbers["rotation_deg"] = r.RotationDeg ?? 0;
+        if (r.Corner != null) d.Numbers["gap_mm"] = _gap;
+        return d;
+    }
+
+    /// <summary>A body per segment along it, of the profile's area × its length, reaching its ends, in the cut list; the part's other bodies as they were.</summary>
+    protected override void Measure(ISwDocument doc, WeldmentStructuralMemberRequest r, WeldmentResult result)
+    {
+        var made = WeldmentFacts.NewSolids(doc, Before);
+        if (made.Count != _segments.Count)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                $"the {What} {result.Feature.Name} made {made.Count} solid bodies for {_segments.Count} segments: SOLIDWORKS makes one per segment",
+                new JsonObject { ["check"] = "members", ["expected"] = _segments.Count, ["measured"] = made.Count });
+        }
+        var cutList = doc.CutList(update: true);
+        var free = made.ToList();
+        var bodies = new List<BodyFacts>();
+        foreach (var seg in _segments)
+        {
+            var mid = WeldmentFacts.Middle(seg.Line);
+            var body = free.Where(b => WeldmentFacts.Inside(b.Box, mid)).OrderBy(b => SketchCurves.Distance(b.Centroid, mid)).FirstOrDefault()
+                ?? throw new SwAgentException(ErrorCode.VerificationFailed,
+                    $"no member of {result.Feature.Name} holds the middle of the segment {seg.Reference}, {mid}: SOLIDWORKS did not build along it",
+                    new JsonObject { ["check"] = "segment", ["segment"] = seg.Reference });
+            free.Remove(body);
+            bodies.Add(body);
+            string length = Length(doc, result, seg, body);
+            foreach (var (end, kind) in new[] { (seg.Line.Start, seg.Start.Kind), (seg.Line.End, seg.End.Kind) })
+            {
+                if (kind != MemberEndKind.Free || _corners.Any(c => SketchCurves.Distance(c.At, end) <= WeldmentFacts.PositionMm)) continue;
+                if (!WeldmentFacts.Inside(body.Box, end))
+                {
+                    throw new SwAgentException(ErrorCode.VerificationFailed, $"the member {body.Name} does not reach its segment's free end {end}",
+                        new JsonObject { ["check"] = "end", ["segment"] = seg.Reference });
+                }
+            }
+            var w = WeldmentFacts.Body(Services.References, doc, body);
+            w.Length = length;
+            w.Segment = seg.Reference;
+            w.CutListItem = cutList.FirstOrDefault(i => i.Bodies.Contains(body.Name))?.Name;
+            result.Bodies.Add(w);
+        }
+        foreach (var (a, b, at) in _corners)
+        {
+            if (WeldmentFacts.Inside(bodies[a].Box, at) || WeldmentFacts.Inside(bodies[b].Box, at)) continue;
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"neither {bodies[a].Name} nor {bodies[b].Name} reaches the corner {at} their segments share",
+                new JsonObject { ["check"] = "corner" });
+        }
+        var outside = result.Bodies.Where(b => b.CutListItem == null).Select(b => b.Name).ToList();
+        if (outside.Count > 0)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"{string.Join(", ", outside)} {(outside.Count == 1 ? "is" : "are")} in no cut-list item after the cut list was updated",
+                new JsonObject { ["check"] = "cut_list", ["bodies"] = outside.Select(n => (object?)n).ToList() });
+        }
+        result.Checks.Add($"every member is in the cut list: {string.Join(", ", result.Bodies.GroupBy(b => b.CutListItem).Select(g => $"{g.Key} ({g.Count()})"))}");
+        WeldmentFacts.Untouched(doc, result, What, Before, Array.Empty<string>());
+    }
+
+    /// <summary>
+    /// The member's volume against the profile's area × its length (MemberLength): between its shortest and longest
+    /// straight edges along its segment, or, with none (a round profile), one of the lengths its corner treatment gives;
+    /// its length as the result writes it.
+    /// </summary>
+    string Length(ISwDocument doc, WeldmentResult result, Segment seg, BodyFacts body)
+    {
+        var dir = SketchCurves.Minus(seg.Line.End, seg.Line.Start);
+        var edges = doc.TopologyOf(body.Body, TopologyKind.Edge).SelectMany(e => doc.CurvesOf(e)).ToList();
+        var along = MemberLength.AlongEdges(dir, edges);
+        string size = $"{_profile.Standard} {_profile.Type} {_profile.Size}";
+        if (along is (double shortest, double longest))
+        {
+            string length = longest - shortest <= WeldmentFacts.PositionMm
+                ? FormattableString.Invariant($"{shortest:0.###} mm")
+                : FormattableString.Invariant($"{shortest:0.###} to {longest:0.###} mm");
+            if (!(_profile.AreaMm2 is double area))
+            {
+                result.Checks.Add(FormattableString.Invariant($"{body.Name} is {body.VolumeMm3:0.###} mm³, {length} long; not predicted: the data file gives no area for {size}"));
+                return length;
+            }
+            if (!MemberLength.Within(body.VolumeMm3, area, shortest, longest))
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    FormattableString.Invariant($"the member {body.Name} along {seg.Reference} is {body.VolumeMm3:0.###} mm³, not {size}'s {area:0.###} mm² × {length}, to 1e-4 relative"),
+                    new JsonObject { ["check"] = "member_volume", ["body"] = body.Name, ["low"] = area * shortest, ["high"] = area * longest, ["measured"] = body.VolumeMm3 });
+            }
+            result.Checks.Add(FormattableString.Invariant($"{body.Name} is {body.VolumeMm3:0.###} mm³: {area:0.###} mm² × {length}, to 1e-4 relative"));
+            return length;
+        }
+        var halves = new[] { _profile.WidthMm, _profile.HeightMm }.OfType<double>().Select(x => x / 2).Distinct().ToList();
+        if (!(_profile.AreaMm2 is double a) || halves.Count == 0)
+        {
+            result.Checks.Add(FormattableString.Invariant($"{body.Name} is {body.VolumeMm3:0.###} mm³; not predicted: the data file gives no area or box for {size}"));
+            return FormattableString.Invariant($"{seg.Line.LengthMm:0.###} mm (its segment)");
+        }
+        var lengths = MemberLength.Centred(seg.Line.LengthMm, seg.Start, seg.End, halves, _gap);
+        var hit = lengths.Where(l => Math.Abs(body.VolumeMm3 - a * l) <= MemberLength.Relative * a * l).Cast<double?>().FirstOrDefault();
+        if (hit == null)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                FormattableString.Invariant($"the member {body.Name} along {seg.Reference} is {body.VolumeMm3:0.###} mm³, not {size}'s {a:0.###} mm² × any length its corners give ({string.Join(", ", lengths.Select(l => l.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)))} mm), to 1e-4 relative"),
+                new JsonObject { ["check"] = "member_volume", ["body"] = body.Name, ["measured"] = body.VolumeMm3 });
+        }
+        result.Checks.Add(FormattableString.Invariant($"{body.Name} is {body.VolumeMm3:0.###} mm³: {a:0.###} mm² × {hit.Value:0.###} mm, its centroid on its segment, to 1e-4 relative"));
+        return FormattableString.Invariant($"{hit.Value:0.###} mm");
     }
 }
