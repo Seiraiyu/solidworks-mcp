@@ -14,6 +14,8 @@ public sealed class FeatureExtrudeOperation : ModelChangeOperation<FeatureExtrud
     {
     }
 
+    BodyScope? _scope;
+
     protected override string? DocumentOf(FeatureExtrudeRequest request) => request.Document;
 
     static string What(FeatureExtrudeRequest request) => request.Mode == FeatureMode.Cut ? "cut extrude" : "boss extrude";
@@ -21,14 +23,17 @@ public sealed class FeatureExtrudeOperation : ModelChangeOperation<FeatureExtrud
     protected override FeatureResult Change(ISwDocument doc, FeatureExtrudeRequest request, ModelTransaction tx, IOperationContext context)
     {
         var spec = Spec(request);
+        _scope = BodyScope.Resolve(Services.References, doc, request.Bodies, spec.Cut, spec.Merge);
         var references = Services.References;
         var (sketch, _) = references.Resolve(doc, request.Sketch, "sketch", ReferenceKind.Sketch);
         if (request.UpTo != null) spec.UpTo = UpTo(doc, request.UpTo, spec.End, "up_to");
         if (request.Direction2?.UpTo != null) spec.Direction2!.UpTo = UpTo(doc, request.Direction2.UpTo, spec.Direction2.End, "/direction2/up_to");
         var profile = FeatureFacts.Profile(doc, sketch, "sketch", What(request));
+        spec.ScopeBodies = _scope?.Bodies;
         var feature = doc.Extrude(sketch, spec)
             ?? throw FeatureFacts.NotMade(doc, What(request), $"from {profile.Name}", "check that its profile is closed and that the end can be reached");
-        return FeatureFacts.Made(references, doc, feature, tx);
+        var made = FeatureFacts.Made(references, doc, feature, tx);
+        return made;
     }
 
     object UpTo(ISwDocument doc, string text, ExtrudeEnd end, string field) => end == ExtrudeEnd.UpToVertex
@@ -65,6 +70,7 @@ public sealed class FeatureExtrudeOperation : ModelChangeOperation<FeatureExtrud
             }
         }
         FeatureFacts.MadeFaces(result, What(request));
+        _scope?.Check(doc, result, What(request));
     }
 
     /// <summary>The request as SOLIDWORKS takes it, every field checked: invalid_argument names the first that is wrong.</summary>
@@ -129,6 +135,8 @@ public sealed class FeatureRevolveOperation : ModelChangeOperation<FeatureRevolv
     {
     }
 
+    BodyScope? _scope;
+
     protected override string? DocumentOf(FeatureRevolveRequest request) => request.Document;
 
     static string What(FeatureRevolveRequest request) => request.Mode == FeatureMode.Cut ? "cut revolve" : "boss revolve";
@@ -139,6 +147,7 @@ public sealed class FeatureRevolveOperation : ModelChangeOperation<FeatureRevolv
         if (double.IsNaN(angle) || !(angle > 0 && angle <= 360)) throw FeatureFacts.Invalid("angle_deg", "angle_deg must be more than 0 and at most 360 degrees");
         bool cut = request.Mode == FeatureMode.Cut;
         if (cut && request.Merge != null) throw FeatureFacts.Invalid("merge", "merge is for a boss; a cut always removes material from the bodies it meets");
+        _scope = BodyScope.Resolve(Services.References, doc, request.Bodies, cut, request.Merge ?? true);
         var references = Services.References;
         var (sketch, _) = references.Resolve(doc, request.Sketch, "sketch", ReferenceKind.Sketch);
         var profile = FeatureFacts.Profile(doc, sketch, "sketch", What(request));
@@ -149,9 +158,11 @@ public sealed class FeatureRevolveOperation : ModelChangeOperation<FeatureRevolv
         if (kind != ReferenceKind.Axis && info.Geometry != GeometryType.Line)
             throw FeatureFacts.Invalid("axis", $"axis: a revolve turns about a straight line, and this is a {WireNames.ForEnum(info.Geometry)}");
         var spec = new RevolveSpec { Cut = cut, Axis = axis, AngleDeg = angle, Reverse = request.Reverse == true, Merge = request.Merge ?? true };
+        spec.ScopeBodies = _scope?.Bodies;
         var feature = doc.Revolve(sketch, spec)
             ?? throw FeatureFacts.NotMade(doc, What(request), $"from {profile.Name}", "check that its profile is closed and lies wholly on one side of the axis");
-        return FeatureFacts.Made(references, doc, feature, tx);
+        var made = FeatureFacts.Made(references, doc, feature, tx);
+        return made;
     }
 
     /// <summary>The feature is a revolution, the volume moved the right way, and a boss on an empty part about a line of its own sketch is exactly Pappus' volume.</summary>
@@ -179,6 +190,7 @@ public sealed class FeatureRevolveOperation : ModelChangeOperation<FeatureRevolv
             }
         }
         FeatureFacts.MadeFaces(result, What(request));
+        _scope?.Check(doc, result, What(request));
     }
 }
 
@@ -458,10 +470,12 @@ public static class FeatureFacts
     /// <summary>Whether the tree reads the feature named as suppressed (false when it is not in the tree).</summary>
     public static bool IsSuppressed(ISwDocument doc, string name) => doc.Features().FirstOrDefault(f => f.Name == name)?.Suppressed ?? false;
 
-    /// <summary>The sketch's contents, which must hold something that is not construction geometry.</summary>
+    /// <summary>The sketch's contents, which must be a 2D sketch holding something that is not construction geometry.</summary>
     public static SketchContents Profile(ISwDocument doc, object sketch, string field, string what)
     {
         var contents = doc.ReadSketch(sketch);
+        if (contents.ThreeD)
+            throw Invalid(field, $"{field}: {contents.Name} is a 3D sketch; a {what} needs a profile in a 2D sketch on a plane (sketch.create). A 3D sketch can be a sweep's path or guide");
         if (!contents.Segments.Any(s => !s.Construction))
             throw Invalid(field, $"{field}: {contents.Name} has nothing a {what} can use; draw a closed profile in it (sketch.create)");
         return contents;
@@ -537,11 +551,20 @@ public static class FeatureFacts
             new JsonObject { ["check"] = "body", ["expected"] = "at least 1", ["measured"] = bodies });
     }
 
-    /// <summary>The model-space vector from start to end of the sketch's one drawn segment, when that is a line; null otherwise.</summary>
+    /// <summary>The model-space vector from start to end of the sketch's one drawn segment, when that is a line (in a 2D or 3D sketch); null otherwise.</summary>
     public static (Vector3 Direction, double LengthMm)? OnlyLine(SketchContents c)
     {
         var drawn = c.Segments.Where(s => !s.Construction).ToList();
-        if (drawn.Count != 1 || drawn[0].Kind != SketchSegmentKind.Line || drawn[0].Start == null || drawn[0].End == null) return null;
+        if (drawn.Count != 1 || drawn[0].Kind != SketchSegmentKind.Line) return null;
+        if (c.ThreeD)
+        {
+            if (drawn[0].Start3 == null || drawn[0].End3 == null) return null;
+            var a = drawn[0].Start3!;
+            var b = drawn[0].End3!;
+            var v = new Vector3(b.X - a.X, b.Y - a.Y, b.Z - a.Z);
+            return (v, Math.Sqrt(Dot(v, v)));
+        }
+        if (drawn[0].Start == null || drawn[0].End == null) return null;
         double dx = drawn[0].End!.X - drawn[0].Start!.X, dy = drawn[0].End!.Y - drawn[0].Start!.Y;
         var d = new Vector3(dx * c.XAxis.X + dy * c.YAxis.X, dx * c.XAxis.Y + dy * c.YAxis.Y, dx * c.XAxis.Z + dy * c.YAxis.Z);
         return (d, Math.Sqrt(dx * dx + dy * dy));

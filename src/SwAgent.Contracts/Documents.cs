@@ -36,14 +36,16 @@ public sealed class DocumentNewResult
 }
 
 [Operation("document.open", typeof(DocumentOpenResult))]
-[Description("Opens a part, assembly or drawing from a local file and makes it the active document. An assembly opens with every component resolved (never lightweight), and never with a dialog. When a component's file is not where the assembly says, SOLIDWORKS looks for the same file name in other folders (ones it opened this session, the assembly's own) and loads what it finds without asking: each such file is listed in substituted, and references issued before to that component's entities no longer resolve (component_file_changed). A file it finds nowhere is listed in missing. A drawing opens with the models it shows loaded (each model file not found is listed in missing, each found elsewhere in substituted) and is left the active document, not one of its models. A document that is already open is made active, not opened again. A document this call opened is the agent's own, so document.close may close it.")]
+[Description("Opens a part, assembly or drawing and makes it the active document: a local file by path, or a 3DEXPERIENCE item by plm_id. A 3DEXPERIENCE item opens from SOLIDWORKS' work folder and always read-only, so swmcp never edits or saves it: to change one, export it with sw_platform_export and open the local copy. SOLIDWORKS must be online to 3DEXPERIENCE to open an item that is not open already. An assembly opens with every component resolved (never lightweight), and never with a dialog. When a component's file is not where the assembly says, SOLIDWORKS looks for the same file name in other folders (ones it opened this session, the assembly's own) and loads what it finds without asking: each such file is listed in substituted, and references issued before to that component's entities no longer resolve (component_file_changed). A file it finds nowhere is listed in missing. A drawing opens with the models it shows loaded (each model file not found is listed in missing, each found elsewhere in substituted) and is left the active document, not one of its models. A document that is already open is made active, not opened again. A document this call opened is the agent's own, so document.close may close it.")]
 public sealed class DocumentOpenRequest
 {
-    [Required]
-    [Description("Full path of an existing .SLDPRT, .SLDASM or .SLDDRW file.")]
-    public string Path { get; set; } = "";
+    [Description("Full path of an existing .SLDPRT, .SLDASM or .SLDDRW file. Give this or plm_id.")]
+    public string? Path { get; set; }
 
-    [Description("Open it read-only. Default false.")]
+    [Description("A 3DEXPERIENCE item's PLM id: 32 hexadecimal characters, as a document's platform.plm_id gives it. It opens read-only. Give this or path.")]
+    public string? PlmId { get; set; }
+
+    [Description("Open it read-only. Default false for a path. A 3DEXPERIENCE item always opens read-only, and false with plm_id is refused.")]
     public bool? ReadOnly { get; set; }
 }
 
@@ -180,7 +182,7 @@ public sealed class DocumentCloseResult
 }
 
 [Operation("document.rebuild", typeof(RebuildResult))]
-[Description("Rebuilds a part or an assembly (only what changed; everything with force) and reports its rebuild errors and warnings by feature; an assembly's include its mates' errors, each named by the mate. After changing a component's part, rebuild the assembly that uses it.")]
+[Description("Rebuilds a part or an assembly (only what changed; everything with force) and reports its rebuild errors and warnings by feature; an assembly's include its mates' errors, each named by the mate. After changing a component's part, rebuild the assembly that uses it. The user's selection is put back after the rebuild (SOLIDWORKS 2027 clears it); selection_lost names anything that could not be.")]
 public sealed class DocumentRebuildRequest
 {
     [Description("The document: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
@@ -214,6 +216,9 @@ public sealed class RebuildResult
     [Required]
     [Description("Each feature with an error or warning.")]
     public List<RebuildItem> Items { get; set; } = new List<RebuildItem>();
+
+    [Description("The user's selected items that could not be put back after the rebuild (each by type and reference), because the rebuild deleted or replaced them. Absent when the whole selection was put back, as it is after every rebuild.")]
+    public List<string>? SelectionLost { get; set; }
 }
 
 [Description("A feature with a rebuild error or warning.")]

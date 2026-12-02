@@ -108,6 +108,13 @@ public interface ISwAssembly
     /// </summary>
     object? AddMate(MateSpec spec, out string? error);
 
+    /// <summary>
+    /// Makes an advanced mate by selection and IAssemblyDoc.AddMate5 (never CreateMate's object-array setters): each group
+    /// of entities is selected with its mark, the groups in order. Null when SOLIDWORKS made nothing; error is its
+    /// swAddMateError_e name when it reported one; recipe says which selection SOLIDWORKS took (or every one it refused).
+    /// </summary>
+    object? AddAdvancedMate(AdvancedMateSpec spec, out string? error, out string recipe);
+
     /// <summary>Gives a mate the alignment, flip and value of <paramref name="spec"/>, in place; false when SOLIDWORKS refused.</summary>
     bool EditMate(object mate, MateSpec spec);
 
@@ -205,6 +212,26 @@ public sealed class ComponentIdentity
     public ComponentState State { get; }
 }
 
+/// <summary>An advanced mate to make: its kind, the entities to select in groups, and its values.</summary>
+public sealed class AdvancedMateSpec
+{
+    public MateKind Kind { get; set; }
+
+    /// <summary>symmetric: {the two entities}, {the plane}; width: {the width faces}, {the tab}; profile centre: {the two profiles}.</summary>
+    public IReadOnlyList<IReadOnlyList<object>> Groups { get; set; } = System.Array.Empty<IReadOnlyList<object>>();
+
+    public MateAlignment? Alignment { get; set; }
+
+    public bool Flip { get; set; }
+
+    /// <summary>A profile-centre mate's offset, mm.</summary>
+    public double? DistanceMm { get; set; }
+
+    public bool LockRotation { get; set; }
+
+    public string? Name { get; set; }
+}
+
 /// <summary>A mate to make, or the values to give one.</summary>
 public sealed class MateSpec
 {
@@ -220,6 +247,22 @@ public sealed class MateSpec
     public double? DistanceMm { get; set; }
 
     public double? AngleDeg { get; set; }
+
+    /// <summary>
+    /// For an edit: make the mate a plain one, without limits, when it has none to set (the limits are null). An edit
+    /// that gave a plain mate limits is rolled back with this, since null limits otherwise mean "leave them as they are".
+    /// </summary>
+    public bool ClearLimits { get; set; }
+
+    /// <summary>A limit distance mate's lower limit, mm; with <see cref="MaxMm"/>.</summary>
+    public double? MinMm { get; set; }
+
+    public double? MaxMm { get; set; }
+
+    /// <summary>A limit angle mate's lower limit, degrees; with <see cref="MaxDeg"/>.</summary>
+    public double? MinDeg { get; set; }
+
+    public double? MaxDeg { get; set; }
 
     public string? Name { get; set; }
 }
@@ -242,6 +285,27 @@ public sealed class MateFacts
     public double? DistanceMm { get; set; }
 
     public double? AngleDeg { get; set; }
+
+    /// <summary>Null for a standard mate.</summary>
+    public MateKind? Kind { get; set; }
+
+    public double? MinMm { get; set; }
+
+    public double? MaxMm { get; set; }
+
+    public double? MinDeg { get; set; }
+
+    public double? MaxDeg { get; set; }
+
+    public double? Ratio { get; set; }
+
+    public double? DistancePerTurnMm { get; set; }
+
+    public WidthOption? Option { get; set; }
+
+    public double? Percent { get; set; }
+
+    public bool? LockRotation { get; set; }
 
     public bool Suppressed { get; set; }
 

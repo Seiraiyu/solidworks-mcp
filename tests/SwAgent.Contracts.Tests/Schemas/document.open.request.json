@@ -1,18 +1,19 @@
 {
   "type": "object",
-  "description": "Opens a part, assembly or drawing from a local file and makes it the active document. An assembly opens with every component resolved (never lightweight), and never with a dialog. When a component's file is not where the assembly says, SOLIDWORKS looks for the same file name in other folders (ones it opened this session, the assembly's own) and loads what it finds without asking: each such file is listed in substituted, and references issued before to that component's entities no longer resolve (component_file_changed). A file it finds nowhere is listed in missing. A drawing opens with the models it shows loaded (each model file not found is listed in missing, each found elsewhere in substituted) and is left the active document, not one of its models. A document that is already open is made active, not opened again. A document this call opened is the agent's own, so document.close may close it.",
+  "description": "Opens a part, assembly or drawing and makes it the active document: a local file by path, or a 3DEXPERIENCE item by plm_id. A 3DEXPERIENCE item opens from SOLIDWORKS' work folder and always read-only, so swmcp never edits or saves it: to change one, export it with sw_platform_export and open the local copy. SOLIDWORKS must be online to 3DEXPERIENCE to open an item that is not open already. An assembly opens with every component resolved (never lightweight), and never with a dialog. When a component's file is not where the assembly says, SOLIDWORKS looks for the same file name in other folders (ones it opened this session, the assembly's own) and loads what it finds without asking: each such file is listed in substituted, and references issued before to that component's entities no longer resolve (component_file_changed). A file it finds nowhere is listed in missing. A drawing opens with the models it shows loaded (each model file not found is listed in missing, each found elsewhere in substituted) and is left the active document, not one of its models. A document that is already open is made active, not opened again. A document this call opened is the agent's own, so document.close may close it.",
   "properties": {
     "path": {
       "type": "string",
-      "description": "Full path of an existing .SLDPRT, .SLDASM or .SLDDRW file."
+      "description": "Full path of an existing .SLDPRT, .SLDASM or .SLDDRW file. Give this or plm_id."
+    },
+    "plm_id": {
+      "type": "string",
+      "description": "A 3DEXPERIENCE item's PLM id: 32 hexadecimal characters, as a document's platform.plm_id gives it. It opens read-only. Give this or path."
     },
     "read_only": {
       "type": "boolean",
-      "description": "Open it read-only. Default false."
+      "description": "Open it read-only. Default false for a path. A 3DEXPERIENCE item always opens read-only, and false with plm_id is refused."
     }
   },
-  "required": [
-    "path"
-  ],
   "additionalProperties": false
 }

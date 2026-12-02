@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "description": "Bookmarks.",
+  "properties": {
+    "bookmarks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A 3DEXPERIENCE bookmark.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its id, as platform.bookmark_export takes it."
+          },
+          "title": {
+            "type": "string",
+            "description": "Its title."
+          },
+          "parent": {
+            "type": "string",
+            "description": "Its parent bookmark, as the add-in gives it."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The bookmarks, when the add-in's text could be read as a list."
+    },
+    "raw": {
+      "type": "string",
+      "description": "The add-in's text, when it could not be read as a list of bookmarks."
+    }
+  },
+  "required": [
+    "bookmarks"
+  ],
+  "additionalProperties": false
+}

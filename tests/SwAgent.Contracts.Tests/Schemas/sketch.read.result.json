@@ -88,6 +88,10 @@
           ],
           "description": "fully_defined, under_defined (allowed), over_defined, no_solution or unknown."
         },
+        "three_d": {
+          "type": "boolean",
+          "description": "True for a 3D sketch: its coordinates are the part's own (start3, end3, center3, at3), and its origin and axes are the part's. Absent for a 2D sketch."
+        },
         "origin": {
           "type": "object",
           "properties": {
@@ -243,7 +247,7 @@
               "y"
             ],
             "additionalProperties": false,
-            "description": "Where a line, arc or spline starts, mm in the sketch."
+            "description": "Where a line, arc or spline starts, mm in the sketch (2D sketches)."
           },
           "end": {
             "type": "object",
@@ -262,7 +266,7 @@
               "y"
             ],
             "additionalProperties": false,
-            "description": "Where a line, arc or spline ends, mm in the sketch."
+            "description": "Where a line, arc or spline ends, mm in the sketch (2D sketches)."
           },
           "center": {
             "type": "object",
@@ -281,7 +285,79 @@
               "y"
             ],
             "additionalProperties": false,
-            "description": "The centre of an arc or circle, mm in the sketch."
+            "description": "The centre of an arc or circle, mm in the sketch (2D sketches)."
+          },
+          "start3": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "description": "X, mm."
+              },
+              "y": {
+                "type": "number",
+                "description": "Y, mm."
+              },
+              "z": {
+                "type": "number",
+                "description": "Z, mm."
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false,
+            "description": "Where a line, arc or spline starts, mm in the part (3D sketches)."
+          },
+          "end3": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "description": "X, mm."
+              },
+              "y": {
+                "type": "number",
+                "description": "Y, mm."
+              },
+              "z": {
+                "type": "number",
+                "description": "Z, mm."
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false,
+            "description": "Where a line, arc or spline ends, mm in the part (3D sketches)."
+          },
+          "center3": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "description": "X, mm."
+              },
+              "y": {
+                "type": "number",
+                "description": "Y, mm."
+              },
+              "z": {
+                "type": "number",
+                "description": "Z, mm."
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false,
+            "description": "The centre of an arc or circle, mm in the part (3D sketches)."
           },
           "radius_mm": {
             "type": "number",
@@ -329,12 +405,33 @@
               "y"
             ],
             "additionalProperties": false,
-            "description": "Where it is, mm in the sketch."
+            "description": "Where it is, mm in the sketch (2D sketches)."
+          },
+          "at3": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "description": "X, mm."
+              },
+              "y": {
+                "type": "number",
+                "description": "Y, mm."
+              },
+              "z": {
+                "type": "number",
+                "description": "Z, mm."
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false,
+            "description": "Where it is, mm in the part (3D sketches)."
           }
         },
-        "required": [
-          "at"
-        ],
         "additionalProperties": false
       },
       "description": "Every sketch point, the ends and centres of segments included."

@@ -17,6 +17,7 @@ It offers these tools:
 - Custom properties: `sw_property_list`, `sw_property_set` and `sw_property_delete` read and write the typed custom properties of parts, assemblies and drawings, the file's own and each configuration's. See **Custom properties**.
 - Materials: `sw_material_list` lists the materials of SOLIDWORKS' material databases with their densities, `sw_material_get` reads a part's material per configuration and per body, and `sw_material_set` sets it, checked by the mass it gives. See **Materials**.
 - Equations: `sw_equation_list` lists a part's or an assembly's equations and global variables with what they evaluate to, `sw_equation_set` adds or changes them in every configuration or in those named, and `sw_equation_delete` deletes them. Each change is checked by the dimensions it drives. See **Equations**.
+- Bodies: `sw_body_list` lists a part's solid and surface bodies with references, volumes and centres; `sw_body_combine` (add, subtract, common), `sw_body_move_copy` and `sw_body_delete` change them, each checked by the bodies' measured volumes and centres. Extrudes, revolves, sweeps and lofts take `bodies`, the bodies they act on. See **Bodies**.
 - Assemblies: `sw_assembly_insert` puts a part or subassembly in as a component, `sw_assembly_components` lists them with their placement and state, `sw_component_place` moves one, `sw_component_set` fixes, floats, suppresses, resolves, hides it or changes its configuration, and `sw_component_delete` deletes components (and component patterns). `sw_model_find`, `sw_model_measure`, `sw_model_mass`, `sw_model_bounding_box`, `sw_model_rebuild_status`, `sw_selection_get` and the configuration tools take assemblies too. See **Assemblies**.
 - `sw_selection_get` reads what is selected in a part.
 - Sketches: `sw_sketch_create` draws a whole sketch in one call (lines, centerlines, arcs, circles, rectangles, polygons, slots, splines and points, then relations, then named driving dimensions), `sw_sketch_read` reads one back and `sw_sketch_modify` adds to or removes from one.
@@ -44,7 +45,7 @@ Lengths are millimetres and angles degrees everywhere except in `sw_api_call`, w
 
 ### References
 
-Faces, edges, vertices, features, planes, sketches, sketch entities and dimensions are named by references: strings such as `r1.face.AQAAAB…`, given in results (`sw_model_find`, `sw_model_tree`, `sw_selection_get`, `sw_sketch_create`). The part after `r1.` says what kind of thing it names; the rest is opaque. A reference survives rebuilds, saving under a new name, and closing and opening the part again. When the thing it named is gone (deleted, suppressed, or in another part), the operation answers `reference_unresolved` with what the thing was, and never picks something nearby instead. Feature names (`Boss-Extrude1`) work too, and `front`, `top`, `right` and `origin` name the template's own planes and origin in any language.
+Faces, edges, vertices, bodies, features, planes, sketches, sketch entities and dimensions are named by references: strings such as `r1.face.AQAAAB…`, given in results (`sw_model_find`, `sw_model_tree`, `sw_selection_get`, `sw_sketch_create`, `sw_body_list`). The part after `r1.` says what kind of thing it names; the rest is opaque. A reference survives rebuilds, saving under a new name, and closing and opening the part again. When the thing it named is gone (deleted, suppressed, or in another part), the operation answers `reference_unresolved` with what the thing was, and never picks something nearby instead. Feature names (`Boss-Extrude1`) work too, and `front`, `top`, `right` and `origin` name the template's own planes and origin in any language.
 
 ### Changing a part
 
@@ -57,6 +58,29 @@ Every tool that changes a part (the sketch, dimension, feature, reference geomet
 ### Sketches
 
 `sw_sketch_create` draws, relates and dimensions a whole sketch and closes it in one call, so SOLIDWORKS is never left editing a sketch between calls. Each entity has the agent's own short id; relations and dimensions name entities by id, with `.start`, `.end` or `.center` for their points (`l1.end`), a rectangle's sides as `.bottom`, `.right`, `.top` and `.left`, `origin` for the sketch's origin, or a reference to one of the part's edges or vertices. Coordinates are millimetres in the sketch's own plane; the result says where that plane is in the part. An under-defined sketch is allowed and reported; an over-defined one is taken back.
+
+#### 3D sketches, converts and offsets
+
+- `sw_sketch_create_3d` draws a 3D sketch in one call: lines, centerlines, splines and points anywhere in the part
+  (mm), with relations (coincident, tangent, parallel, perpendicular, equal, midpoint, collinear, fix, along_x,
+  along_y, along_z, on_plane) and dimensions (a line's length, the distance between two points, the angle between two
+  lines). Every point must land where it was asked, to 1e-6 mm, or the sketch is rolled back. Arcs, rectangles and
+  the other planar shapes need a 2D sketch.
+- `sw_sketch_read` reads a 3D sketch with `three_d: true` and its coordinates in the part (`start3`, `end3`,
+  `center3`, `at3`); `sw_sketch_modify` adds `lines3`, `center_lines3`, `splines3` and `points3` to one.
+- `converts` in `sw_sketch_create`, `sw_sketch_modify` and `sw_sketch_create_3d` bring the part's edges, faces' outer
+  loops and other sketches' entities into a sketch (projected onto a 2D sketch's plane), checked by length.
+- `offsets` in 2D sketches offset those, or the sketch's own entities, by a distance: chained, no caps. Each segment's
+  middle must lie at the distance from what it offset, and no end nearer. A positive distance goes outside a closed
+  loop; `reverse` goes inside. A face is offset by converting it first, then offsetting what the convert made.
+- Relations and dimensions name what a convert or offset made as `id.1`, `id.2` … in the order of its references in
+  the result.
+- A 3D sketch can be `sw_feature_sweep`'s path or guide and `sw_feature_loft`'s guide, never a profile.
+- `on_plane` is SOLIDWORKS' coincident relation between the entity and the plane or face: SOLIDWORKS 2027 adds no
+  separate on-plane relation through its API, so `sw_sketch_read` reads it back as `coincident`.
+- On SOLIDWORKS 2027, closing a 3D sketch with the 3D-sketch command a second time crashed SOLIDWORKS. The add-in
+  closes every sketch with the ordinary sketch command, so avoid that call through the escape hatch (`sw_api_call`)
+  as well.
 
 ### Features
 
@@ -100,6 +124,12 @@ Components are named by reference (`r1.component.…`) or by name (`bracket-1`, 
 A suppressed, lightweight or missing component's entity answers `reference_unresolved` with `component_suppressed`, `component_lightweight` or `component_missing`, never a nearby entity. `sw_document_open` lists the component files that are not there in `missing`. SOLIDWORKS 2027 then asks to locate them (2026 SP4 did not); the add-in cancels that prompt, so they stay missing, and adds `missing_references_prompt_cancelled` to `warnings`.
 
 - **Mates** are checked by measuring what they constrain (0.001 mm, 0.01°), and an over-defining mate is taken back with every component where it was.
+- `sw_mate_symmetric` and `sw_mate_profile_center`: advanced mates, each checked by measuring its condition after the solve (0.001 mm, 0.01°) and deleted with the components put back if it does not hold.
+- Limit mates: `sw_mate_add` and `sw_mate_edit` take `min_mm`/`max_mm` or `min_deg`/`max_deg`; limit mates are checked by their limits and value (the limits read back, the value within them), and the result's `drive` says why nothing is driven: SOLIDWORKS 2027 did not move a mated component through IDragOperator while respecting its mates (12.A's live run). A failed `sw_mate_edit` that gave a plain mate limits leaves it plain again.
+- `sw_mate_list` reads every mate in full: its kind (including advanced and mechanical ones), its limits and its values. `sw_mate_edit` suppresses and unsuppresses any mate, including one swmcp cannot otherwise edit.
+
+Every change puts back what the user had selected (SOLIDWORKS 2027 clears the selection on rebuild); anything the change deleted is listed as `selection_lost`. `sw_document_rebuild` does the same.
+
 - **Patterns** are checked instance by instance; SOLIDWORKS chooses which way along a direction it goes, and `sense` says which.
 - **Exploded views** are made whole, in one call, like sketches. After each step the add-in shows the view exploded and reads every component: the step's components must have moved `distance_mm` along the direction, and nothing else may have moved. A step's direction can be `x`, `y` or `z` (the assembly's own axes) as well as an edge, axis or face. `sense` says which way SOLIDWORKS went. Then the assembly is collapsed (or shows the view it showed before) with every component back. Views are made, shown and emptied in the active configuration; `sw_explode_list` lists the others' views without their steps, and marks an empty view `empty`.
 
@@ -110,7 +140,10 @@ A suppressed, lightweight or missing component's entity answers `reference_unres
 - A component pattern's seeds are read from the pattern's parents, because SOLIDWORKS gives none in its definition (2026 SP4 and 2027 SP0). Those parents also hold the components whose entities gave the pattern's direction or axis. For a linear pattern, SOLIDWORKS says which components gave its directions, and those are left out. For a circular pattern it does not say which component gave the axis, so nothing is left out: a component that gave the axis is left out only when it is not a copy of a seed's part. When it is another copy of that part, it is read as a seed too, and `sw_component_delete` refuses to delete it unless the pattern is deleted in the same request.
 - Exploded views, measured on 2027 SP0: SOLIDWORKS' API cannot select an exploded view, so it cannot delete or rename one. `sw_explode_delete` deletes every step of a view and leaves the view itself, empty, and says so (`view_left_empty`); a failed `sw_explode_create` likewise leaves an empty view, reported as a partial rollback (`rollback_failed`, `remaining`), never a clean one. Delete an empty view by hand in the ConfigurationManager. `name` is refused, and SOLIDWORKS names each view (Exploded View1).
 - A step cannot be turned: with an angle, SOLIDWORKS 2026 SP4 turned the components about their own origins, never about the axis asked (not re-measured on 2027), so `rotate_about` and `angle_deg` are refused. Turn components with `sw_component_place`.
-- Advanced and mechanical mates, mirroring components, forming or dissolving subassemblies, replacing a component's file and Pack and Go are not offered; `sw_api_call` reaches them.
+- Limit mates are checked by their limits and value; SOLIDWORKS 2027 did not move a mated component through IDragOperator while respecting its mates, so a limit is not driven to prove it stops the component (#60).
+- Advanced mates: 12.A's live run (SOLIDWORKS 2027 SP0) pinned the `AddMate5` selection for symmetric (marks 1/2) and profile-centre (mark 0) mates.
+- Width mates: SOLIDWORKS 2027 SP0 refused AddMate5 for every selection tried (12.A live run, #61); sw_mate_list reads existing width mates.
+- Mechanical mates (gear, rack and pinion, screw, cam, hinge, slot), mirroring components, forming or dissolving subassemblies, replacing a component's file and Pack and Go are not offered; `sw_api_call` reaches them.
 
 ### Drawings
 
@@ -166,6 +199,14 @@ A material belongs to a part. An assembly is refused with its part files: open o
 
 `sw_dimension_set` refuses a dimension an equation drives and names the equation: change the equation instead. Equations linked to an external file are listed and not changed, and design tables are not offered. Neither tool saves the document.
 
+### Bodies
+
+A part can hold several bodies: a boss extruded with `merge: false`, a copy. `sw_body_list` lists them, solid then surface, hidden ones included, each with its name, reference, kind, faces, volume, area, centre, exact box and cut-list item. SOLIDWORKS names a body after the feature that last changed it, so names change; references do not. `sw_model_find` takes `body` to search one body's faces, edges or vertices.
+
+`sw_feature_extrude`, `sw_feature_revolve`, `sw_feature_sweep` and `sw_feature_loft` take `bodies`: a cut cuts only those bodies, a merging boss merges only into those. Every other body must keep its volume, or the feature is rolled back.
+
+`sw_body_combine` adds bodies into one, subtracts bodies from `main`, or keeps what they share. Its volume is checked against what SOLIDWORKS' modeller gives for the same boolean on temporary copies of the bodies, and against the boolean's bounds. `sw_body_move_copy` moves or copies bodies by a translation, or by a rotation about the part's x, y or z axis through a point, one per call; each body must land where the transform puts it. `sw_body_delete` deletes bodies, or with `keep` every other body. Each makes one feature, which `sw_feature_delete` takes back.
+
 ### Closing documents
 
 `sw_document_close` closes only a document the agent opened or created (with `sw_document_new` or `sw_document_open`) since it connected. Any other document is yours: closing it needs `users_document: true`, which an agent should pass only when you asked. A document with unsaved changes needs `discard: true` as well.
@@ -202,6 +243,37 @@ The file is then checked on disk. It must have been written by this call and not
 - `path` is a `.png` in an existing folder (replaced only with `overwrite: true`). Without it, the picture goes to `%LOCALAPPDATA%\solidworks-mcp\screenshots\<title>-<utc time>.png`; that folder keeps its newest 200 pictures.
 
 The document is made active for the picture. Afterwards the view (orientation, zoom and position), the display style, the sheet shown, your selection and the active document are put back, and read back to prove it; nothing is saved. The picture is checked on disk: a PNG of the size asked, written by this call, and not blank: enough of its pixels must differ from the background (read down the picture's left edge, so SOLIDWORKS' gradient background counts as background), and, zoomed to fit, they must span enough of it. A drawing sheet, thin lines on white, has lower limits of its own than a model. SaveBMP pictures SOLIDWORKS' whole document window, the strip behind the FeatureManager tree included, which cut wide models off on the right; so for a zoomed picture the tree is hidden, then shown again, which is proven by the visible graphics area narrowing back (a tree you had hidden stays hidden). A zoomed picture of a model still off the middle is re-centred on what it shows, and its checks say by how much; a drawing sheet is never re-centred, because where each view sits on the sheet is what its picture shows. A blank picture answers `verification_failed` (`picture_blank`) and is left for you to look at. A minimised SOLIDWORKS draws nothing, so the call is refused until its window is restored; the add-in never moves, restores or resizes SOLIDWORKS' window. While you are editing a sketch or have a command open, the call waits (`busy`, `user_editing`), because it changes the view and the selection.
+
+### 3DEXPERIENCE
+
+swmcp works with documents stored on the 3DEXPERIENCE platform through the session your SOLIDWORKS already has. It never signs in, never handles a password, token or cookie, and never calls the platform's web services. **It never writes to the platform**: it never saves, uploads, deletes, reserves, revises or promotes anything there. It reads, opens read-only and exports.
+
+What works, measured on SOLIDWORKS 2027 SP0 with the R2027x 3DEXPERIENCE PLM Services add-in:
+
+- **Platform awareness.** A document that lives on the platform has `platform` in its info (in `sw_status`, and in every result that returns a document): its PLM id and model type. A local file has none. `sw_platform_status` says whether SOLIDWORKS is `online`, `offline` or has no platform session (`none`).
+- **Guards.** `sw_document_save` and `sw_document_save_as` refuse a platform document, and an assembly or drawing whose save would save one first, with `platform_document` (exit 33). The escape hatch refuses `SaveTo3DExperience`, `Make3DExperienceCompatible`, `Set3DExperienceType` and `ShowBatchSaveTo3DExperienceDlg` on anything, any save of a platform document, and any save of a local document that uses a platform document with unsaved changes. `sw_document_close` with `discard` closes a platform document: closing uploads nothing.
+- **Opening by PLM id.** `sw_document_open` with `plm_id` (32 hexadecimal characters) opens an item from SOLIDWORKS' work folder. It is **always read-only**, so an agent cannot edit a platform document by accident: `read_only: false` is refused. An assembly opens with every component resolved. SOLIDWORKS must be online, unless the item is open already, when it is made active. To change an item, export it and open the local copy.
+- **Export.** `sw_platform_export` with `plm_ids` and a `target` folder that does not exist or is empty copies each item, with every document it uses and the drawings beside it, into its own subfolder as native `.sldprt`, `.sldasm` and `.slddrw` files, through SOLIDWORKS' Pack and Go. It opens each item read-only, packs it and closes it without saving. Every copied assembly's and drawing's references, as SOLIDWORKS resolves them, must be inside the subfolder. The result lists every file written and each item's outcome: `exported`, `skipped`, `failed` (with the reason) or `not_started`. The copies carry no PLM id and open with no platform: the live suite opens them from a copied folder with nothing missing.
+  - An item that is open in SOLIDWORKS already, or that uses a document open already, is `skipped`: close it and export again. Pack and Go marks an assembly as changed, so swmcp packs only what it opened itself.
+  - A part used by two exported assemblies is copied into both subfolders.
+  - Items left when the deadline nears are `not_started`: export them in another call, into a new empty target. An export never merges into or overwrites a folder.
+
+What does not work on R2027x:
+
+- **Whole-bookmark download is unavailable.** It needs the PLM Services add-in's own API, and no route to that API binds on R2027x (#58). `sw_platform_bookmark_export` answers `platform_unavailable` (exit 23) and points to `sw_platform_export`: export the bookmark's items by their PLM ids instead.
+- For the same reason, `sw_platform_status` reports the connection, tenant and work folder as unknown and lists every capability of that API as missing; `sw_platform_item` gives only what SOLIDWORKS itself knows (title, type, local file, model type, whether it is open), with no revision, maturity, bookmarks or drawings; and `sw_platform_bookmarks` answers `platform_unavailable`. Each says why.
+- There is no platform search, and no listing of the bookmark tree or of a bookmark's contents: those need the platform's web services, which swmcp does not call.
+
+**Backing up a bookmark** (issue #40):
+
+1. Start SOLIDWORKS from the 3DEXPERIENCE dashboard and sign in. `sw_platform_status` must say `online`.
+2. Find the PLM ids of the bookmark's top-level items: its assemblies, and each part or drawing no assembly uses. Open them by hand from the bookmark in the 3DEXPERIENCE task pane, and read each one's `platform.plm_id` from `sw_status`'s open documents.
+3. Close them, since an export skips items that are open.
+4. Call `sw_platform_export` with those `plm_ids` and a new folder as `target`.
+5. Read the outcomes. Every item should be `exported`. Export the `not_started` ones again into another new folder, and close and retry the `skipped` ones.
+6. To prove the backup stands alone, copy the folder somewhere else and open its assemblies and drawings with `sw_document_open` by `path`: `missing` must be empty.
+
+Errors: `platform_unavailable` (exit 23) when SOLIDWORKS is offline or has no platform session, or a capability is missing, with `details.reason`; `platform_document` (exit 33) when a call would write a platform document, naming `platform.export` in `details.use`; `invalid_argument` for a malformed PLM id or a `target` that is not empty. A 3DEXPERIENCE sign-in or licence window is `needs_person` and is never answered.
 
 ### Import
 
@@ -368,7 +440,7 @@ Logs are in `%LOCALAPPDATA%\solidworks-mcp\logs\` and are kept 14 days:
 
 ## Upgrading and uninstalling
 
-To upgrade, install the new release the same way. Its `swmcp.exe` is in a new version folder, so run `claude mcp remove --scope user solidworks` and then the `claude_code` line it prints. The add-in speaks protocol version 18, and a SOLIDWORKS that still has an older add-in loaded answers `addin_incompatible`. Close SOLIDWORKS and start it again from the 3DEXPERIENCE dashboard, and the next call loads the new add-in. The earlier version's folder stays until you uninstall.
+To upgrade, install the new release the same way. Its `swmcp.exe` is in a new version folder, so run `claude mcp remove --scope user solidworks` and then the `claude_code` line it prints. The add-in speaks protocol version 27, and a SOLIDWORKS that still has an older add-in loaded answers `addin_incompatible`. Close SOLIDWORKS and start it again from the 3DEXPERIENCE dashboard, and the next call loads the new add-in. The earlier version's folder stays until you uninstall.
 
 ```powershell
 & "$app\swmcp.exe" uninstall
@@ -392,6 +464,7 @@ In your running SOLIDWORKS, an agent can:
 - export drawings as PDF, DXF and DWG, each file checked on disk;
 - see a part, an assembly or a drawing sheet as a picture, with chosen entities highlighted (`sw_document_screenshot`);
 - import STEP and IGES files as native parts and assemblies, and DXF profiles into sketches, each checked against the file (see **Import**);
+- open 3DEXPERIENCE items read-only by their PLM id, and export them to a local folder as native files with every document they use (see **3DEXPERIENCE**);
 - see what you have selected;
 - reach the rest of SOLIDWORKS' API through `sw_api_call`.
 
@@ -404,7 +477,8 @@ In this release it cannot:
 - set materials, appearances, equations, design tables or custom properties, except through `sw_api_call`;
 - make variable-radius fillets or chamfers other than distance-angle and distance-distance, or do surface, multibody, weldment or direct-editing work;
 - set a custom STL or 3MF mesh resolution, or write STEP AP242 on a seat without SOLIDWORKS MBD (see **Export**);
-- start, restart or end SOLIDWORKS, answer a 3DEXPERIENCE sign-in or licence prompt, or work on 3DEXPERIENCE documents: only local files;
+- start, restart or end SOLIDWORKS, or answer a 3DEXPERIENCE sign-in or licence prompt;
+- write anything to the 3DEXPERIENCE platform, edit a platform document in place, search the platform, or download a whole bookmark at once, which is unavailable on R2027x (see **3DEXPERIENCE**);
 - serve more than one client at a time;
 - load a new add-in into a running SOLIDWORKS: an upgrade needs SOLIDWORKS started again.
 
@@ -531,6 +605,18 @@ Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-assemblies-suite
 
 Its case 32 is the build-an-assembly scenario. It plays `tests/SwAgent.Live.Tests/Scenarios/stand.transcript.json` through the MCP server's own tools: an 80 x 40 x 10 mm plate, a 40 x 20 x 10 mm bracket and a Ø10 x 20 mm pin, each sketched and extruded, then assembled with the bracket pinned to the plate. The plate must end at (0, 0, 0), the bracket at (10, 10, 10) and the pin at (20, 20, 0), every component fixed or fully defined, with no interference, an exploded view, and a STEP file holding three occurrences. The calls and their answers are kept in the run's `stand-transcript.jsonl`.
 
+#### Assembly and drawing extras suite
+
+`AssemblyDrawingExtrasSuite` builds its own blocks and one assembly of them, checks that a rebuild, a part change and a mate put the user's selection back, makes a limit, a symmetric and a profile-centre mate and measures each, reads every mate back with `sw_mate_list`, and records the `AddMate5` selection each advanced mate took from the add-in log:
+
+```powershell
+$env:SWMCP_LIVE = "1"
+dotnet test tests/SwAgent.Live.Tests -c Release --filter "FullyQualifiedName~SwAgent.Live.Tests.AssemblyDrawingExtrasSuite"
+Remove-Item env:SWMCP_LIVE
+```
+
+Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-assembly-drawing-extras-suite\report.md`.
+
 #### Drawings suite
 
 `DrawingsSuite` checks drawings against exact values on a 60 x 40 x 20 mm block with a Ø10 mm hole at (20, 20), drawn on an A3 sheet at 1:1: every view's drawn extents must be the block's projected box to 0.01 mm, a section through the hole must hatch (60 - 10) x 20 = 1000 mm², a detail must draw the hole at 2:1 inside its circle, the tab's flat pattern must be drawn 100 x 83.2832 mm with one bend line, imported dimensions must equal the model's, reference dimensions must read 60.000 mm, 10.000 mm and 90.00°, a datum and a position tolerance must attach to their edges, an assembly of the block and a pin must be drawn exploded with the pin 40 mm out, its bill must have two rows and its balloons be numbered to it, and the drawing's PDF must have a page per sheet of its size, its DXF the largest view where the drawing draws it, and its DWG an `AC10xx` header. Two cases ask you to edit the sheet format and a view's sketch by hand, and are skipped after 3 minutes if nobody does. It never ends SOLIDWORKS. It needs the add-in loaded with diagnostics on, as the parts suite does, and stops if any document it did not create is open:
@@ -571,9 +657,9 @@ Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-model-io-suite\r
 
 #### Platform suite
 
-`PlatformSuite` checks swmcp's 3DEXPERIENCE support against the owner's tenant. It checks that SOLIDWORKS is online to the platform (`sw_platform_status`), and that a local part has no platform identity and still saves. It runs `diag.platform_probe` on a fixture: every capability of the PLM Services add-in's API, each read, an open by PLM id (read-only), an export of the fixture part and assembly, and a bookmark download, once to the end and once stopped at the first step. On the platform part the probe opened, `document.save`, `document.save_as` and the escape hatch's saves must all be refused. It never writes to the platform.
+`PlatformSuite` checks swmcp's 3DEXPERIENCE support against the owner's tenant. It checks that SOLIDWORKS is online to the platform (`sw_platform_status`), and that a local part has no platform identity and still saves. It runs `diag.platform_probe` on a fixture: the PLM Services add-in's API where it binds, an open by PLM id (read-only), and Pack and Go of the fixture part and assembly. On the platform part the probe opened, `document.save`, `document.save_as` and the escape hatch's saves must all be refused. It exports the fixture assembly and part with `platform.export` and opens the copies from another folder with nothing missing, checks `platform.item`, `platform.bookmarks` and `platform.bookmark_export` (or that they say they are unavailable), and opens the fixture part and assembly with `document.open` by `plm_id`: read-only, components resolved, saves refused. It never writes to the platform.
 
-It needs SOLIDWORKS signed in to 3DEXPERIENCE, and a fixture the owner makes by hand: a bookmark `swmcp-suite` holding `swmcp-part`, `swmcp-pin` (two revisions, one released), `swmcp-assembly` of both, and `swmcp-drawing` of the assembly. The fixture's ids go in `%LOCALAPPDATA%\solidworks-mcp\platform-fixture.json`, which is never committed:
+It needs SOLIDWORKS signed in to 3DEXPERIENCE, and a fixture the owner makes by hand: a bookmark `swmcp-suites` holding `swmcp-part`, `swmcp-pin` (two revisions, one released), `swmcp-assembly` of both, and a drawing of the assembly. The fixture's ids go in `%LOCALAPPDATA%\solidworks-mcp\platform-fixture.json`, which is never committed:
 
 ```json
 { "part": "<PLM id>", "assembly": "<PLM id>", "bookmark": "<bookmark id>" }
@@ -586,5 +672,17 @@ Remove-Item env:SWMCP_LIVE
 ```
 
 Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-platform-suite\report.md`. It gives the probe's results by shape, with ids, tenant and addresses replaced. The probe's raw result, `platform-probe.raw.json` beside it, holds the tenant's data. It stays on the machine and is never attached to a pull request.
+
+#### Advanced-modelling suite
+
+`AdvancedModellingSuite` checks multibody parts (and, from plans 11.B to 11.F, 3D sketches, curves, threads, surfaces and weldments). Its part holds two 20 mm cubes overlapping by 10 mm. Their references survive a forced rebuild. A 3 mm hole through both, scoped to one cube, takes 565.487 mm³ from it and nothing from the other. Adding the cubes gives 12000 mm³, subtracting one from the other 4000 mm³, their common part 4000 mm³. A copy moved 50 mm along x is centred at x 70, and a cube turned 90° about z is centred at (-10, 10, 10). Deleting a cube leaves the other, keeping one deletes the other, and wrong requests change nothing. Every change is deleted again before the next case. Its sketch cases (13 to 18) work on a 40 × 20 × 10 block of their own: a fully defined 3D sketch of a 100 × 60 × 40 box's edges, read back in the part's coordinates; the block's top face converted onto front (120 mm) and offset 5 mm outward (160 mm); a 2 mm circle swept along a 3D-sketch line (π × 50 mm³); and refusals that leave the box untouched.
+
+```powershell
+$env:SWMCP_LIVE = "1"
+dotnet test tests/SwAgent.Live.Tests -c Release --filter "FullyQualifiedName~SwAgent.Live.Tests.AdvancedModellingSuite"
+Remove-Item env:SWMCP_LIVE
+```
+
+Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-advanced-modelling-suite\report.md`.
 
 The canary, `Canary`, checks that a sketch call made through COM from outside SOLIDWORKS still crashes it. It is expected to crash SOLIDWORKS. It crashed SOLIDWORKS 2027 SP0 as it did 2026 SP4 (7.C). It never runs by default: it needs `SWMCP_CANARY=1` as well, and is run on its own with `--filter "FullyQualifiedName~Canary"`, after a SOLIDWORKS update.

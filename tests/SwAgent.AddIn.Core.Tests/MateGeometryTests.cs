@@ -151,4 +151,21 @@ public class MateGeometryTests
         Assert.Equal(MateShape.Circular, MateGeometry.ShapeOf(new EntityInfo { Kind = ReferenceKind.Edge, Geometry = GeometryType.Circle }));
         Assert.Equal(MateShape.Component, MateGeometry.ShapeOf(Part("pin-1")));
     }
+
+    [Theory]
+    [InlineData(10.0, 5.0, 15.0, true)]
+    [InlineData(15.0005, 5.0, 15.0, true)]
+    [InlineData(15.5, 5.0, 15.0, false)]
+    [InlineData(4.0, 5.0, 15.0, false)]
+    public void A_limit_holds_while_the_value_is_within_it(double measured, double min, double max, bool holds)
+    {
+        var m = MateGeometry.WithinLimits("distance_within_limits_mm", measured, min, max);
+        Assert.Equal(holds, MateGeometry.Failing(new[] { m }) == null);
+        Assert.Equal(System.Math.Min(System.Math.Max(measured, min), max), m.Expected, 9);
+        Assert.Equal(MateGeometry.DistanceToleranceMm, m.Tolerance);
+    }
+
+    [Fact]
+    public void An_angle_limit_uses_the_angle_tolerance() =>
+        Assert.Equal(MateGeometry.AngleToleranceDeg, MateGeometry.WithinLimits("angle_within_limits_deg", 45, 0, 90).Tolerance);
 }

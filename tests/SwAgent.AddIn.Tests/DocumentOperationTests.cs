@@ -655,6 +655,122 @@ public class DocumentOpenTests : DocumentTestBase
     }
 }
 
+public class DocumentOpenByPlmIdTests : DocumentTestBase
+{
+    const string PartId = "0123456789ABCDEF0123456789ABCDEF";
+    const string PartPath = @"C:\work\swmcp-part.SLDPRT";
+    readonly FakeDocument _part;
+
+    public DocumentOpenByPlmIdTests()
+    {
+        Sw.Platform = PlatformState.Online;
+        _part = FakeDocument.Part("swmcp-part.SLDPRT", PartPath);
+        _part.Document.Platform = new DocumentPlatform { PlmId = PartId, ModelType = PlatformModelType.Standard };
+        Sw.PlatformItems[PartId] = _part;
+    }
+
+    DocumentOpenResult Open(DocumentOpenRequest request) => Run(new DocumentOpenOperation(Services), request);
+
+    [Fact]
+    public void A_platform_item_opens_read_only_from_the_work_folder_and_is_the_agents()
+    {
+        var result = Open(new DocumentOpenRequest { PlmId = PartId });
+        Assert.Equal(new[] { (PartId, true) }, Sw.OpenedByPlmId.ToArray());
+        Assert.Empty(Sw.Opened);
+        Assert.True(result.ReadOnly);
+        Assert.False(result.AlreadyOpen);
+        Assert.Equal(PartPath, result.Document.Path);
+        Assert.Equal(PartId, result.Document.Platform!.PlmId);
+        Assert.Empty(result.Missing);
+        Assert.True(Services.Runtime.Owned.Contains(PartPath));
+    }
+
+    [Fact]
+    public void Read_only_true_is_accepted()
+    {
+        Assert.True(Open(new DocumentOpenRequest { PlmId = PartId, ReadOnly = true }).ReadOnly);
+    }
+
+    [Fact]
+    public void Read_only_false_is_refused_before_SOLIDWORKS_is_asked()
+    {
+        var e = Fails(() => Open(new DocumentOpenRequest { PlmId = PartId, ReadOnly = false }));
+        Assert.Equal(ErrorCode.InvalidArgument, e.Code);
+        Assert.Equal("read_only", e.Error.Details!["field"]);
+        Assert.Contains("platform.export", e.Message);
+        Assert.Empty(Sw.OpenedByPlmId);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(PartPath, PartId)]
+    public void Path_and_plm_id_are_one_or_the_other(string? path, string? plmId)
+    {
+        var e = Fails(() => Open(new DocumentOpenRequest { Path = path, PlmId = plmId }));
+        Assert.Equal(ErrorCode.InvalidArgument, e.Code);
+        Assert.Contains("path or plm_id", e.Message);
+        Assert.Empty(Sw.OpenedByPlmId);
+        Assert.Empty(Sw.Opened);
+    }
+
+    [Fact]
+    public void A_malformed_plm_id_is_invalid_argument()
+    {
+        var e = Fails(() => Open(new DocumentOpenRequest { PlmId = "not-a-plm-id" }));
+        Assert.Equal(ErrorCode.InvalidArgument, e.Code);
+        Assert.Equal("plm_id", e.Error.Details!["field"]);
+        Assert.Empty(Sw.OpenedByPlmId);
+    }
+
+    [Theory]
+    [InlineData(PlatformState.None, "none")]
+    [InlineData(PlatformState.Offline, "offline")]
+    public void Not_online_is_platform_unavailable(PlatformState state, string reason)
+    {
+        Sw.Platform = state;
+        var e = Fails(() => Open(new DocumentOpenRequest { PlmId = PartId }));
+        Assert.Equal(ErrorCode.PlatformUnavailable, e.Code);
+        Assert.Equal(reason, e.Error.Details!["reason"]);
+        Assert.Empty(Sw.OpenedByPlmId);
+    }
+
+    [Fact]
+    public void An_item_already_open_is_activated_not_reopened_and_stays_the_users_even_offline()
+    {
+        Sw.Platform = PlatformState.Offline;
+        Sw.Track(_part);
+        _part.Document.Visible = true;
+        Sw.CurrentDoc = Sw.Track(FakeDocument.Part("Part1"));
+        var result = Open(new DocumentOpenRequest { PlmId = PartId.ToLowerInvariant() });
+        Assert.True(result.AlreadyOpen);
+        Assert.Empty(Sw.OpenedByPlmId);
+        Assert.Equal(1, _part.Activations);
+        Assert.Same(_part, Sw.CurrentDoc);
+        Assert.False(Services.Runtime.Owned.Contains(PartPath));
+    }
+
+    [Fact]
+    public void An_item_loaded_only_for_an_assembly_is_given_a_window()
+    {
+        Sw.Track(_part);
+        _part.Document.Visible = false;
+        var result = Open(new DocumentOpenRequest { PlmId = PartId });
+        Assert.False(result.AlreadyOpen);
+        Assert.True(_part.Document.Visible);
+        Assert.Single(Sw.OpenedByPlmId);
+    }
+
+    [Fact]
+    public void An_item_SOLIDWORKS_cannot_open_is_operation_failed_naming_the_id()
+    {
+        const string Unknown = "FEDCBA9876543210FEDCBA9876543210";
+        var e = Fails(() => Open(new DocumentOpenRequest { PlmId = Unknown }));
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.Equal(Unknown, e.Error.Details!["plm_id"]);
+        Assert.Contains("swFileNotFoundError", e.Message);
+    }
+}
+
 public class DocumentSaveTests : DocumentTestBase
 {
     DocumentSaveResult Save(DocumentSaveRequest request) => Run(new DocumentSaveOperation(Services), request);
@@ -981,10 +1097,16 @@ abstract class DelegatingSolidWorks : ISolidWorksApplication
     public OpenOutcome OpenDocument(string path, DocumentType type, bool readOnly) => Inner.OpenDocument(path, type, readOnly);
     public PlatformState ReadPlatformState() => Inner.ReadPlatformState();
     public object? PlatformAddInObject() => Inner.PlatformAddInObject();
+
+    public object? AddInObject(string id) => Inner.AddInObject(id);
+
+    public string? FilePlmId(string path) => Inner.FilePlmId(path);
     public OpenOutcome OpenByPlmId(string plmId, bool readOnly) => Inner.OpenByPlmId(plmId, readOnly);
     public virtual void Close(ISwDocument document) => Inner.Close(document);
     public virtual OpenOutcome Import(string path) => Inner.Import(path);
     public System.Collections.Generic.IReadOnlyList<string> StoredReferences(string path) => Inner.StoredReferences(path);
+
+    public System.Collections.Generic.IReadOnlyList<string> ResolvedReferences(string path) => Inner.ResolvedReferences(path);
 
     public System.Collections.Generic.IReadOnlyList<string> MaterialDatabases() => Inner.MaterialDatabases();
     public object ApiObject() => Inner.ApiObject();

@@ -34,6 +34,53 @@ public static class SolidWorksCodes
         _ => swMateType_e.swMateANGLE,
     });
 
+    /// <summary>The kind of an advanced or mechanical swMateType_e; null for the standard types and those this stage does not name.</summary>
+    public static MateKind? MateKindOf(int type) => (swMateType_e)type switch
+    {
+        swMateType_e.swMateSYMMETRIC => MateKind.Symmetric,
+        swMateType_e.swMateWIDTH => MateKind.Width,
+        swMateType_e.swMatePROFILECENTER => MateKind.ProfileCenter,
+        swMateType_e.swMateGEAR => MateKind.Gear,
+        swMateType_e.swMateRACKPINION => MateKind.RackPinion,
+        swMateType_e.swMateSCREW => MateKind.Screw,
+        swMateType_e.swMateCAMFOLLOWER => MateKind.Cam,
+        swMateType_e.swMateHINGE => MateKind.Hinge,
+        swMateType_e.swMateSLOT => MateKind.Slot,
+        _ => null,
+    };
+
+    /// <summary>The swMateType_e of an advanced or mechanical kind.</summary>
+    public static int MateType(MateKind kind) => (int)(kind switch
+    {
+        MateKind.Symmetric => swMateType_e.swMateSYMMETRIC,
+        MateKind.Width => swMateType_e.swMateWIDTH,
+        MateKind.ProfileCenter => swMateType_e.swMatePROFILECENTER,
+        MateKind.Gear => swMateType_e.swMateGEAR,
+        MateKind.RackPinion => swMateType_e.swMateRACKPINION,
+        MateKind.Screw => swMateType_e.swMateSCREW,
+        MateKind.Cam => swMateType_e.swMateCAMFOLLOWER,
+        MateKind.Hinge => swMateType_e.swMateHINGE,
+        _ => swMateType_e.swMateSLOT,
+    });
+
+    /// <summary>swMateWidthOptions_e of a width option.</summary>
+    public static int WidthOption(SwAgent.Contracts.WidthOption option) => (int)(option switch
+    {
+        SwAgent.Contracts.WidthOption.Free => swMateWidthOptions_e.swMateWidth_Free,
+        SwAgent.Contracts.WidthOption.Distance => swMateWidthOptions_e.swMateWidth_Dimension,
+        SwAgent.Contracts.WidthOption.Percent => swMateWidthOptions_e.swMateWidth_Percent,
+        _ => swMateWidthOptions_e.swMateWidth_Centered,
+    });
+
+    /// <summary>The width option of an swMateWidthOptions_e.</summary>
+    public static SwAgent.Contracts.WidthOption WidthOptionOf(int value) => (swMateWidthOptions_e)value switch
+    {
+        swMateWidthOptions_e.swMateWidth_Free => SwAgent.Contracts.WidthOption.Free,
+        swMateWidthOptions_e.swMateWidth_Dimension => SwAgent.Contracts.WidthOption.Distance,
+        swMateWidthOptions_e.swMateWidth_Percent => SwAgent.Contracts.WidthOption.Percent,
+        _ => SwAgent.Contracts.WidthOption.Centred,
+    };
+
     /// <summary>The standard mate type of an swMateType_e, or null for an advanced or mechanical mate.</summary>
     public static SwAgent.Contracts.MateType? MateTypeOf(int swType) => (swMateType_e)swType switch
     {
@@ -70,6 +117,12 @@ public static class SolidWorksCodes
     /// <summary>A feature's rebuild error code (IFeature.GetErrorCode2, What's Wrong) as its swFeatureError_e name.</summary>
     public static string FeatureError(int code) => Enum.GetName(typeof(swFeatureError_e), code) ?? $"unknown_{code}";
 
+    /// <summary>
+    /// What SOLIDWORKS records an on-plane relation as. swConstraintType_e has no on-plane type; plan 11.B Task 10 measured
+    /// that sgCOINCIDENT between a 3D sketch point and a plane puts the point on the plane and reads back as coincident.
+    /// </summary>
+    public const int OnPlaneConstraint = (int)swConstraintType_e.swConstraintType_COINCIDENT;
+
     /// <summary>The swConstraintType_e a sketch relation of this type has.</summary>
     public static int Constraint(SketchRelationType type) => (int)(type switch
     {
@@ -84,6 +137,11 @@ public static class SolidWorksCodes
         SketchRelationType.Midpoint => swConstraintType_e.swConstraintType_ATMIDDLE,
         SketchRelationType.Collinear => swConstraintType_e.swConstraintType_COLINEAR,
         SketchRelationType.Symmetric => swConstraintType_e.swConstraintType_SYMMETRIC,
+        // Plan 11.B Task 10: an along-x relation in a 3D sketch reads back as ALONGX3D; the interop has ALONGY3D, and no ALONGZ3D.
+        SketchRelationType.AlongX => swConstraintType_e.swConstraintType_ALONGX3D,
+        SketchRelationType.AlongY => swConstraintType_e.swConstraintType_ALONGY3D,
+        SketchRelationType.AlongZ => swConstraintType_e.swConstraintType_ALONGZ,
+        SketchRelationType.OnPlane => (swConstraintType_e)OnPlaneConstraint,
         _ => swConstraintType_e.swConstraintType_FIXED,
     });
 
@@ -106,6 +164,11 @@ public static class SolidWorksCodes
         }
         if (constraint == (int)swConstraintType_e.swConstraintType_HORIZPOINTS) return "horizontal";
         if (constraint == (int)swConstraintType_e.swConstraintType_VERTPOINTS) return "vertical";
+        if (constraint == (int)swConstraintType_e.swConstraintType_ALONGX || constraint == (int)swConstraintType_e.swConstraintType_ALONGXPOINTS
+            || constraint == (int)swConstraintType_e.swConstraintType_ALONGXPOINTS3D) return "along_x";
+        if (constraint == (int)swConstraintType_e.swConstraintType_ALONGY || constraint == (int)swConstraintType_e.swConstraintType_ALONGYPOINTS
+            || constraint == (int)swConstraintType_e.swConstraintType_ALONGYPOINTS3D) return "along_y";
+        if (constraint == (int)swConstraintType_e.swConstraintType_ALONGZPOINTS) return "along_z";
         // Two points at one place are made coincident by merging them (3.B live run).
         if (constraint == (int)swConstraintType_e.swConstraintType_MERGEPOINTS) return "coincident";
         string? name = Enum.GetName(typeof(swConstraintType_e), constraint);

@@ -368,4 +368,7 @@ public sealed class DrawingChange
 
     [Description("Set only when the drawing could not be put back at rest after the change: the view SOLIDWORKS keeps activated, or what failed in letting go of it. The change itself stands. Ask the user to double-click the sheet outside every view. A failed change reports the same in its error's details as not_at_rest.")]
     public string? NotAtRest { get; set; }
+
+    [Description("The user's selected items that could not be put back after the change's rebuild (each by type and reference), because the change deleted or replaced them. Absent when the whole selection was put back, as it is after every change.")]
+    public List<string>? SelectionLost { get; set; }
 }

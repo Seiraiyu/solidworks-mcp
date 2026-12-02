@@ -63,6 +63,8 @@ sealed partial class FakeAssembly
         {
             Name = f.Name, Type = f.Type, SolidWorksType = f.SolidWorksType, Alignment = f.Alignment, Flipped = f.Flipped,
             DistanceMm = f.DistanceMm, AngleDeg = f.AngleDeg, Suppressed = f.Suppressed, Error = f.Error,
+            Kind = f.Kind, MinMm = f.MinMm, MaxMm = f.MaxMm, MinDeg = f.MinDeg, MaxDeg = f.MaxDeg, Ratio = f.Ratio,
+            DistancePerTurnMm = f.DistancePerTurnMm, Option = f.Option, Percent = f.Percent, LockRotation = f.LockRotation,
         };
         foreach (var side in m.Sides) copy.Entities.Add((side.Kind == ReferenceKind.Component ? side : side.Component?.Entity, side));
         return copy;
@@ -71,6 +73,7 @@ sealed partial class FakeAssembly
     public object? AddMate(MateSpec spec, out string? error)
     {
         Calls.Add($"mate {WireNames.ForEnum(spec.Type)}");
+        _doc.ClearSelection();
         error = AddMateError;
         if (error != null && !AddMateKeepsMate) return null;
         string name = spec.Name ?? spec.Type.ToString() + ++_mateCount;
@@ -80,8 +83,34 @@ sealed partial class FakeAssembly
             Name = name, Type = spec.Type, SolidWorksType = "swMate" + spec.Type.ToString().ToUpperInvariant(),
             Alignment = spec.Type == MateType.Lock ? null : spec.Alignment ?? MateAlignment.Aligned,
             Flipped = spec.Flip, DistanceMm = spec.DistanceMm, AngleDeg = spec.AngleDeg,
+            MinMm = spec.MinMm, MaxMm = spec.MaxMm, MinDeg = spec.MinDeg, MaxDeg = spec.MaxDeg,
         };
         var mate = new FakeMate(entity, facts, spec.Entities.Cast<FakeEntity>().ToList());
+        MateItems.Add(mate);
+        MateNames.Add(name);
+        foreach (var c in Joined(mate)) c.Mates.Add(name);
+        OnMate?.Invoke(this, mate);
+        return entity;
+    }
+
+    /// <summary>What AddAdvancedMate reports as the recipe SOLIDWORKS took.</summary>
+    public string AdvancedRecipe { get; set; } = "fake";
+
+    public object? AddAdvancedMate(AdvancedMateSpec spec, out string? error, out string recipe)
+    {
+        Calls.Add($"mate {WireNames.ForEnum(spec.Kind)}");
+        _doc.ClearSelection();
+        recipe = AdvancedRecipe;
+        error = AddMateError;
+        if (error != null && !AddMateKeepsMate) return null;
+        string name = spec.Name ?? spec.Kind.ToString() + ++_mateCount;
+        var entity = _doc.Add(ReferenceKind.Mate, new EntityInfo { Name = name, Geometry = GeometryType.Other });
+        var facts = new MateFacts
+        {
+            Name = name, Kind = spec.Kind, SolidWorksType = "swMate" + spec.Kind.ToString().ToUpperInvariant(),
+            DistanceMm = spec.DistanceMm, LockRotation = spec.Kind == MateKind.ProfileCenter ? spec.LockRotation : (bool?)null,
+        };
+        var mate = new FakeMate(entity, facts, spec.Groups.SelectMany(g => g).Cast<FakeEntity>().ToList());
         MateItems.Add(mate);
         MateNames.Add(name);
         foreach (var c in Joined(mate)) c.Mates.Add(name);
@@ -101,6 +130,12 @@ sealed partial class FakeAssembly
         m.Facts.Flipped = spec.Flip;
         m.Facts.DistanceMm = spec.DistanceMm ?? m.Facts.DistanceMm;
         m.Facts.AngleDeg = spec.AngleDeg ?? m.Facts.AngleDeg;
+        m.Facts.MinMm = spec.MinMm ?? m.Facts.MinMm;
+        m.Facts.MaxMm = spec.MaxMm ?? m.Facts.MaxMm;
+        m.Facts.MinDeg = spec.MinDeg ?? m.Facts.MinDeg;
+        m.Facts.MaxDeg = spec.MaxDeg ?? m.Facts.MaxDeg;
+        if (spec.ClearLimits && spec.MinMm == null && spec.MaxMm == null) m.Facts.MinMm = m.Facts.MaxMm = null;
+        if (spec.ClearLimits && spec.MinDeg == null && spec.MaxDeg == null) m.Facts.MinDeg = m.Facts.MaxDeg = null;
         OnMate?.Invoke(this, m);
         return true;
     }

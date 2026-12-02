@@ -1,0 +1,97 @@
+{
+  "type": "object",
+  "description": "Moves bodies of a part, solid or surface, or copies them (copy), by a translation or a rotation about one of the part's axes, one per call. Checked: each body moved (or copied) keeps its volume (or area), its centre is where the transform puts it (within 1e-4 mm), a translation moves its box by as much, a copy adds exactly one body per body copied and leaves the originals where they were. Otherwise the feature is deleted (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "bodies": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The bodies to move or copy (names or references)."
+    },
+    "copy": {
+      "type": "boolean",
+      "description": "Copy the bodies instead of moving them. Default false."
+    },
+    "translate_mm": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "description": "X component."
+        },
+        "y": {
+          "type": "number",
+          "description": "Y component."
+        },
+        "z": {
+          "type": "number",
+          "description": "Z component."
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z"
+      ],
+      "additionalProperties": false,
+      "description": "Move by this much, mm. Give this or rotate, not both."
+    },
+    "rotate": {
+      "type": "object",
+      "properties": {
+        "axis": {
+          "type": "string",
+          "enum": [
+            "x",
+            "y",
+            "z"
+          ],
+          "description": "The axis it turns about, parallel to the part's x, y or z axis."
+        },
+        "point": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number",
+              "description": "X, mm."
+            },
+            "y": {
+              "type": "number",
+              "description": "Y, mm."
+            },
+            "z": {
+              "type": "number",
+              "description": "Z, mm."
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ],
+          "additionalProperties": false,
+          "description": "A point the axis passes through, mm. The origin when absent."
+        },
+        "angle_deg": {
+          "type": "number",
+          "description": "How far it turns, degrees, right-handed about the axis: more than -360 and less than 360, not 0."
+        }
+      },
+      "required": [
+        "axis",
+        "angle_deg"
+      ],
+      "additionalProperties": false,
+      "description": "Turn about an axis. Give this or translate_mm, not both."
+    }
+  },
+  "required": [
+    "bodies"
+  ],
+  "additionalProperties": false
+}

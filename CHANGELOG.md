@@ -53,6 +53,60 @@ tools and their parameters.
   the next rebuild undid it.
 - The add-in and swmcp speak protocol 23.
 
+### Bodies
+
+- `sw_body_list`, `sw_body_combine`, `sw_body_move_copy` and `sw_body_delete`: a part's solid and surface bodies
+  listed with references, volumes and centres, and combined, moved, copied and deleted, each
+  checked by the bodies' measured volumes and centres and rolled back on failure.
+- Bodies are references (`r1.body.…`). `sw_model_find` takes `body`; `sw_feature_extrude`, `sw_feature_revolve`,
+  `sw_feature_sweep` and `sw_feature_loft` take `bodies`, the bodies they act on.
+- Every model change reports surface bodies before and after, and their area.
+- The add-in and swmcp speak protocol 24.
+
+### 3DEXPERIENCE export
+
+- `sw_platform_export`: exports 3DEXPERIENCE items to a local folder as native SOLIDWORKS files with every document
+  they use, through Pack and Go, each in its own subfolder; references, as SOLIDWORKS resolves them, are checked to
+  stay inside it. It opens and closes each item itself, and skips an item already open.
+- `sw_platform_item` and `sw_platform_bookmarks`: what swmcp can read of an item and its bookmarks.
+- `sw_platform_bookmark_export`: downloads a whole bookmark when the PLM Services add-in's API can be used. That API
+  is unavailable on R2027x (#58), so it says so and points to `sw_platform_export`.
+- The escape hatch refuses Save members on a document that uses a platform document with unsaved changes, and the
+  platform bridge binds again after a sign-out or a lost add-in (#54).
+- The add-in and swmcp speak protocol 25.
+
+### Advanced mates
+
+- `sw_mate_symmetric` and `sw_mate_profile_center`: advanced mates, each checked by measuring its
+  condition after the solve (0.001 mm, 0.01°) and deleted with the components put back if it does not hold.
+- Limit mates: `sw_mate_add` and `sw_mate_edit` take `min_mm`/`max_mm` or `min_deg`/`max_deg`. Limits are checked by
+  reading them back and the value within them; `drive` in the result says why nothing is driven (SOLIDWORKS 2027's
+  IDragOperator moves a component without respecting its mates, #60). `sw_mate_list` reads every mate's kind, limits and values, and `sw_mate_edit` suppresses any mate.
+- Width mates are not made: SOLIDWORKS 2027 SP0 refused AddMate5 for every selection tried (12.A live run, #61);
+  `sw_mate_list` reads existing width mates.
+- Every change, and `sw_document_rebuild`, puts back what the user had selected (SOLIDWORKS 2027 clears the selection
+  on rebuild); anything the change deleted is listed as `selection_lost` (issue #52).
+- The add-in and swmcp speak protocol 26.
+
+### 3DEXPERIENCE: open from the platform
+
+- `sw_document_open` takes `plm_id`: it opens a 3DEXPERIENCE item from SOLIDWORKS' work folder, always read-only,
+  with an assembly's components resolved. `path` is now optional: give one or the other. `read_only: false` with
+  `plm_id` is refused.
+- `sw_platform_export` marks an item `failed` when SOLIDWORKS raises a COM error while packing it or checking its
+  references, and keeps the other items' outcomes. Until now the whole call failed.
+- The README's new **3DEXPERIENCE** section says what works on R2027x (awareness, guards, open by PLM id, export) and
+  what does not (whole-bookmark download, revisions, maturity and bookmarks: #58), with the backup workflow.
+
+### 3D sketches, convert and offset
+
+- `sw_sketch_create_3d`: 3D sketches of lines, centerlines, splines and points, with along-x/y/z and on-plane
+  relations and dimensions, checked point by point. `sw_sketch_read` and `sw_sketch_modify` read and change them, and
+  sweeps and lofts take them as paths and guides.
+- `converts` and `offsets` in sketches: the part's edges, faces' loops and other sketches' entities brought into a
+  sketch, as they are or offset by a distance, checked by length and distance and rolled back on failure.
+- The add-in and swmcp speak protocol 28.
+
 ### Import
 
 - `sw_file_import`: a STEP or IGES file as a new native part or assembly (never a 3D Interconnect link), checked
@@ -63,7 +117,7 @@ tools and their parameters.
   without units needs `units`. Rolled back on failure.
 - `sw_document_save_as` refuses an assembly whose parts have never been saved, naming them, instead of letting
   SOLIDWORKS ask where to save them.
-- The add-in and swmcp speak protocol 24.
+- The add-in and swmcp speak protocol 29.
 
 ## 0.5.0 (2026-11-28)
 

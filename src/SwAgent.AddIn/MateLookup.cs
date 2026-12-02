@@ -58,9 +58,15 @@ public static class MateEntities
             info.Reference = references.Issue(doc, c, doc.Describe(c));
             return new ResolvedSide(c, info);
         }
+        return ResolveAt(references, doc, asm, side, $"/entities/{index}");
+    }
+
+    /// <summary>A geometric side at a field pointer (/width/0, /plane): a reference issued in the assembly or a name, or with component a reference in that component's part.</summary>
+    public static ResolvedSide ResolveAt(ReferenceService references, ISwDocument doc, ISwAssembly asm, MateEntity side, string pointer)
+    {
         var entity = side.Component == null
-            ? references.Resolve(doc, side.Entity, field, Geometric).Entity
-            : references.ResolveInComponent(doc, side.Entity, side.Component, field, componentField, Geometric).Entity;
+            ? references.Resolve(doc, side.Entity, pointer + "/entity", Geometric).Entity
+            : references.ResolveInComponent(doc, side.Entity, side.Component, pointer + "/entity", pointer + "/component", Geometric).Entity;
         return new ResolvedSide(entity, references.Describe(doc, entity));
     }
 }

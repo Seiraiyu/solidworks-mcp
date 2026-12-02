@@ -60,4 +60,19 @@ public class PlatformGuardTests : DocumentTestBase
         Run(new DocumentSaveOperation(Services), new DocumentSaveRequest { Document = "plate.SLDPRT" });
         Assert.Single(doc.Saves);
     }
+
+    [Fact]
+    public void A_dirty_platform_part_an_assembly_uses_is_found_and_a_clean_one_is_not()
+    {
+        var sw = new FakeSolidWorks();
+        var part = sw.Track(FakeDocument.Part("plm-part.SLDPRT", @"C:\work\plm-part.SLDPRT"));
+        part.Document.Platform = OnPlatform();
+        var asm = sw.Track(new FakeDocument("local.SLDASM", @"C:\local\local.SLDASM", DocumentType.Assembly));
+        asm.Uses.Add(@"C:\work\plm-part.SLDPRT");
+
+        Assert.Null(PlatformGuard.DirtyPlatformUsed(sw, asm));
+        part.Document.Dirty = true;
+        Assert.Equal("plm-part.SLDPRT", PlatformGuard.DirtyPlatformUsed(sw, asm)!.Title);
+        Assert.Null(PlatformGuard.DirtyPlatformUsed(sw, part));
+    }
 }

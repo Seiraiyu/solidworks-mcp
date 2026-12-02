@@ -25,7 +25,7 @@
             "distance",
             "angle"
           ],
-          "description": "Its type, for the standard mates; absent for an advanced or mechanical mate (solid_works_type says which)."
+          "description": "Its type, for the standard mates; absent for an advanced or mechanical mate (kind says which, solid_works_type gives SOLIDWORKS' name)."
         },
         "solid_works_type": {
           "type": "string",
@@ -56,7 +56,8 @@
                   "sheet",
                   "view",
                   "annotation",
-                  "table"
+                  "table",
+                  "body"
                 ],
                 "description": "What it is."
               },
@@ -254,7 +255,7 @@
             ],
             "additionalProperties": false
           },
-          "description": "The two things it joins, each in the assembly's coordinates and naming its component."
+          "description": "Everything it joins, each in the assembly's coordinates and naming its component: two for most mates, the two sides then the plane for symmetric, the width faces then the tab for width (as SOLIDWORKS lists them)."
         },
         "alignment": {
           "type": "string",
@@ -271,11 +272,68 @@
         },
         "distance_mm": {
           "type": "number",
-          "description": "A distance mate's distance, mm."
+          "description": "A distance mate's distance, a width mate's distance from its first width face (option distance), or a profile-centre mate's offset, mm."
         },
         "angle_deg": {
           "type": "number",
           "description": "An angle mate's angle, degrees."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "symmetric",
+            "width",
+            "profile_center",
+            "gear",
+            "rack_pinion",
+            "screw",
+            "cam",
+            "hinge",
+            "slot"
+          ],
+          "description": "Its kind, for an advanced or mechanical mate; absent for a standard mate."
+        },
+        "min_mm": {
+          "type": "number",
+          "description": "A limit distance mate's lower limit, mm."
+        },
+        "max_mm": {
+          "type": "number",
+          "description": "A limit distance mate's upper limit, mm."
+        },
+        "min_deg": {
+          "type": "number",
+          "description": "A limit angle mate's lower limit, degrees."
+        },
+        "max_deg": {
+          "type": "number",
+          "description": "A limit angle mate's upper limit, degrees."
+        },
+        "ratio": {
+          "type": "number",
+          "description": "A gear mate's ratio as SOLIDWORKS holds it, numerator over denominator."
+        },
+        "distance_per_turn_mm": {
+          "type": "number",
+          "description": "A rack and pinion's or a screw's travel per turn, mm."
+        },
+        "option": {
+          "type": "string",
+          "enum": [
+            "centred",
+            "free",
+            "distance",
+            "percent"
+          ],
+          "description": "A width mate's option."
+        },
+        "percent": {
+          "type": "number",
+          "description": "A width mate's position as a percentage of its free travel (option percent)."
+        },
+        "lock_rotation": {
+          "type": "boolean",
+          "description": "A profile-centre mate's rotation lock."
         },
         "suppressed": {
           "type": "boolean",
@@ -425,7 +483,8 @@
                   "sheet",
                   "view",
                   "annotation",
-                  "table"
+                  "table",
+                  "body"
                 ],
                 "description": "What it is: feature, sketch, sketch_entity, sketch_point, dimension, plane, axis or point; component or mate in an assembly; sheet or view on a drawing."
               },
@@ -641,6 +700,13 @@
             "additionalProperties": false
           },
           "description": "How far the position of each component the change made, edited or moved is defined now."
+        },
+        "selection_lost": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The user's selected items that could not be put back after the change's rebuild (each by type and reference), because the change deleted or replaced them. Absent when the whole selection was put back, as it is after every change."
         }
       },
       "required": [
@@ -657,6 +723,10 @@
       ],
       "additionalProperties": false,
       "description": "What changed in the assembly; changed lists each property with its value before and after."
+    },
+    "drive": {
+      "type": "string",
+      "description": "For a limit mate: how its limits were checked. They are read back and the value must lie within them; nothing is driven past a limit, and this says why."
     }
   },
   "required": [

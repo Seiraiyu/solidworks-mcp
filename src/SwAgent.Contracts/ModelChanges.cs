@@ -62,8 +62,20 @@ public sealed class ModelChange
     [Description("Volume of the solid bodies after the change, mm³.")]
     public double VolumeAfterMm3 { get; set; }
 
+    [Description("Surface bodies before the change (0 in an assembly).")]
+    public int SurfaceBodiesBefore { get; set; }
+
+    [Description("Surface bodies after the change (0 in an assembly).")]
+    public int SurfaceBodiesAfter { get; set; }
+
+    [Description("The total area of the surface bodies after the change, mm².")]
+    public double SurfaceAreaAfterMm2 { get; set; }
+
     [Description("The box around the solid bodies after the change (SOLIDWORKS' quick box), mm; absent when the part has no solid body.")]
     public Box3? Box { get; set; }
+
+    [Description("The user's selected items that could not be put back after the change's rebuild (each by type and reference), because the change deleted or replaced them. Absent when the whole selection was put back, as it is after every change.")]
+    public List<string>? SelectionLost { get; set; }
 }
 
 [Description("Something a model-changing operation made.")]

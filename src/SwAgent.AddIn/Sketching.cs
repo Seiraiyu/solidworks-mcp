@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using SwAgent.AddIn.Core;
 using SwAgent.Contracts;
 
 namespace SwAgent.AddIn;
@@ -36,6 +37,30 @@ public interface ISketchEditor
     object Spline(IReadOnlyList<Point2> points);
 
     object Point(Point2 at);
+
+    /// <summary>True for a 3D sketch: coordinates are the part's own, mm, and Line3d, Spline3d and Point3d draw.</summary>
+    bool ThreeD { get; }
+
+    /// <summary>A line in a 3D sketch, mm in the part.</summary>
+    object Line3d(Point3 start, Point3 end, bool construction);
+
+    /// <summary>A spline through points in a 3D sketch, mm in the part.</summary>
+    object Spline3d(IReadOnlyList<Point3> points);
+
+    /// <summary>A point in a 3D sketch, mm in the part.</summary>
+    object Point3d(Point3 at);
+
+    /// <summary>
+    /// Converts the part's edges, faces' outer loops and other sketches' segments into this sketch (SOLIDWORKS' Convert
+    /// Entities): the segments it made, read back, in SOLIDWORKS' order; none when SOLIDWORKS made nothing.
+    /// </summary>
+    IReadOnlyList<SketchSegmentRecord> Convert(IReadOnlyList<object> entities);
+
+    /// <summary>
+    /// Offsets entities by <paramref name="distanceMm"/> (SOLIDWORKS' Offset Entities: no caps, nothing made
+    /// construction, no dimension): the segments it made, read back, in SOLIDWORKS' order; none when it made nothing.
+    /// </summary>
+    IReadOnlyList<SketchSegmentRecord> Offset(IReadOnlyList<object> entities, double distanceMm, bool reverse, bool bothDirections, bool chain);
 
     /// <summary>Where a point in the part's model space (mm) lies in this sketch's own coordinates, mm: on the sketch's plane, its projection.</summary>
     Point2 ToSketch(Point3 model);
@@ -85,6 +110,9 @@ public sealed class SketchContents
 
     public SolveState Solve { get; set; }
 
+    /// <summary>A 3D sketch: its origin and axes are the part's, and its segments and points carry Start3, End3, Center3 and At3.</summary>
+    public bool ThreeD { get; set; }
+
     /// <summary>The sketch's origin and axes in the part's model space.</summary>
     public Point3 Origin { get; set; } = new Point3();
 
@@ -116,6 +144,14 @@ public sealed class SketchSegmentRecord
     public Point2? Start { get; set; }
     public Point2? End { get; set; }
     public Point2? Center { get; set; }
+
+    /// <summary>A 3D sketch's coordinates, mm in the part.</summary>
+    public Point3? Start3 { get; set; }
+    public Point3? End3 { get; set; }
+    public Point3? Center3 { get; set; }
+
+    /// <summary>The point halfway along a line or arc, mm in the sketch (the offset check measures it).</summary>
+    public Point2? Mid { get; set; }
     public double? RadiusMm { get; set; }
     public double LengthMm { get; set; }
 }
@@ -130,6 +166,7 @@ public sealed class SketchPointRecord
 
     public object Entity { get; }
     public Point2 At { get; }
+    public Point3? At3 { get; set; }
 }
 
 /// <summary>A relation: SOLIDWORKS' type for it (swConstraintType_e) and what it relates.</summary>

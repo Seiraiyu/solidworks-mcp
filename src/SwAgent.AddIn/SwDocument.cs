@@ -80,6 +80,13 @@ public interface ISwDocument
     SaveOutcome SaveAs(string path);
 
     /// <summary>
+    /// Copies the document and every document it uses, as SOLIDWORKS holds them now, into <paramref name="folder"/>, flat,
+    /// with drawings beside the models when <paramref name="includeDrawings"/> (IModelDocExtension.GetPackAndGo and
+    /// SavePackAndGo). The document itself is not saved or changed. Plan 8.B.
+    /// </summary>
+    PackAndGoOutcome PackAndGo(string folder, bool includeDrawings);
+
+    /// <summary>
     /// Writes a copy of it to <paramref name="path"/>, in the format its extension names (STEP, Parasolid, STL, 3MF),
     /// silently, with SOLIDWORKS' export preferences as they are now; it keeps its own path and unsaved changes.
     /// </summary>
@@ -137,6 +144,12 @@ public interface ISwDocument
     /// <summary>Selects <paramref name="entity"/>, adding to the selection when <paramref name="append"/>; false when SOLIDWORKS refuses.</summary>
     bool Select(object entity, bool append);
 
+    /// <summary>
+    /// Adds <paramref name="entity"/> to the selection with <paramref name="mark"/>, as SOLIDWORKS' selection-based calls
+    /// and the user's own marked selections need; false when SOLIDWORKS refuses or cannot select that kind of object.
+    /// </summary>
+    bool SelectMarked(object entity, int mark);
+
     /// <summary>Opens a new sketch on a plane or planar face for drawing (an operation's own; <see cref="ISketchEditor.Close"/> ends it).</summary>
     ISketchEditor NewSketch(object planeOrFace);
 
@@ -145,6 +158,15 @@ public interface ISwDocument
 
     /// <summary>Everything in a sketch: its segments, points, relations and dimensions, solve state, and where its plane is.</summary>
     SketchContents ReadSketch(object sketch);
+
+    /// <summary>Opens a new 3D sketch for drawing (an operation's own; <see cref="ISketchEditor.Close"/> ends it).</summary>
+    ISketchEditor NewSketch3d();
+
+    /// <summary>
+    /// The curves of an edge, of a face's outer loop, or of a sketch segment (of any sketch), in model space (mm), for
+    /// the convert and offset checks; invalid_argument for anything else.
+    /// </summary>
+    System.Collections.Generic.IReadOnlyList<SwAgent.AddIn.Core.ModelCurve> CurvesOf(object entity);
 
     /// <summary>A part's bodies, solid and surface, each with the faults IBody2.Check3 finds; empty for an assembly or drawing (file.import).</summary>
     System.Collections.Generic.IReadOnlyList<BodyCheck> BodyChecks();
@@ -264,6 +286,34 @@ public interface ISwDocument
     string? SetBodyMaterial(string configuration, string body, string databasePath, string name);
 
     /// <summary>
+    /// Every body of a part, solid then surface, hidden ones included, as the Solid Bodies and Surface Bodies folders hold
+    /// them, each measured now; empty for an assembly or drawing (design 1135, Bodies).
+    /// </summary>
+    System.Collections.Generic.IReadOnlyList<BodyFacts> ListBodies();
+
+    /// <summary>How many surface bodies a part has and their total area, mm²; (0, 0) for an assembly or drawing. Cheap: every model change reads it.</summary>
+    (int Count, double AreaMm2) SurfaceSummary();
+
+    /// <summary>The faces, edges or vertices of one body (a <see cref="BodyFacts.Body"/>).</summary>
+    System.Collections.Generic.IReadOnlyList<object> TopologyOf(object body, TopologyKind kind);
+
+    /// <summary>
+    /// What SOLIDWORKS' modeller gives for <paramref name="op"/> on temporary copies of the bodies (IBody2.Copy and
+    /// Operations2), with no change to the part: the result's total volume and how many bodies it is; null when the modeller
+    /// gives nothing (add: when the bodies do not make one).
+    /// </summary>
+    BooleanOutcome? TryBoolean(BodyBoolean op, object main, System.Collections.Generic.IReadOnlyList<object> tools);
+
+    /// <summary>A Combine feature; null when SOLIDWORKS made none.</summary>
+    object? Combine(BodyBoolean op, object main, System.Collections.Generic.IReadOnlyList<object> tools);
+
+    /// <summary>A Move/Copy Body feature: a translation (mm) or a rotation, one of them; null when SOLIDWORKS made none.</summary>
+    object? MoveCopy(System.Collections.Generic.IReadOnlyList<object> bodies, Vector3? translateMm, BodyRotation? rotate, bool copy);
+
+    /// <summary>A Delete/Keep Body feature; null when SOLIDWORKS made none.</summary>
+    object? DeleteBodies(System.Collections.Generic.IReadOnlyList<object> bodies, bool keep);
+
+    /// <summary>
     /// Every equation and global variable in the equation manager's order (IEquationMgr), each read in the active
     /// configuration, with the document's length unit, the equation manager's angle unit, and the external file the
     /// equations are linked to. Design 1123, Equations.
@@ -341,16 +391,20 @@ public interface ISwDocument
 /// <summary>One selected object as SOLIDWORKS reports it.</summary>
 public sealed class SelectedObject
 {
-    public SelectedObject(int type, object? entity)
+    public SelectedObject(int type, object? entity, int mark = 0)
     {
         Type = type;
         Entity = entity;
+        Mark = mark;
     }
 
     /// <summary>swSelectType_e.</summary>
     public int Type { get; }
 
     public object? Entity { get; }
+
+    /// <summary>The selection mark SOLIDWORKS holds for it (ISelectionMgr.GetSelectedObjectMark): 0 for a plain selection.</summary>
+    public int Mark { get; }
 }
 
 /// <summary>A feature as the tree lists it.</summary>
@@ -461,6 +515,53 @@ public sealed class BodyMaterialFacts
     public string Database { get; }
 
     public double VolumeMm3 { get; }
+}
+
+/// <summary>A body as the body seams read it: SOLIDWORKS' body object and its measurements, mm, mm² and mm³ (design 1135, Bodies).</summary>
+public sealed class BodyFacts
+{
+    public BodyFacts(object body, string name, BodyKind kind, int faces, double volumeMm3, double areaMm2, Point3 centroid, Box3? box, bool hidden, string? cutListItem)
+    {
+        Body = body;
+        Name = name;
+        Kind = kind;
+        Faces = faces;
+        VolumeMm3 = volumeMm3;
+        AreaMm2 = areaMm2;
+        Centroid = centroid;
+        Box = box;
+        Hidden = hidden;
+        CutListItem = cutListItem;
+    }
+
+    public object Body { get; }
+    public string Name { get; }
+    public BodyKind Kind { get; }
+    public int Faces { get; }
+
+    /// <summary>0 for a surface body.</summary>
+    public double VolumeMm3 { get; }
+    public double AreaMm2 { get; }
+    public Point3 Centroid { get; }
+    public Box3? Box { get; }
+    public bool Hidden { get; }
+    public string? CutListItem { get; }
+
+    /// <summary>What the body checks compare: volume for a solid, area for a surface.</summary>
+    public Core.BodySignature Signature => new Core.BodySignature(Kind, Kind == BodyKind.Solid ? VolumeMm3 : AreaMm2, Centroid);
+}
+
+/// <summary>What the modeller gave for a boolean on temporary bodies: the total volume, mm³, and how many bodies.</summary>
+public sealed class BooleanOutcome
+{
+    public BooleanOutcome(double volumeMm3, int pieces)
+    {
+        VolumeMm3 = volumeMm3;
+        Pieces = pieces;
+    }
+
+    public double VolumeMm3 { get; }
+    public int Pieces { get; }
 }
 
 /// <summary>An equation as the equation manager holds it, read in the active configuration (design 1123, Equations).</summary>

@@ -41,4 +41,29 @@ public class MateKindTests
         Assert.Equal(1, SolidWorksCodes.Align(MateAlignment.AntiAligned));
         Assert.Equal(MateAlignment.Closest, SolidWorksCodes.AlignmentOf(2));
     }
+
+    [Theory]
+    [InlineData(SolidWorks.Interop.swconst.swMateType_e.swMateSYMMETRIC, MateKind.Symmetric)]
+    [InlineData(SolidWorks.Interop.swconst.swMateType_e.swMateWIDTH, MateKind.Width)]
+    [InlineData(SolidWorks.Interop.swconst.swMateType_e.swMatePROFILECENTER, MateKind.ProfileCenter)]
+    [InlineData(SolidWorks.Interop.swconst.swMateType_e.swMateGEAR, MateKind.Gear)]
+    [InlineData(SolidWorks.Interop.swconst.swMateType_e.swMateRACKPINION, MateKind.RackPinion)]
+    [InlineData(SolidWorks.Interop.swconst.swMateType_e.swMateSCREW, MateKind.Screw)]
+    [InlineData(SolidWorks.Interop.swconst.swMateType_e.swMateCAMFOLLOWER, MateKind.Cam)]
+    [InlineData(SolidWorks.Interop.swconst.swMateType_e.swMateHINGE, MateKind.Hinge)]
+    [InlineData(SolidWorks.Interop.swconst.swMateType_e.swMateSLOT, MateKind.Slot)]
+    public void Each_advanced_and_mechanical_type_has_its_kind_and_back(SolidWorks.Interop.swconst.swMateType_e type, MateKind kind)
+    {
+        Assert.Equal(kind, SolidWorksCodes.MateKindOf((int)type));
+        Assert.Equal((int)type, SolidWorksCodes.MateType(kind));
+        Assert.Null(SolidWorksCodes.MateKindOf((int)SolidWorks.Interop.swconst.swMateType_e.swMateDISTANCE));
+    }
+
+    [Theory]
+    [InlineData(WidthOption.Centred)]
+    [InlineData(WidthOption.Free)]
+    [InlineData(WidthOption.Distance)]
+    [InlineData(WidthOption.Percent)]
+    public void Width_options_go_to_SOLIDWORKS_and_back(WidthOption option) =>
+        Assert.Equal(option, SolidWorksCodes.WidthOptionOf(SolidWorksCodes.WidthOption(option)));
 }

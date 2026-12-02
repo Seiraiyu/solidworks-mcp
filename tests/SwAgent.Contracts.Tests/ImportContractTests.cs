@@ -9,7 +9,7 @@ public class ImportContractTests
     [Fact]
     public void Protocol_24_and_later_speak_imports()
     {
-        Assert.True(Protocol.Version >= 24, $"protocol {Protocol.Version} speaks imports from 24 on");
+        Assert.True(Protocol.Version >= 29, $"protocol {Protocol.Version} speaks imports from 29 on");
     }
 
     [Fact]

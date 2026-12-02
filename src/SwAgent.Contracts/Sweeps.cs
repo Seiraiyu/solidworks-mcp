@@ -15,10 +15,10 @@ public sealed class FeatureSweepRequest
     public string Profile { get; set; } = "";
 
     [Required]
-    [Description("The path: a sketch (its name or reference) whose segments run end to end, or a model edge's reference. It meets the profile's plane where the profile is.")]
+    [Description("What the profile follows: a sketch, 2D or 3D (sketch.create_3d), by name or reference, whose segments run end to end, or an edge's reference exactly as a result gave it. It meets the profile's plane where the profile is.")]
     public string Path { get; set; } = "";
 
-    [Description("Guide curves the profile follows as it sweeps: sketches, by name or reference, each touching the profile.")]
+    [Description("Guide curves the profile follows as it sweeps: sketches, 2D or 3D, by name or reference, each touching the profile.")]
     public List<string>? Guides { get; set; }
 
     [Description("boss (adds material) or cut (removes it). Default boss.")]
@@ -26,6 +26,9 @@ public sealed class FeatureSweepRequest
 
     [Description("For a boss: merge it with the bodies it touches. Default true. Not for a cut.")]
     public bool? Merge { get; set; }
+
+    [Description("The feature's scope in a part with several bodies: a cut cuts only these solid bodies, a boss with merge merges only into these (names as body.list gives them, or references). Absent, SOLIDWORKS chooses as it always does (every body it reaches). Not for a boss with merge false. Checked: every other body keeps its volume.")]
+    public List<string>? Bodies { get; set; }
 }
 
 [Operation("feature.loft", typeof(FeatureResult))]
@@ -39,7 +42,7 @@ public sealed class FeatureLoftRequest
     [Description("The profiles, in the order the loft passes through them: at least two sketches, by name or reference, each a closed profile on its own plane.")]
     public List<string> Profiles { get; set; } = new List<string>();
 
-    [Description("Guide curves the loft follows between its profiles: sketches, by name or reference, each touching every profile.")]
+    [Description("Guide curves the loft follows between its profiles: sketches, 2D or 3D, by name or reference, each touching every profile.")]
     public List<string>? Guides { get; set; }
 
     [Description("boss (adds material) or cut (removes it). Default boss.")]
@@ -47,6 +50,9 @@ public sealed class FeatureLoftRequest
 
     [Description("For a boss: merge it with the bodies it touches. Default true. Not for a cut.")]
     public bool? Merge { get; set; }
+
+    [Description("The feature's scope in a part with several bodies: a cut cuts only these solid bodies, a boss with merge merges only into these (names as body.list gives them, or references). Absent, SOLIDWORKS chooses as it always does (every body it reaches). Not for a boss with merge false. Checked: every other body keeps its volume.")]
+    public List<string>? Bodies { get; set; }
 }
 
 /// <summary>Which side of its sketch a rib is thickened to.</summary>

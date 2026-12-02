@@ -57,8 +57,10 @@ public abstract class ModelChangeOperation<TRequest, TResult> : Operation<TReque
             : DocumentLocator.FindPart(Services.SolidWorks, DocumentOf(request), Name);
         if (doc.Assembly() is ISwAssembly asm) AssemblyChangeGuard.Require(Services.SolidWorks, doc, asm, Name);
         else ModelChangeGuard.Require(Services.SolidWorks, doc, Name);
+        var kept = KeptSelection.Take(doc, Services.References);
         int bodiesBefore = doc.SolidBodyCount();
         double volumeBefore = Volume(doc, bodiesBefore);
+        int surfacesBefore = doc.SurfaceSummary().Count;
         BodiesBefore = bodiesBefore;
         VolumeBefore = volumeBefore;
         var errorsBefore = new HashSet<string>(doc.WhatsWrong().Where(i => !i.Warning).Select(i => i.Feature), StringComparer.Ordinal);
@@ -71,18 +73,19 @@ public abstract class ModelChangeOperation<TRequest, TResult> : Operation<TReque
         }
         catch (Exception e)
         {
-            throw tx.Abort(e, verifying: false);
+            throw kept.RestoreAfter(doc, Services.References, tx.Abort(e, verifying: false));
         }
         try
         {
             Check(doc, request, result);
-            result.Change = Evidence(doc, tx, bodiesBefore, volumeBefore);
+            result.Change = Evidence(doc, tx, bodiesBefore, volumeBefore, surfacesBefore);
+            result.Change.SelectionLost = KeptSelection.Reported(kept.Restore(doc, Services.References));
         }
         catch (Exception e)
         {
-            throw tx.Abort(e, verifying: true);
+            throw kept.RestoreAfter(doc, Services.References, tx.Abort(e, verifying: true));
         }
-        _pending = new Pending(doc, tx, errorsBefore);
+        _pending = new Pending(doc, tx, errorsBefore, kept);
         return result;
     }
 
@@ -103,17 +106,18 @@ public abstract class ModelChangeOperation<TRequest, TResult> : Operation<TReque
         }
         catch (Exception e)
         {
-            throw pending.Tx.Abort(e, verifying: true);
+            throw pending.Kept.RestoreAfter(pending.Doc, Services.References, pending.Tx.Abort(e, verifying: true));
         }
     }
 
     /// <summary>The part's solid volume now, mm³: 0 with no solid body.</summary>
     protected static double Volume(ISwDocument doc, int bodies) => bodies == 0 ? 0 : doc.Mass()?.VolumeMm3 ?? 0;
 
-    static ModelChange Evidence(ISwDocument doc, ModelTransaction tx, int bodiesBefore, double volumeBefore)
+    static ModelChange Evidence(ISwDocument doc, ModelTransaction tx, int bodiesBefore, double volumeBefore, int surfacesBefore)
     {
         var problems = doc.WhatsWrong();
         int bodiesAfter = doc.SolidBodyCount();
+        var surfaces = doc.SurfaceSummary();
         return new ModelChange
         {
             Document = doc.Info(),
@@ -129,14 +133,18 @@ public abstract class ModelChangeOperation<TRequest, TResult> : Operation<TReque
             BodiesAfter = bodiesAfter,
             VolumeBeforeMm3 = volumeBefore,
             VolumeAfterMm3 = Volume(doc, bodiesAfter),
+            SurfaceBodiesBefore = surfacesBefore,
+            SurfaceBodiesAfter = surfaces.Count,
+            SurfaceAreaAfterMm2 = surfaces.AreaMm2,
             Box = bodiesAfter == 0 ? null : doc.BoundingBox(false),
         };
     }
 
     sealed class Pending
     {
-        public Pending(ISwDocument doc, ModelTransaction tx, HashSet<string> errorsBefore)
+        public Pending(ISwDocument doc, ModelTransaction tx, HashSet<string> errorsBefore, KeptSelection kept)
         {
+            Kept = kept;
             Doc = doc;
             Tx = tx;
             ErrorsBefore = errorsBefore;
@@ -145,6 +153,7 @@ public abstract class ModelChangeOperation<TRequest, TResult> : Operation<TReque
         public ISwDocument Doc { get; }
         public ModelTransaction Tx { get; }
         public HashSet<string> ErrorsBefore { get; }
+        public KeptSelection Kept { get; }
     }
 }
 

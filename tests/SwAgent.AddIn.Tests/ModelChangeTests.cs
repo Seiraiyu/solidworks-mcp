@@ -16,6 +16,15 @@ public sealed class TestChangeRequest
     public string? FailIn { get; set; }
 
     public bool RollbackFails { get; set; }
+
+    /// <summary>The change adds a 50 mm² surface body.</summary>
+    public bool AddSurface { get; set; }
+
+    /// <summary>The change clears the selection, as SOLIDWORKS' rebuild does on 2027.</summary>
+    public bool ClearsSelection { get; set; }
+
+    /// <summary>The change deletes the first selected entity.</summary>
+    public bool DeletesSelected { get; set; }
 }
 
 public sealed class TestChangeResult : IModelChangeResult
@@ -36,6 +45,8 @@ sealed class TestChangeOperation : ModelChangeOperation<TestChangeRequest, TestC
     protected override TestChangeResult Change(ISwDocument document, TestChangeRequest request, ModelTransaction tx, IOperationContext context)
     {
         var doc = (FakeDocument)document;
+        if (request.DeletesSelected) ((FakeEntity)doc.Selected[0].Entity!).State = PersistState.Deleted;
+        if (request.ClearsSelection) doc.ClearSelection();
         var sketch = doc.AddFeature("Sketch9", "ProfileFeature", ReferenceKind.Sketch);
         doc.MassProperties!.VolumeMm3 += 100;
         tx.Made(new CreatedItem { Name = "Sketch9", Kind = ReferenceKind.Sketch }, () =>
@@ -46,6 +57,7 @@ sealed class TestChangeOperation : ModelChangeOperation<TestChangeRequest, TestC
         });
         if (request.FailIn == "change") throw new InvalidOperationException("COM said no");
         if (request.FailIn == "rebuild") doc.Problems.Add(new RebuildItem { Feature = "Sketch9", Code = "swSketchErrorInvalid", Warning = false });
+        if (request.AddSurface) doc.AddBody("Surface-Plane2", BodyKind.Surface, 0, new Point3(5, 5, 5), FakeDocument.BoxOf(0, 0, 5, 10, 10, 5), areaMm2: 50);
         return new TestChangeResult();
     }
 
@@ -67,6 +79,40 @@ public class ModelChangeTests : DocumentTestBase
     }
 
     TestChangeResult Change(TestChangeRequest request) => Run(new TestChangeOperation(Services), request);
+
+    [Fact]
+    public void The_users_selection_is_put_back_after_the_change()
+    {
+        var doc = Part();
+        var face = doc.Add(ReferenceKind.Face, new EntityInfo { Geometry = GeometryType.Plane });
+        var plane = doc.Add(ReferenceKind.Plane, new EntityInfo { Name = "Top Plane", Geometry = GeometryType.Plane });
+        doc.SelectMarked(face, 0);
+        doc.SelectMarked(plane, 0);
+        var result = Change(new TestChangeRequest { ClearsSelection = true });
+        Assert.Equal(new object?[] { face, plane }, doc.Selected.Select(s => s.Entity));
+        Assert.Null(result.Change.SelectionLost);
+    }
+
+    [Fact]
+    public void A_selected_entity_the_change_deleted_is_reported_lost()
+    {
+        var doc = Part();
+        var face = doc.Add(ReferenceKind.Face, new EntityInfo { Geometry = GeometryType.Plane });
+        doc.SelectMarked(face, 0);
+        var result = Change(new TestChangeRequest { ClearsSelection = true, DeletesSelected = true });
+        Assert.Contains("r1.face.", Assert.Single(result.Change.SelectionLost!));
+        Assert.Empty(doc.Selected);
+    }
+
+    [Fact]
+    public void The_selection_is_put_back_when_the_change_fails_its_check()
+    {
+        var doc = Part();
+        var face = doc.Add(ReferenceKind.Face, new EntityInfo { Geometry = GeometryType.Plane });
+        doc.SelectMarked(face, 0);
+        Fails(() => Change(new TestChangeRequest { ClearsSelection = true, FailIn = "check" }));
+        Assert.Same(face, Assert.Single(doc.Selected).Entity);
+    }
 
     [Fact]
     public void A_change_returns_what_it_made_and_the_part_before_and_after()
@@ -149,6 +195,16 @@ public class ModelChangeTests : DocumentTestBase
     {
         Sw.Track(new FakeDocument("Assem1", null, DocumentType.Assembly));
         Assert.Equal(ErrorCode.WrongDocumentType, Fails(() => Change(new TestChangeRequest())).Code);
+    }
+
+    [Fact]
+    public void The_evidence_counts_surface_bodies_before_and_after()
+    {
+        var doc = Part();
+        doc.AddBody("Surface-Plane1", BodyKind.Surface, 0, new Point3(5, 5, 0), FakeDocument.BoxOf(0, 0, 0, 10, 10, 0), areaMm2: 100);
+        var r = Change(new TestChangeRequest { AddSurface = true });
+        Assert.Equal((1, 2, 150.0), (r.Change.SurfaceBodiesBefore, r.Change.SurfaceBodiesAfter, r.Change.SurfaceAreaAfterMm2));
+        Assert.Equal((1, 1), (r.Change.BodiesBefore, r.Change.BodiesAfter));
     }
 }
 

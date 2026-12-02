@@ -58,4 +58,14 @@ public class ApiCallPlatformTests
     {
         ApiCallGuard.CheckPlatform("Save3", () => false, "Save3", "Save3");
     }
+
+    [Theory]
+    [InlineData("0123456789ABCDEF0123456789ABCDEF", false, true)]
+    [InlineData("", true, true)]
+    [InlineData(null, true, true)]
+    [InlineData("", false, false)]
+    public void A_save_writes_the_platform_when_the_document_is_on_it_or_uses_a_dirty_platform_document(string? plmId, bool usesDirty, bool expected)
+    {
+        Assert.Equal(expected, SolidWorksBinder.SavesPlatform(plmId, () => usesDirty));
+    }
 }
