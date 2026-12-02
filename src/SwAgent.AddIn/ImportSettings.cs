@@ -30,6 +30,10 @@ public static class ImportSettings
         Integer(nameof(swUserPreferenceIntegerValue_e.swImportNeutral_KnitOption), (int)swUserPreferenceIntegerValue_e.swImportNeutral_KnitOption, (int)swImportNeutralKnitOption_e.swImportNeutralKnitOption_FormSolids),
         // The file's assembly structure kept: an assembly of parts, not one multi-body part.
         Integer(nameof(swUserPreferenceIntegerValue_e.swImportNeutralAssemblyStructureMapping), (int)swUserPreferenceIntegerValue_e.swImportNeutralAssemblyStructureMapping, (int)swImportNeutralAssemblyStructureMapping_e.swImportNeutralAssemblyStructureMapping_Default),
+        // The file's own length unit, not the document template's, so the scale never depends on the user's choice (10.B
+        // live run; the checks prove it by the file's vertices).
+        Integer(nameof(swUserPreferenceIntegerValue_e.swImportUnitPreference), (int)swUserPreferenceIntegerValue_e.swImportUnitPreference, (int)swGeneralImportUnitsOptions_e.swGeneralImportFileSpecifiedUnit),
+        Integer(nameof(swUserPreferenceIntegerValue_e.swImportNeutralUnits), (int)swUserPreferenceIntegerValue_e.swImportNeutralUnits, (int)swImportNeutralUnits_e.swImportNeutralUnits_ImportFileUnits),
     };
 
     static PreferenceSetting Integer(string name, int id, int value) => new PreferenceSetting(name, PreferenceKind.Integer, id, value);

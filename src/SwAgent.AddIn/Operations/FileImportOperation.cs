@@ -30,6 +30,9 @@ public sealed class FileImportOperation : Operation<FileImportRequest, FileImpor
         public DocumentType Type { get; set; }
         public IReadOnlyList<string> Products { get; set; } = Array.Empty<string>();
         public string Described { get; set; } = "";
+
+        /// <summary>The box around the file's vertices in mm (STEP, when its unit is known); a part's box must hold it.</summary>
+        public Box3? VerticesMm { get; set; }
     }
 
     protected override FileImportResult Run(FileImportRequest request, IOperationContext context)
@@ -165,6 +168,14 @@ public sealed class FileImportOperation : Operation<FileImportRequest, FileImpor
                 expected.Facts.Unit = step.LengthUnit;
                 expected.Facts.MmPerUnit = step.MmPerUnit;
                 expected.Described = step.ToString();
+                if (step.VertexExtents is Box3 v && step.MmPerUnit is double mm)
+                {
+                    expected.VerticesMm = new Box3
+                    {
+                        Min = new Point3(v.Min.X * mm, v.Min.Y * mm, v.Min.Z * mm),
+                        Max = new Point3(v.Max.X * mm, v.Max.Y * mm, v.Max.Z * mm),
+                    };
+                }
             }
             else
             {
@@ -324,6 +335,23 @@ public sealed class FileImportOperation : Operation<FileImportRequest, FileImpor
         foreach (var (owner, body) in bodies.Where(b => b.Body.Faults > 0))
             result.Warnings.Add($"{owner}/{body.Name} has {body.Faults} faults (IBody2.Check3); the geometry is the file's");
         result.Box = result.SolidBodies == 0 ? null : doc.BoundingBox(false);
+        if (expected.Type == DocumentType.Part && expected.VerticesMm is Box3 vertices && result.Box is Box3 box)
+        {
+            // The scale check (10.B live run): a file whose unit SOLIDWORKS did not take comes in 25.4 times too small or
+            // big. The part's box (the quick box, never smaller than the part) must hold every vertex of the file.
+            double size = Math.Max(vertices.Max.X - vertices.Min.X, Math.Max(vertices.Max.Y - vertices.Min.Y, vertices.Max.Z - vertices.Min.Z));
+            double tolerance = 0.01 + 1e-6 * size;
+            bool holds = box.Min.X <= vertices.Min.X + tolerance && box.Min.Y <= vertices.Min.Y + tolerance && box.Min.Z <= vertices.Min.Z + tolerance
+                && box.Max.X >= vertices.Max.X - tolerance && box.Max.Y >= vertices.Max.Y - tolerance && box.Max.Z >= vertices.Max.Z - tolerance;
+            string Said(Box3 b) => FormattableString.Invariant($"({b.Min.X:0.###}, {b.Min.Y:0.###}, {b.Min.Z:0.###}) to ({b.Max.X:0.###}, {b.Max.Y:0.###}, {b.Max.Z:0.###}) mm");
+            if (!holds)
+            {
+                throw Failed("box",
+                    $"{info.Title}'s box {Said(box)} does not hold the file's vertices {Said(vertices)} (read in {expected.Facts.Unit}): SOLIDWORKS did not take the file's unit",
+                    Said(vertices), Said(box));
+            }
+            result.Checks.Add($"the part's box holds the file's vertices, {Said(vertices)}, within {tolerance:0.###} mm");
+        }
         result.VolumeMm3 = result.SolidBodies == 0 ? 0 : doc.Mass()?.VolumeMm3 ?? 0;
     }
 

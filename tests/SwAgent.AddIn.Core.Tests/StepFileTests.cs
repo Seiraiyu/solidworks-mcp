@@ -120,4 +120,49 @@ public class StepFileTests
         Assert.Equal("STEP AP214", StepFile.DescriptionIn(Head));
         Assert.Equal("", StepFile.SchemaIn("ISO-10303-21;\r\nHEADER;\r\n"));
     }
+
+    /// <summary>
+    /// As SOLIDWORKS 2027 SP0 exports a part: two representation contexts, each with its own length unit, only one of them
+    /// the solid's; <paramref name="solidsFirst"/> puts the solid's context (and its unit) first in the file. The solid's
+    /// unit is <paramref name="solidUnit"/>, the other context's millimetres. Vertices at (0,0,0) and (60,40,20).
+    /// </summary>
+    static string TwoContexts(string solidUnit, bool solidsFirst)
+    {
+        string Lines(params string[] statements) => string.Concat(statements.Select(st => st + "\r\n"));
+        string head = Lines("ISO-10303-21;", "HEADER;", "FILE_SCHEMA (( 'AUTOMOTIVE_DESIGN' ));", "ENDSEC;", "DATA;");
+        string solid = Lines($"#10 = {solidUnit};", "#11 =( GEOMETRIC_REPRESENTATION_CONTEXT ( 3 ) GLOBAL_UNIT_ASSIGNED_CONTEXT ( ( #10, #12 ) ) REPRESENTATION_CONTEXT ( 'NONE', 'WORKASPACE' ) );");
+        string other = Lines("#20 =( LENGTH_UNIT ( ) NAMED_UNIT ( * ) SI_UNIT ( .MILLI., .METRE. ) );", "#21 =( GEOMETRIC_REPRESENTATION_CONTEXT ( 3 ) GLOBAL_UNIT_ASSIGNED_CONTEXT ( ( #20, #12 ) ) REPRESENTATION_CONTEXT ( 'NONE', 'WORKASPACE' ) );");
+        string body = Lines("#12 =( NAMED_UNIT ( * ) PLANE_ANGLE_UNIT ( ) SI_UNIT ( $, .RADIAN. ) );",
+            "#30 = CARTESIAN_POINT ( 'NONE', ( 0.0, 0.0, 0.0 ) ) ;", "#31 = CARTESIAN_POINT ( 'NONE', ( 60.0, 40.0, 20.0 ) ) ;",
+            "#32 = CARTESIAN_POINT ( 'NONE', ( -500.0, 900.0, 0.0 ) ) ;",
+            "#33 = VERTEX_POINT ( 'NONE', #30 ) ;", "#34 = VERTEX_POINT ( 'NONE', #31 ) ;",
+            "#40 = MANIFOLD_SOLID_BREP ( 'Body', #5 ) ;", "#41 = ADVANCED_BREP_SHAPE_REPRESENTATION ( 'block', ( #40 ), #11 ) ;",
+            "#42 = SHAPE_REPRESENTATION ( 'block', ( #32 ), #21 ) ;");
+        return head + (solidsFirst ? solid + other : other + solid) + body + Lines("ENDSEC;", "END-ISO-10303-21;");
+    }
+
+    const string Inch = "( CONVERSION_BASED_UNIT ( 'INCH', #13 ) LENGTH_UNIT ( ) NAMED_UNIT ( #14 ) )";
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_length_unit_is_the_solids_context_whatever_comes_first_in_the_file(bool solidsFirst)
+    {
+        // 10.B live run: SOLIDWORKS 2027 writes two contexts in either order; the first LENGTH_UNIT was not always the solid's.
+        var inch = StepFile.Parse(TwoContexts(Inch, solidsFirst));
+        Assert.Equal("INCH", inch.LengthUnit);
+        Assert.Equal(25.4, inch.MmPerUnit);
+        var mm = StepFile.Parse(TwoContexts("( LENGTH_UNIT ( ) NAMED_UNIT ( * ) SI_UNIT ( .MILLI., .METRE. ) )", solidsFirst));
+        Assert.Equal("mm", mm.LengthUnit);
+    }
+
+    [Fact]
+    public void The_vertices_extents_are_read_in_the_files_unit_and_other_points_are_not()
+    {
+        var step = StepFile.Parse(TwoContexts(Inch, true));
+        var box = step.VertexExtents!;
+        Assert.Equal((0, 0, 0), (box.Min.X, box.Min.Y, box.Min.Z));
+        Assert.Equal((60, 40, 20), (box.Max.X, box.Max.Y, box.Max.Z));
+        Assert.Null(StepFile.Parse(Block()).VertexExtents);
+    }
 }

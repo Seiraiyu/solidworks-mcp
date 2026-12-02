@@ -22,7 +22,7 @@ public sealed partial class ModelIoSuite
     /// <summary>The preferences file.import sets for the call, by id: toggles, then integers.</summary>
     static readonly long[] ImportToggles = { 691, 111, 291, 639, 686 };
 
-    static readonly long[] ImportIntegers = { 577, 579 };
+    static readonly long[] ImportIntegers = { 577, 579, 205, 580 };
 
     string Scratch(string name) => Path.Combine(_run.Guard.ScratchDirectory, name);
 
@@ -158,11 +158,18 @@ public sealed partial class ModelIoSuite
         var unit = new Regex(@"#(\d+)\s*=\s*\(\s*LENGTH_UNIT\s*\(\s*\)\s*NAMED_UNIT\s*\(\s*\*\s*\)\s*SI_UNIT\s*\(\s*\.MILLI\.\s*,\s*\.METRE\.\s*\)\s*\)\s*;");
         var m = unit.Match(mm);
         Assert.True(m.Success, "case 10's STEP has no millimetre length unit to change");
-        string inch = unit.Replace(mm,
-            $"#{m.Groups[1].Value} = ( CONVERSION_BASED_UNIT ( 'INCH', #990001 ) LENGTH_UNIT ( ) NAMED_UNIT ( #990002 ) );\r\n" +
-            "#990001 = LENGTH_MEASURE_WITH_UNIT ( LENGTH_MEASURE ( 25.4 ), #990003 ) ;\r\n" +
-            "#990002 = DIMENSIONAL_EXPONENTS ( 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 ) ;\r\n" +
-            "#990003 = ( LENGTH_UNIT ( ) NAMED_UNIT ( * ) SI_UNIT ( .MILLI., .METRE. ) );", 1);
+        // Every millimetre LENGTH_UNIT becomes INCH: SOLIDWORKS 2027 writes two representation contexts, each with its own,
+        // in either order (10.B live run), so changing only the first sometimes left the solid's context in mm.
+        int n = 0;
+        string inch = unit.Replace(mm, u =>
+        {
+            int k = 990000 + 10 * n++;
+            return $"#{u.Groups[1].Value} = ( CONVERSION_BASED_UNIT ( 'INCH', #{k + 1} ) LENGTH_UNIT ( ) NAMED_UNIT ( #{k + 2} ) );\r\n" +
+                $"#{k + 1} = LENGTH_MEASURE_WITH_UNIT ( LENGTH_MEASURE ( 25.4 ), #{k + 3} ) ;\r\n" +
+                $"#{k + 2} = DIMENSIONAL_EXPONENTS ( 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 ) ;\r\n" +
+                $"#{k + 3} = ( LENGTH_UNIT ( ) NAMED_UNIT ( * ) SI_UNIT ( .MILLI., .METRE. ) );";
+        });
+        Made["inch_units_changed"] = n.ToString(CultureInfo.InvariantCulture);
         string path = Scratch("block-inch.step");
         File.WriteAllText(path, inch);
         var result = await Import("import_inch", new FileImportRequest { Path = path });
@@ -170,7 +177,7 @@ public sealed partial class ModelIoSuite
         Assert.Equal(25.4, result.File.MmPerUnit);
         Near(await Box(Block), await Box(result.Document.Title), 0.01, scale: 25.4);
         await Discard(result.Document.Title);
-        return Said(result);
+        return Said(result) + $"; {n} length units made INCH";
     }));
 
     [SkippableFact, Step(13)]

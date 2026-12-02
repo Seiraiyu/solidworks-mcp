@@ -63,6 +63,9 @@ public sealed class StepFile
     /// <summary>The first length unit the file defines, for example mm, m or INCH; null when it defines none.</summary>
     public string? LengthUnit { get; private set; }
 
+    /// <summary>The box around the file's VERTEX_POINTs, in its length unit; null when it has none.</summary>
+    public SwAgent.Contracts.Box3? VertexExtents { get; private set; }
+
     /// <summary>Millimetres per <see cref="LengthUnit"/>; null when there is none or it is not one read here.</summary>
     public double? MmPerUnit { get; private set; }
 
@@ -114,7 +117,11 @@ public sealed class StepFile
     {
         var step = new StepFile();
         bool first = true, data = false, header = false, sawData = false;
-        var units = new Dictionary<int, string>();
+        var lengthUnits = new Dictionary<int, string>();
+        var contextUnits = new Dictionary<int, List<int>>();
+        var solidContexts = new List<int>();
+        var points = new Dictionary<int, double[]>();
+        var vertices = new List<int>();
         foreach (string statement in Statements(reader))
         {
             if (first)
@@ -153,11 +160,18 @@ public sealed class StepFile
             string body = m.Groups[2].Value.Trim();
             var types = TypesOf(body);
             foreach (var type in types) step.Entities[type] = step.Count(type) + 1;
-            if (step.LengthUnit == null && types.Contains("LENGTH_UNIT")) step.Unit(body);
+            int id = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+            if (types.Contains("LENGTH_UNIT")) lengthUnits[id] = body;
+            if (types.Contains("GLOBAL_UNIT_ASSIGNED_CONTEXT")) contextUnits[id] = AssignedUnits(body);
+            if (types.Count == 1 && SolidShapeTypes.Contains(types[0]) && LastReference(body) is int context) solidContexts.Add(context);
+            if (types.Count == 1 && types[0] == "CARTESIAN_POINT" && Coordinates(body) is double[] xyz) points[id] = xyz;
+            if (types.Count == 1 && types[0] == "VERTEX_POINT" && LastReference(body) is int point) vertices.Add(point);
             if (types.Count == 1 && types[0] == "PRODUCT" && ProductName(body) is string name) step._productNames.Add(name);
         }
         if (first) throw new FormatException($"it is empty, not a STEP file starting {Signature}");
         if (!sawData) throw new FormatException("it has no DATA section");
+        step.ReadUnit(lengthUnits, contextUnits, solidContexts);
+        step.ReadVertices(points, vertices);
         return step;
     }
 
@@ -201,6 +215,74 @@ public sealed class StepFile
             }
         }
         return types;
+    }
+
+    /// <summary>The shape representations that hold B-rep solids or surface models; their context's unit is the geometry's.</summary>
+    static readonly HashSet<string> SolidShapeTypes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "ADVANCED_BREP_SHAPE_REPRESENTATION", "MANIFOLD_SURFACE_SHAPE_REPRESENTATION", "FACETED_BREP_SHAPE_REPRESENTATION",
+    };
+
+    static readonly Regex Reference = new Regex(@"#(\d+)", RegexOptions.CultureInvariant);
+
+    static readonly Regex AssignedUnitsPattern = new Regex(@"GLOBAL_UNIT_ASSIGNED_CONTEXT\s*\(\s*\(([^)]*)\)", RegexOptions.CultureInvariant);
+
+    static readonly Regex CoordinatesPattern = new Regex(@"\(\s*([-+0-9.Ee]+)\s*,\s*([-+0-9.Ee]+)\s*(?:,\s*([-+0-9.Ee]+)\s*)?\)\s*\)\s*$", RegexOptions.CultureInvariant);
+
+    static int? LastReference(string body)
+    {
+        var all = Reference.Matches(body);
+        return all.Count == 0 ? (int?)null : int.Parse(all[all.Count - 1].Groups[1].Value, CultureInfo.InvariantCulture);
+    }
+
+    static List<int> AssignedUnits(string body)
+    {
+        var m = AssignedUnitsPattern.Match(body);
+        return m.Success ? Reference.Matches(m.Groups[1].Value).Cast<Match>().Select(r => int.Parse(r.Groups[1].Value, CultureInfo.InvariantCulture)).ToList() : new List<int>();
+    }
+
+    static double[]? Coordinates(string body)
+    {
+        var m = CoordinatesPattern.Match(body);
+        if (!m.Success) return null;
+        double D(Group g) => g.Success ? double.Parse(g.Value, NumberStyles.Float, CultureInfo.InvariantCulture) : 0;
+        return new[] { D(m.Groups[1]), D(m.Groups[2]), D(m.Groups[3]) };
+    }
+
+    /// <summary>
+    /// The length unit of the solids' and surface models' representation contexts. SOLIDWORKS 2027 SP0 writes two contexts
+    /// with a LENGTH_UNIT each, in either order (10.B live run), so the first LENGTH_UNIT in the file is not necessarily the
+    /// geometry's. With no such context, the file's first LENGTH_UNIT; when the contexts disagree, "mixed" with no scale.
+    /// </summary>
+    void ReadUnit(Dictionary<int, string> lengthUnits, Dictionary<int, List<int>> contextUnits, List<int> solidContexts)
+    {
+        var used = solidContexts.Distinct()
+            .SelectMany(c => contextUnits.TryGetValue(c, out var u) ? u : new List<int>())
+            .Where(lengthUnits.ContainsKey).Distinct().ToList();
+        var bodies = used.Count > 0 ? used.Select(u => lengthUnits[u]).ToList() : lengthUnits.OrderBy(u => u.Key).Select(u => u.Value).Take(1).ToList();
+        foreach (var body in bodies)
+        {
+            string? before = LengthUnit;
+            double? scale = MmPerUnit;
+            LengthUnit = null;
+            Unit(body);
+            if (before != null && (before != LengthUnit || scale != MmPerUnit))
+            {
+                (LengthUnit, MmPerUnit) = ("mixed", null);
+                return;
+            }
+        }
+    }
+
+    void ReadVertices(Dictionary<int, double[]> points, List<int> vertices)
+    {
+        var at = vertices.Where(points.ContainsKey).Select(v => points[v]).ToList();
+        if (at.Count == 0) return;
+        VertexExtents = new SwAgent.Contracts.Box3
+        {
+            Min = new SwAgent.Contracts.Point3(at.Min(p => p[0]), at.Min(p => p[1]), at.Min(p => p[2])),
+            Max = new SwAgent.Contracts.Point3(at.Max(p => p[0]), at.Max(p => p[1]), at.Max(p => p[2])),
+        };
     }
 
     /// <summary>A length unit: SI_UNIT(prefix, .METRE.) or CONVERSION_BASED_UNIT('INCH', …).</summary>

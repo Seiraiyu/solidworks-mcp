@@ -21,18 +21,22 @@ public class FileImportOperationTests : DocumentTestBase
         _prefs.Values[(PreferenceKind.Toggle, 111)] = 0;
         _prefs.Values[(PreferenceKind.Toggle, 291)] = 1;
         _prefs.Values[(PreferenceKind.Integer, 579)] = 2;
+        // ... and the document template's units, not the file's, for both import unit options.
+        _prefs.Values[(PreferenceKind.Integer, 205)] = 1;
+        _prefs.Values[(PreferenceKind.Integer, 580)] = 1;
         Sw.ImportPrefs = _prefs;
         Services.ExportPreferences = new ScopedPreferences(_prefs, PathOf("scoped-preferences-journal.json"), NullLog.Instance);
     }
 
     /// <summary>A STEP file as SOLIDWORKS writes one: <paramref name="solids"/> solid B-reps, and assembly occurrences of products named block-1… when given.</summary>
-    string Step(string name, int solids = 1, int occurrences = 0)
+    string Step(string name, int solids = 1, int occurrences = 0, string extra = "")
     {
         var text = new StringBuilder("ISO-10303-21;\r\nHEADER;\r\nFILE_DESCRIPTION (( 'STEP AP214' ), '1' );\r\nFILE_SCHEMA (( 'AUTOMOTIVE_DESIGN { 1 0 10303 214 3 1 1 }' ));\r\nENDSEC;\r\nDATA;\r\n");
         text.Append("#1 = PRODUCT ( 'pair', 'pair', '', ( #2 ) ) ;\r\n");
         for (int i = 1; i <= Math.Max(occurrences, 1); i++) text.Append($"#{10 + i} = PRODUCT ( 'block{i}', 'block{i}', '', ( #2 ) ) ;\r\n");
         for (int i = 0; i < solids; i++) text.Append($"#{100 + i} = MANIFOLD_SOLID_BREP ( 'Body{i}', #5 ) ;\r\n");
         for (int i = 0; i < occurrences; i++) text.Append($"#{200 + i} = NEXT_ASSEMBLY_USAGE_OCCURRENCE ( 'block-{i}', ' ', 'block', #1, #{11 + i}, $ ) ;\r\n");
+        text.Append(extra);
         text.Append("#300 = ( LENGTH_UNIT ( ) NAMED_UNIT ( * ) SI_UNIT ( .MILLI., .METRE. ) );\r\nENDSEC;\r\nEND-ISO-10303-21;\r\n");
         string path = PathOf(name);
         File.WriteAllText(path, text.ToString());
@@ -68,6 +72,8 @@ public class FileImportOperationTests : DocumentTestBase
         Assert.Equal(0, _prefs.Values[(PreferenceKind.Toggle, 111)]);
         Assert.Equal(1, _prefs.Values[(PreferenceKind.Toggle, 291)]);
         Assert.Equal(2, _prefs.Values[(PreferenceKind.Integer, 579)]);
+        Assert.Equal(1, _prefs.Values[(PreferenceKind.Integer, 205)]);
+        Assert.Equal(1, _prefs.Values[(PreferenceKind.Integer, 580)]);
         Assert.False(File.Exists(PathOf("scoped-preferences-journal.json")));
     }
 
@@ -95,6 +101,9 @@ public class FileImportOperationTests : DocumentTestBase
         Assert.Equal(1, during[(PreferenceKind.Toggle, 111)]);
         Assert.Equal(0, during[(PreferenceKind.Toggle, 291)]);
         Assert.Equal(0, during[(PreferenceKind.Integer, 579)]);
+        // The file's own unit, whatever the user chose (10.B live run: the scale must not depend on it).
+        Assert.Equal(0, during[(PreferenceKind.Integer, 205)]);
+        Assert.Equal(0, during[(PreferenceKind.Integer, 580)]);
         UsersPreferencesBack();
         Assert.True(Services.Runtime.Owned.Contains(DocumentKeys.Of(result.Document)));
     }
@@ -240,6 +249,26 @@ public class FileImportOperationTests : DocumentTestBase
         SaveAs("pair_part1", PathOf("pair_part1.SLDPRT"));
         SaveAs("pair_part2", PathOf("pair_part2.SLDPRT"));
         Assert.Equal(PathOf("pair.SLDASM"), SaveAs("pair", PathOf("pair.SLDASM")).Path);
+    }
+
+    /// <summary>Two VERTEX_POINTs, at the origin and at (x, y, z) in the file's unit.</summary>
+    static string Vertices(double x, double y, double z) => FormattableString.Invariant(
+        $"#400 = CARTESIAN_POINT ( 'NONE', ( 0.0, 0.0, 0.0 ) ) ;\r\n#401 = CARTESIAN_POINT ( 'NONE', ( {x}, {y}, {z} ) ) ;\r\n#402 = VERTEX_POINT ( 'NONE', #400 ) ;\r\n#403 = VERTEX_POINT ( 'NONE', #401 ) ;\r\n");
+
+    [Fact]
+    public void A_part_whose_box_holds_the_files_vertices_passes_and_says_so()
+    {
+        var result = Import(new FileImportRequest { Path = Step("block.step", extra: Vertices(60, 40, 20)) });
+        Assert.Contains(result.Checks, c => c.Contains("the file's vertices") && c.Contains("(60, 40, 20) mm"));
+    }
+
+    [Fact]
+    public void A_part_smaller_than_the_files_vertices_fails_as_a_unit_not_taken()
+    {
+        // A file in inches read as millimetres comes in 25.4 times too small: its vertices lie outside the part's box.
+        var e = Fails(() => Import(new FileImportRequest { Path = Step("block.step", extra: Vertices(60 * 25.4, 40 * 25.4, 20 * 25.4)) }));
+        Assert.Equal("box", e.Error.Details!["check"]);
+        Assert.Contains("closed without saving", e.Message);
     }
 
     [Fact]
