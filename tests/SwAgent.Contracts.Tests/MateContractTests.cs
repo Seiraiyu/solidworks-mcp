@@ -106,4 +106,16 @@ public class MateContractTests
         Assert.Contains("\"profile_center\"", JsonCodec.Serialize(new MateInfo { Kind = MateKind.ProfileCenter }));
         Assert.Contains("\"rack_pinion\"", JsonCodec.Serialize(new MateInfo { Kind = MateKind.RackPinion }));
     }
+
+    [Fact]
+    public void A_mechanical_mate_reads_its_pinion_diameter_and_reverse()
+    {
+        string json = JsonCodec.Serialize(new MateInfo
+        {
+            Name = "RackPinion1", SolidWorksType = "swMateRACKPINION", Kind = MateKind.RackPinion, PinionDiameterMm = 20, DistancePerTurnMm = 62.83, Reverse = true,
+        });
+        Assert.Contains("\"pinion_diameter_mm\":20", json);
+        Assert.Contains("\"reverse\":true", json);
+        Assert.Contains("\"distance_per_turn_mm\":62.83", json);
+    }
 }

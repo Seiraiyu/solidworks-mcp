@@ -272,7 +272,7 @@
         },
         "distance_mm": {
           "type": "number",
-          "description": "A distance mate's distance, a width mate's distance from its first width face (option distance), or a profile-centre mate's offset, mm."
+          "description": "A distance mate's distance, a width mate's distance from its first width face (option distance), a slot mate's distance from the slot's end (option distance), or a profile-centre mate's offset, mm."
         },
         "angle_deg": {
           "type": "number",
@@ -303,11 +303,11 @@
         },
         "min_deg": {
           "type": "number",
-          "description": "A limit angle mate's lower limit, degrees."
+          "description": "A limit angle mate's or a hinge's lower angle limit, degrees."
         },
         "max_deg": {
           "type": "number",
-          "description": "A limit angle mate's upper limit, degrees."
+          "description": "A limit angle mate's or a hinge's upper angle limit, degrees."
         },
         "ratio": {
           "type": "number",
@@ -317,6 +317,14 @@
           "type": "number",
           "description": "A rack and pinion's or a screw's travel per turn, mm."
         },
+        "pinion_diameter_mm": {
+          "type": "number",
+          "description": "A rack and pinion's pinion pitch diameter, mm, when it was given by diameter (distance_per_turn_mm then reads pi times it)."
+        },
+        "reverse": {
+          "type": "boolean",
+          "description": "A gear, rack and pinion or screw mate's reverse: true when the coupled motion runs the other way."
+        },
         "option": {
           "type": "string",
           "enum": [
@@ -325,11 +333,11 @@
             "distance",
             "percent"
           ],
-          "description": "A width mate's option."
+          "description": "A width or slot mate's option."
         },
         "percent": {
           "type": "number",
-          "description": "A width mate's position as a percentage of its free travel (option percent)."
+          "description": "A width or slot mate's position as a percentage of its free travel (option percent)."
         },
         "lock_rotation": {
           "type": "boolean",

@@ -301,6 +301,13 @@ public sealed class MateFacts
 
     public double? DistancePerTurnMm { get; set; }
 
+    public double? PinionDiameterMm { get; set; }
+
+    public bool? Reverse { get; set; }
+
+    /// <summary>The definition's own scalar values as SOLIDWORKS gave them (diag.mechanical_mate reports them); null where none were read.</summary>
+    public string? Raw { get; set; }
+
     public WidthOption? Option { get; set; }
 
     public double? Percent { get; set; }

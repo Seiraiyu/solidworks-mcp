@@ -64,7 +64,7 @@ sealed partial class FakeAssembly
             Name = f.Name, Type = f.Type, SolidWorksType = f.SolidWorksType, Alignment = f.Alignment, Flipped = f.Flipped,
             DistanceMm = f.DistanceMm, AngleDeg = f.AngleDeg, Suppressed = f.Suppressed, Error = f.Error,
             Kind = f.Kind, MinMm = f.MinMm, MaxMm = f.MaxMm, MinDeg = f.MinDeg, MaxDeg = f.MaxDeg, Ratio = f.Ratio,
-            DistancePerTurnMm = f.DistancePerTurnMm, Option = f.Option, Percent = f.Percent, LockRotation = f.LockRotation,
+            DistancePerTurnMm = f.DistancePerTurnMm, PinionDiameterMm = f.PinionDiameterMm, Reverse = f.Reverse, Raw = f.Raw, Option = f.Option, Percent = f.Percent, LockRotation = f.LockRotation,
         };
         foreach (var side in m.Sides) copy.Entities.Add((side.Kind == ReferenceKind.Component ? side : side.Component?.Entity, side));
         return copy;
