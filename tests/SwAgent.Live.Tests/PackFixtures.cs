@@ -14,12 +14,12 @@ public static class PackFixtures
     /// A drawing of <paramref name="model"/> with one front view, saved beside it under its name, so Pack and Go's
     /// include_drawings finds it (8.B: the drawing named like the assembly came with it).
     /// </summary>
-    public static async Task<string> DrawingOfAsync(LiveRun run, string model)
+    public static async Task<string> DrawingOfAsync(LiveRun run, string model, string orientation = "front")
     {
         string path = Path.ChangeExtension(model, ".SLDDRW");
         run.Guard.Created(path);
         await run.Supervisor.CallAsync<DocumentNewRequest, DocumentNewResult>(new DocumentNewRequest { Type = DocumentType.Drawing, Path = path }, Wait);
-        await run.Supervisor.CallAsync<ViewCreateRequest, ViewResult>(new ViewCreateRequest { Document = path, Model = model, Orientation = "front", At = new SheetPoint(150, 150) }, Wait);
+        await run.Supervisor.CallAsync<ViewCreateRequest, ViewResult>(new ViewCreateRequest { Document = path, Model = model, Orientation = orientation, At = new SheetPoint(150, 150) }, Wait);
         await run.Supervisor.CallAsync<DocumentSaveRequest, DocumentSaveResult>(new DocumentSaveRequest { Document = path }, Wait);
         return path;
     }

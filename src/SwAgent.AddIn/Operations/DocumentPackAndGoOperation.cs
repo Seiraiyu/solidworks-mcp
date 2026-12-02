@@ -13,7 +13,7 @@ namespace SwAgent.AddIn.Operations;
 /// document.pack_and_go (design 1142, plan 12.D): a saved document and what it uses, copied into a folder by Pack and Go
 /// on the seam 8.B made. Every refusal is made before anything is written: the names come first. Checked on disk with
 /// PackAndGoCheck, and the originals' sizes and times read back. A failure deletes every file the call wrote.
-/// SOLIDWORKS 2027 marks a packed assembly, and its drawing with include_drawings, dirty (8.B, 12.D pass), and the API cannot
+/// SOLIDWORKS 2027 marks a packed assembly, and its drawing with include_drawings, dirty (8.B, 12.D passes), and the API cannot
 /// clear that; they are listed in marked_dirty, never
 /// saved or reloaded behind the user (Deviation 2, as export.flat_pattern does).
 /// </summary>

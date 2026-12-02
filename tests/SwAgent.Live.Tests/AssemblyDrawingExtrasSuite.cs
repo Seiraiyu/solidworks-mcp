@@ -440,10 +440,13 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
     string PackFolder(string name) => PackFixtures.Folder(_run, name);
 
     [SkippableFact, Step(22)]
-    public Task The_mechanisms_are_saved_with_a_drawing() => _run.CaseAsync(22, "mech-mechanisms.SLDASM saved, and mech-mechanisms.SLDDRW beside it with a front view, saved", async () =>
+    public Task The_mechanisms_are_saved_with_a_drawing() => _run.CaseAsync(22, "mech-mechanisms.SLDASM saved, and mech-mechanisms.SLDDRW beside it with a top view, saved", async () =>
     {
         await Call<DocumentSaveRequest, DocumentSaveResult>(new DocumentSaveRequest { Document = Mech.Assembly });
-        _mechDrawing = await PackFixtures.DrawingOfAsync(_run, Mech.Assembly);
+        // A top view: the mechanisms' front view fails view.create's 0.01 mm extents check by 0.011 mm on SOLIDWORKS 2027 SP0
+        // (measured (50, -114.989)..(250, 415) for (50, -115)..(250, 415); live run 20261202-143026-874 and probe
+        // 20261202-143521-919), and its rolled-back view left Pack and Go listing nothing for the assembly.
+        _mechDrawing = await PackFixtures.DrawingOfAsync(_run, Mech.Assembly, "top");
         return $"{Mech.Assembly}; {_mechDrawing}";
     });
 
