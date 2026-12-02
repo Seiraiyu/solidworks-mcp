@@ -75,7 +75,7 @@ public static class MateDrive
         return Unit(new Vector3(v.X - d * n.X, v.Y - d * n.Y, v.Z - d * n.Z));
     }
 
-    internal static Vector3 Unit(Vector3 v)
+    public static Vector3 Unit(Vector3 v)
     {
         double l = Math.Sqrt(Dot(v, v));
         if (!(l > 1e-12)) throw new SwAgentException(ErrorCode.InvalidArgument, "a drive direction or axis has no length");
@@ -84,5 +84,5 @@ public static class MateDrive
 
     static Vector3 Cross(Vector3 a, Vector3 b) => new Vector3(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
 
-    internal static double Dot(Vector3 a, Vector3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+    public static double Dot(Vector3 a, Vector3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
 }
