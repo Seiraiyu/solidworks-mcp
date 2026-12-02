@@ -177,7 +177,7 @@ public sealed class TableAddRevisionOperation : DrawingChangeOperation<TableAddR
         int recipe = TableCalls.Recipe(TableCallKind.Revision);
         int id = TableCalls.Ended(Services, drawing, _sheet, context, Name, () =>
         {
-            int added = drawing.AddRevision(_sheet, _name, _revision, request.Description, request.Date, request.Approved, recipe)
+            int added = drawing.AddRevision(_sheet, _name, _revision, recipe)
                 ?? throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS added no revision to {_name}", new JsonObject { ["table"] = _name, ["revision"] = _revision });
             tx.Edited(new ChangedItem { Name = _name + "@" + _sheet, Property = "revision", Before = last ?? "", After = _revision }, () =>
             {
@@ -187,6 +187,10 @@ public sealed class TableAddRevisionOperation : DrawingChangeOperation<TableAddR
                 bool back = before != null ? drawing.SetProperty(_property, before) : drawing.DeleteProperty(_property);
                 if (!back) throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not put the property {_property} back to {before ?? "none"}");
             });
+            // The row is recorded above before its cells are written, so a failure from here on deletes it (12.F review).
+            if (!drawing.WriteRevision(_sheet, _name, added, request.Description, request.Date, request.Approved))
+                throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS added revision {_revision} to {_name} (id {added}) but gives no row for it to write its cells; the row is deleted",
+                    new JsonObject { ["table"] = _name, ["revision"] = _revision, ["id"] = added });
             return added;
         });
         // Only when 12.F's pass found the property following after a rebuild: the drawing is rebuilt, never a model.

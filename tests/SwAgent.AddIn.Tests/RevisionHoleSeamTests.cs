@@ -15,7 +15,8 @@ public class RevisionHoleSeamTests : TablesTestBase
         Assert.Null(Drw.RevisionTableOf("Sheet1"));
         string name = Drw.InsertRevisionTable("Sheet1", null, TableAnchor.TopRight, 0)!;
         Assert.Equal(name, Drw.RevisionTableOf("Sheet1"));
-        int id = Drw.AddRevision("Sheet1", name, "A", "First issue", "2026-12-02", "SL", 0)!.Value;
+        int id = Drw.AddRevision("Sheet1", name, "A", 0)!.Value;
+        Assert.True(Drw.WriteRevision("Sheet1", name, id, "First issue", "2026-12-02", "SL"));
         var t = Drw.Tables("Sheet1").Single(x => x.Name == name);
         Assert.True(t.Revision);
         Assert.Equal("A", DrawingTables.Cell(t, t.Rows[0], TableRecipes.RevisionColumn));

@@ -45,8 +45,9 @@ internal sealed partial class SolidWorksDrawing
 
     // 12.F pass: recipe 0; it leaves nothing open (the symbol option needed no change); description, date and approved read
     // back as written, and with no date SOLIDWORKS writes today's (12/2/2026). The revision property is NOT updated (#97),
-    // and CurrentRevision lags after a row is deleted: callers check the rows read back.
-    public int? AddRevision(string sheet, string table, string revision, string? description, string? date, string? approved, int recipe)
+    // and CurrentRevision lags after a row is deleted: callers check the rows read back. The cells are written by
+    // WriteRevision, after the caller has recorded the row, so a failure writing them deletes it (12.F review).
+    public int? AddRevision(string sheet, string table, string revision, int recipe)
     {
         var t = TableNamed(sheet, table);
         if (!(t is IRevisionTableAnnotation rev)) return null;
@@ -63,18 +64,26 @@ internal sealed partial class SolidWorksDrawing
                 _doc.Extension.SetUserPreferenceToggle(TableRecipes.SymbolOnNewRevision, 0, false);
             }
             int id = rev.AddRevision(revision);
-            int row = rev.GetRowNumberForId(id);
-            if (row < 0) return null;
-            Write(t!, row, TableRecipes.RevisionDescription, description);
-            Write(t!, row, TableRecipes.RevisionDate, date);
-            Write(t!, row, TableRecipes.RevisionApproved, approved);
-            return id;
+            return id < 0 ? (int?)null : id;
         }
         finally
         {
             if (drawingWas is bool d) _doc.Extension.SetUserPreferenceToggle(TableRecipes.SymbolOnNewRevision, 0, d);
             _doc.ClearSelection2(true);
         }
+    }
+
+    public bool WriteRevision(string sheet, string table, int id, string? description, string? date, string? approved)
+    {
+        var t = TableNamed(sheet, table);
+        if (!(t is IRevisionTableAnnotation rev)) return false;
+        ShowSheet(sheet);
+        int row = rev.GetRowNumberForId(id);
+        if (row < 0) return false;
+        Write(t!, row, TableRecipes.RevisionDescription, description);
+        Write(t!, row, TableRecipes.RevisionDate, date);
+        Write(t!, row, TableRecipes.RevisionApproved, approved);
+        return true;
     }
 
     /// <summary>Writes <paramref name="text"/> into <paramref name="row"/>'s cell under the first column of <paramref name="type"/>; nothing when text is null or there is no such column.</summary>

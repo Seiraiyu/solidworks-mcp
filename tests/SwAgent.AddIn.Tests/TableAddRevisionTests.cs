@@ -129,4 +129,34 @@ public class TableAddRevisionTests : TablesTestBase
         Assert.Null(Sw.OpenCommandTitle);
         Assert.Equal(new[] { 0 }, Drw.EndCommands);
     }
+
+    [Fact]
+    public void A_cell_write_that_throws_deletes_the_row_SOLIDWORKS_added()
+    {
+        Drw.RevisionCellWriteFails = true;
+        Assert.ThrowsAny<System.Exception>(() => Add("First issue", "A"));
+        Assert.Empty(Drw.Tabled.Single().Rows);
+        Assert.Contains("delete revision 1", Drw.Calls);
+        Assert.DoesNotContain(Drw.Properties(), p => p.Name == "Revision");
+    }
+
+    [Fact]
+    public void A_row_SOLIDWORKS_gives_no_number_for_is_operation_failed_and_deleted()
+    {
+        Drw.RevisionRowNotFound = true;
+        var e = Fails(() => Add("First issue", "A"));
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.Empty(Drw.Tabled.Single().Rows);
+        Assert.Contains("delete revision 1", Drw.Calls);
+    }
+
+    [Fact]
+    public void The_row_is_added_before_its_cells_are_written()
+    {
+        Add("First issue", "A", "2026-12-02", "SL");
+        Assert.Equal(new[] { "revision 0" }, Drw.Recipes);
+        Assert.Contains("write revision 1", Drw.Calls);
+        var row = Drw.Tabled.Single().Rows.Single();
+        Assert.Equal(new[] { "", "A", "First issue", "2026-12-02", "SL" }, row.Cells);
+    }
 }

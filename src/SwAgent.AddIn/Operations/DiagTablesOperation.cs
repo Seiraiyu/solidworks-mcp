@@ -143,8 +143,9 @@ public sealed class DiagTablesOperation : Operation<DiagTablesRequest, DiagTable
         {
             if (preferences != null) result.Said.Add("preferences for the call: " + string.Join(", ", preferences.ReadBack(settings)));
             context.Log.Info($"{Name} revision: trying {result.Recipe} on {t.Name}: {revision}");
-            id = drawing.AddRevision(t.Sheet, t.Name, revision, request.Description, request.Date, request.Approved, request.Recipe);
+            id = drawing.AddRevision(t.Sheet, t.Name, revision, request.Recipe);
             result.Made = id != null;
+            if (id != null) result.Said.Add($"cells written: {drawing.WriteRevision(t.Sheet, t.Name, id.Value, request.Description, request.Date, request.Approved)}");
             Commands(drawing, t.Sheet, result, context);
         }
         if (preferences != null) result.Said.Add("preferences after: " + string.Join(", ", preferences.ReadBack(settings)));

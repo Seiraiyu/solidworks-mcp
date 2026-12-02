@@ -21,7 +21,7 @@ sealed partial class FakeDrawing
 
     public bool AddRevisionFails { get; set; }
 
-    /// <summary>When true, AddRevision adds the row but leaves its description cell empty.</summary>
+    /// <summary>When true, WriteRevision leaves the row's description cell empty.</summary>
     public bool RevisionDescriptionIgnored { get; set; }
 
     /// <summary>When true, the revision property does not follow the table.</summary>
@@ -70,7 +70,7 @@ sealed partial class FakeDrawing
         return t.Name;
     }
 
-    public int? AddRevision(string sheet, string table, string revision, string? description, string? date, string? approved, int recipe)
+    public int? AddRevision(string sheet, string table, string revision, int recipe)
     {
         Recipes.Add($"revision {recipe}");
         var t = Tabled.FirstOrDefault(x => x.Revision && x.Sheet == sheet && x.Name == table);
@@ -78,11 +78,32 @@ sealed partial class FakeDrawing
         if (t == null || AddRevisionFails) return null;
         DuringAddRevision?.Invoke();
         int id = ++_revisionIds;
-        t.Rows.Add(new TableRow { Cells = { "", revision, RevisionDescriptionIgnored ? "" : description ?? "", date ?? "2026-12-02", approved ?? "" } });
+        // SOLIDWORKS writes today's date into a new row (12.F pass); the other cells start empty.
+        t.Rows.Add(new TableRow { Cells = { "", revision, "", "2026-12-02", "" } });
         t.RevisionIds.Add(id);
         t.CurrentRevision = CurrentRevisionStuckAt ?? revision;
         if (!RevisionPropertyLags) Props[RevisionProperty()] = revision;
         return id;
+    }
+
+    /// <summary>When true, WriteRevision throws as a failed ITableAnnotation.set_Text would, after the row is added.</summary>
+    public bool RevisionCellWriteFails { get; set; }
+
+    /// <summary>When true, WriteRevision finds no row for the id (GetRowNumberForId answering -1).</summary>
+    public bool RevisionRowNotFound { get; set; }
+
+    public bool WriteRevision(string sheet, string table, int id, string? description, string? date, string? approved)
+    {
+        Calls.Add($"write revision {id}");
+        if (RevisionCellWriteFails) throw new System.Runtime.InteropServices.COMException("set_Text failed");
+        var t = Tabled.FirstOrDefault(x => x.Revision && x.Sheet == sheet && x.Name == table);
+        int at = t?.RevisionIds.IndexOf(id) ?? -1;
+        if (RevisionRowNotFound || at < 0) return false;
+        var cells = t!.Rows[at].Cells;
+        if (description != null && !RevisionDescriptionIgnored) cells[2] = description;
+        if (date != null) cells[3] = date;
+        if (approved != null) cells[4] = approved;
+        return true;
     }
 
     public bool DeleteRevision(string sheet, string table, int id)

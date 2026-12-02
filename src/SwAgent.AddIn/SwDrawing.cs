@@ -147,11 +147,18 @@ public interface ISwDrawing
 
     /// <summary>
     /// Adds a row to a revision table (IRevisionTableAnnotation.AddRevision(<paramref name="revision"/>), as revision recipe
-    /// <paramref name="recipe"/> says), then writes each of description, date and approved given into its row's cell of
-    /// that column type (ITableAnnotation.set_Text): its id, or null when SOLIDWORKS added none. The caller reads it back,
-    /// and applies any user preference the recipe needs (TableRecipes.SymbolPreferenceOff) around the call.
+    /// <paramref name="recipe"/> says): its id, or null when SOLIDWORKS added none. Nothing else is written, so the caller
+    /// records the row for rollback before its cells are (<see cref="WriteRevision"/>), and applies any user preference the
+    /// recipe needs (TableRecipes.SymbolPreferenceOff) around the call.
     /// </summary>
-    int? AddRevision(string sheet, string table, string revision, string? description, string? date, string? approved, int recipe);
+    int? AddRevision(string sheet, string table, string revision, int recipe);
+
+    /// <summary>
+    /// Writes each of description, date and approved given into the cell of that column type on revision <paramref name="id"/>'s
+    /// row (IRevisionTableAnnotation.GetRowNumberForId, ITableAnnotation.set_Text): false when SOLIDWORKS gives no row for
+    /// the id. The caller reads it back.
+    /// </summary>
+    bool WriteRevision(string sheet, string table, int id, string? description, string? date, string? approved);
 
     /// <summary>Deletes a revision table's row by its id, with its symbols (DeleteRevision(id, true)); false when SOLIDWORKS refused.</summary>
     bool DeleteRevision(string sheet, string table, int id);
