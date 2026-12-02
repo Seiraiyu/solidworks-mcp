@@ -96,17 +96,17 @@ public sealed class ViewAuxiliaryOperation : DrawingChangeOperation<ViewAuxiliar
         string described = EntityFilter.Describe(info);
         ViewCuts.Show(drawing, parent.Sheet);
         context.Log.Info($"view.auxiliary: {ViewExtraRecipes.Say(ViewExtraKind.Auxiliary, recipe)}; {_parent} square to the {described}, at {_at}, aligned {_aligned}, flip {_flip}, label {label}");
-        string name = drawing.AuxiliaryView(_parent, edge.Entity, _at, _aligned, label, _flip, recipe)
-            ?? throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS made no auxiliary view of {_parent} square to the {described}; nothing was left on the drawing", new JsonObject { ["parent"] = _parent });
-        MadeView(doc, drawing, tx, name);
         // SOLIDWORKS 2027 leaves its Auxiliary View command open after CreateAuxiliaryViewAt2, and an open command is the
-        // user's to every later call (extras live run 20261202-155514-769): end it, as ViewExtraRecipes says.
-        foreach (int end in ViewExtraRecipes.EndCommand())
+        // user's to every later call (extras live run 20261202-155514-769). It is ended on every path, as the table calls
+        // do (#100): after a view is made, and also when SOLIDWORKS made none or recording it failed, before the failure
+        // reaches the rollback. It is ended against the parent, the view that exists whatever was made, on its sheet.
+        string name = TableCalls.Ended(Services, drawing, _parent, context, Name, () =>
         {
-            if (!(Services.SolidWorks.OpenCommand() is string open)) break;
-            context.Log.Info($"view.auxiliary: '{open}' left open after {name} was made; {ViewExtraRecipes.SayEndCommand(end)}");
-            drawing.EndCommand(name, end);
-        }
+            string made = drawing.AuxiliaryView(_parent, edge.Entity, _at, _aligned, label, _flip, recipe)
+                ?? throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS made no auxiliary view of {_parent} square to the {described}; nothing was left on the drawing", new JsonObject { ["parent"] = _parent });
+            MadeView(doc, drawing, tx, made);
+            return made;
+        });
         // Put it where asked, as view.detail does: SOLIDWORKS keeps an aligned view on its projection line, so only its
         // distance along that line is moved; one not aligned is moved to at.
         if (drawing.ReadView(name) is ViewFacts made)

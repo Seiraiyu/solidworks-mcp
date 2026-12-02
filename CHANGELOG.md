@@ -264,6 +264,12 @@ the new add-in.
 - For contributors: some tests fail now and then in CI (#34, #48, #84); a rerun passes. The released binaries are not
   affected.
 
+### Fixed before release
+
+- `sw_view_auxiliary` ends the Auxiliary View command SOLIDWORKS can leave open on every path, also when SOLIDWORKS
+  makes no view, so a failed call no longer leaves later calls refused as the user's; a command that stays open is
+  named in the error (`command_open`) (#100).
+
 ## 0.5.0 (2026-11-28)
 
 The SOLIDWORKS 2027 release: solidworks-mcp now runs on SOLIDWORKS 2027, on any service pack, and no longer on
