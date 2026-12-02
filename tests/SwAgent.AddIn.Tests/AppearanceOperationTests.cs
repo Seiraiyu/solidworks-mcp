@@ -300,4 +300,49 @@ public class AppearanceOperationTests : DocumentTestBase
         Assert.Equal(ErrorCode.Busy, Fails(() => Set(null, "#3366CC")).Code);
         Assert.Empty(_part.AppearanceCalls);
     }
+
+    AppearanceChangeResult Clear(AppearanceTarget? target, List<string>? configurations = null) =>
+        Run(new AppearanceClearOperation(Services), new AppearanceClearRequest { Document = Block, Target = target, Configurations = configurations });
+
+    [Fact]
+    public void A_face_cleared_shows_its_features_colour_again()
+    {
+        _part.OwnAppearanceIs(Subject(_boss, AppearanceTargetKind.Feature), "Default", Green);
+        _part.OwnAppearanceIs(Subject(Face(0), AppearanceTargetKind.Face), "Default", Red);
+        var r = Clear(Target(AppearanceTargetKind.Face, reference: Ref(Face(0))));
+        Assert.Equal($"clear {FakeDocument.KeyOf(Face(0))} Default", Assert.Single(_part.AppearanceCalls));
+        var d = r.Appearances.Single(a => a.Configuration == "Default");
+        Assert.Equal(("#00FF00", AppearanceSource.Inherited), (d.Colour, d.Source));
+        var changed = Assert.Single(r.Change.Changed);
+        Assert.Equal(("a face of Boss-Extrude1 (Default)", "#FF0000, transparency 0", ""), (changed.Name, changed.Before, changed.After));
+    }
+
+    [Fact]
+    public void Nothing_of_its_own_clears_nothing()
+    {
+        var r = Clear(Target(AppearanceTargetKind.Feature, "Boss-Extrude1"));
+        Assert.Empty(_part.AppearanceCalls);
+        Assert.Empty(r.Change.Changed);
+        Assert.Equal(2, r.Appearances.Count);
+    }
+
+    [Fact]
+    public void A_clear_SOLIDWORKS_refuses_puts_back_what_was_cleared_before_it()
+    {
+        _part.OwnAppearanceIs(AppearanceSubject.Document, "Default", Red);
+        _part.ClearRefused = true;
+        var e = Fails(() => Clear(null));
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.Equal(Red, ((ISwDocument)_part).OwnAppearance(AppearanceSubject.Document, "Default"));
+    }
+
+    [Fact]
+    public void A_clear_SOLIDWORKS_ignores_fails_the_check_and_is_put_back()
+    {
+        _part.OwnAppearanceIs(Subject(_boss, AppearanceTargetKind.Feature), "Long", Red);
+        _part.AppearanceIgnored = true;
+        var e = Fails(() => Clear(Target(AppearanceTargetKind.Feature, "Boss-Extrude1"), new List<string> { "Long" }));
+        Assert.Equal(("appearance_cleared", (object?)"Long"), (e.Error.Details!["check"], e.Error.Details!["configuration"]));
+        Assert.Equal(Red, ((ISwDocument)_part).OwnAppearance(Subject(_boss, AppearanceTargetKind.Feature), "Long"));
+    }
 }

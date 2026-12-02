@@ -290,3 +290,65 @@ public sealed class AppearanceSetOperation : ModelChangeOperation<AppearanceSetR
         }
     }
 }
+
+/// <summary>
+/// appearance.clear (design 1123, Appearances; plan 9.D): removes a target's own appearance where it has one, so it
+/// shows what is beneath it. Recorded before SOLIDWORKS' answer is looked at, so a refusal that removed some of it
+/// still puts it back; checked by the target having none of its own in each configuration it had one in.
+/// </summary>
+public sealed class AppearanceClearOperation : ModelChangeOperation<AppearanceClearRequest, AppearanceChangeResult>
+{
+    AppearanceSubject _subject = AppearanceSubject.Document;
+    List<string> _cleared = new List<string>();
+    string _active = "";
+    string _label = "";
+
+    public AppearanceClearOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string? DocumentOf(AppearanceClearRequest request) => request.Document;
+
+    protected override bool TakesAssemblies => true;
+
+    protected override AppearanceChangeResult Change(ISwDocument doc, AppearanceClearRequest request, ModelTransaction tx, IOperationContext context)
+    {
+        var subject = _subject = AppearanceScopes.Find(Services, doc, request.Target);
+        var configurations = AppearanceScopes.Configurations(doc, subject, request.Configurations);
+        _active = doc.ActiveConfiguration();
+        string label = _label = AppearanceScopes.Label(doc, subject);
+        var had = new Dictionary<string, double[]>(StringComparer.Ordinal);
+        foreach (string c in configurations)
+        {
+            if (doc.OwnAppearance(subject, c) is double[] own) had[c] = own;
+        }
+        _cleared = configurations.Where(had.ContainsKey).ToList();
+        foreach (var group in AppearanceScopes.Groups(_cleared, _active, c => AppearanceScopes.Key(had[c])))
+        {
+            var own = had[group[0]];
+            bool done = doc.ClearAppearance(subject, group);
+            tx.Edited(new ChangedItem { Name = $"{label} ({string.Join(", ", group)})", Property = "appearance", Before = Colour.Describe(own), After = "" },
+                () => doc.SetAppearance(subject, group, own));
+            if (!done)
+            {
+                throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not remove the appearance of {label} in {string.Join(", ", group)}",
+                    new JsonObject { ["configurations"] = group.Select(g => (object?)g).ToList() });
+            }
+        }
+        context.Log.Info($"appearance.clear: {label} of {doc.Info().Title} in {(_cleared.Count == 0 ? "no configuration (it had none of its own)" : string.Join(", ", _cleared))}");
+        return new AppearanceChangeResult { Appearances = configurations.Select(c => AppearanceScopes.Entry(Services, doc, subject, c)).ToList() };
+    }
+
+    /// <summary>The target has none of its own in each configuration cleared; the active configuration is still active.</summary>
+    protected override void Check(ISwDocument doc, AppearanceClearRequest request, AppearanceChangeResult result)
+    {
+        AppearanceScopes.RequireActive(doc, _active);
+        foreach (string c in _cleared)
+        {
+            if (!(doc.OwnAppearance(_subject, c) is double[] still)) continue;
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"{_label} still has its own appearance in {c} ({Colour.Describe(still)}) after it was cleared",
+                new JsonObject { ["check"] = "appearance_cleared", ["configuration"] = c, ["measured"] = Colour.Describe(still) });
+        }
+    }
+}
