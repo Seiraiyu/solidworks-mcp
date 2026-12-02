@@ -124,7 +124,7 @@ public sealed partial class ModelIoSuite
     }));
 
     [SkippableFact, Step(11)]
-    public Task The_blocks_IGES_comes_back_as_one_solid() => _run.CaseAsync(11, "the block written as IGES through api.call (SaveAs4, a copy), file.import of it: one solid knitted from the file's surfaces, the block's volume within 0.01 mm³; closed, discarded", () => ClosingImports(async () =>
+    public Task The_blocks_IGES_comes_back_as_one_solid() => _run.CaseAsync(11, "the block written as IGES through api.call (SaveAs4, a copy), file.import of it: one solid knitted from the file's surfaces, the block's volume within 1e-5 of it (IGES surfaces are not exact); closed, discarded", () => ClosingImports(async () =>
     {
         await _run.RequireOnlyOwnDocumentsAsync();
         string iges = Scratch("block-export.igs");
@@ -141,9 +141,13 @@ public sealed partial class ModelIoSuite
         var result = await Import("import_iges", new FileImportRequest { Path = iges });
         Assert.Equal(ImportFormat.Iges, result.Format);
         Assert.Equal(1, result.SolidBodies);
-        Assert.Equal(await Volume(Block), result.VolumeMm3, 2);
+        // 10.B live run, SOLIDWORKS 2027 SP0: 46429.335 mm³ for the block's 46429.204 (2.8e-6), the hole's cylinder refitted
+        // through IGES; the STEP of case 10 is exact. 1e-5 of the volume is well above that and far below a lost feature.
+        double block = await Volume(Block);
+        Assert.True(Math.Abs(result.VolumeMm3 - block) <= 1e-5 * block, $"the IGES import's volume {result.VolumeMm3:0.###} mm³ is not within 1e-5 of the block's {block:0.###} mm³");
+        Made["iges_volume_error"] = ((result.VolumeMm3 - block) / block).ToString("0.0e0", CultureInfo.InvariantCulture);
         await Discard(result.Document.Title);
-        return Said(result);
+        return Said(result) + $"; volume {result.VolumeMm3 - block:+0.###;-0.###} mm³ from the block's ({Made["iges_volume_error"]})";
     }));
 
     [SkippableFact, Step(12)]
