@@ -67,7 +67,7 @@ public abstract class AdvancedMateOperation<TRequest> : AssemblyChangeOperation<
         if (owners.Count < 2)
             throw MateRequests.Invalid(all[all.Count - 1].Field, $"every side belongs to {(owners[0].Length == 0 ? "the assembly" : all[0].Side.Info.Component)}; a mate joins two components (or a component and the assembly)");
         string? refusal = Refusal(request, Infos(groups));
-        if (refusal != null) throw new SwAgentException(ErrorCode.InvalidArgument, refusal, new JsonObject { ["field"] = groups[0][0].Field });
+        if (refusal != null) throw new SwAgentException(ErrorCode.InvalidArgument, refusal, new JsonObject { ["field"] = refusal.StartsWith("tab", StringComparison.Ordinal) ? groups[1][0].Field : groups[0][0].Field });
         string? name = NameOf(request);
         if (name != null && asm.MateByName(name) != null) throw MateRequests.Invalid("/name", $"{doc.Info().Title} already has a mate named {name}");
 
