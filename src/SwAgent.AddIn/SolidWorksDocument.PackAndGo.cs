@@ -20,7 +20,7 @@ internal sealed partial class SolidWorksDocument
     // 12.D diagnostic pass: nothing went dirty after listing; after writing, an assembly packed with include_drawings and its drawing both went clean->dirty (a drawing or a part packed alone dirtied nothing).
     // 12.D diagnostic pass: copies are written from memory (an unsaved cut was in the copy); the originals' bytes and write times are unchanged; parts are copied byte for byte, assemblies and drawings rewritten.
     // 12.D diagnostic pass: 0.73 s for 6 files (0.3-0.7 s each pack).
-    // 12.D diagnostic pass: FlattenToSingleFolder = false alone puts each copy under folder\<its full source path without the drive> (FullStructure), so flatten off asks for MinimalFolders instead.
+    // 12.D diagnostic pass: FlattenToSingleFolder = false alone puts each copy under folder\<its full source path without the drive> (FullStructure), and FolderStructureOption = MinimalFolders (1) changed nothing (extra pass, run 20261202-142415-109: top\, top\sub\ and side\ all landed under folder\<full path>; the copy opened with nothing missing). document.pack_and_go therefore refuses flatten: false.
     public PackAndGoOutcome PackAndGo(PackAndGoSpec spec)
     {
         var pack = Prepared(spec);
@@ -44,8 +44,6 @@ internal sealed partial class SolidWorksDocument
         pack.IncludeToolboxComponents = spec.IncludeToolbox;
         pack.IncludeSuppressed = true;
         pack.FlattenToSingleFolder = spec.Flatten;
-        // swPackAndGoFolderOptions_e, an int flag: SingleFolder (0) or MinimalFolders (1), never FullStructure (2) (12.D pass).
-        pack.FolderStructureOption = spec.Flatten ? 0 : 1;
         if (!pack.SetSaveToName(true, spec.Folder))
             throw new SwAgentException(ErrorCode.ApiError, $"SOLIDWORKS' Pack and Go refused the folder {spec.Folder} (IPackAndGo.SetSaveToName)");
         if (spec.Prefix.Length > 0) pack.AddPrefix = spec.Prefix;
