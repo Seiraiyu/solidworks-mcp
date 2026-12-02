@@ -56,6 +56,12 @@ sealed partial class FakeDocument
         return editor.Sketch;
     }
 
+    public void RenameSketch(object sketch, string name)
+    {
+        if (RenameFails) throw new SwAgentException(ErrorCode.ApiError, "SOLIDWORKS did not rename the sketch");
+        RenameFeature((FakeEntity)sketch, name);
+    }
+
     /// <summary>The ENTITIES section's entities as (type, first value of each group code), numbers only.</summary>
     static IEnumerable<(string Type, Dictionary<int, double> Codes)> DxfEntities(string text)
     {

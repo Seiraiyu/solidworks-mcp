@@ -63,18 +63,7 @@ public sealed class SketchImportDxfOperation : ModelChangeOperation<SketchImport
             doc.DeleteFeature(sketch);
             doc.Rebuild(false);
         });
-        if (request.Name != null)
-        {
-            var editor = doc.EditSketch(sketch);
-            try
-            {
-                editor.Rename(request.Name);
-            }
-            finally
-            {
-                editor.Close();
-            }
-        }
+        if (request.Name != null) doc.RenameSketch(sketch, request.Name);
         var contents = doc.ReadSketch(sketch);
         made.Name = contents.Name;
         var measured = DxfSketchCheck.Measure(Segments(contents));

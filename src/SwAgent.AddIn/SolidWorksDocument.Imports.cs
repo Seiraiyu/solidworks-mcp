@@ -65,6 +65,13 @@ internal sealed partial class SolidWorksDocument
         }
     }
 
+    public void RenameSketch(object sketch, string name)
+    {
+        var feature = (IFeature)sketch;
+        feature.Name = name;
+        if (feature.Name != name) throw new SwAgentException(ErrorCode.ApiError, $"SOLIDWORKS did not rename {feature.Name} to {name}");
+    }
+
     static int LengthUnit(DxfUnits units) => units switch
     {
         DxfUnits.Cm => (int)swLengthUnit_e.swCM,

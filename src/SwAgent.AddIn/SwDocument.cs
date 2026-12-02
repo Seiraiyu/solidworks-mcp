@@ -178,6 +178,12 @@ public interface ISwDocument
     /// </summary>
     object? InsertDxf(object planeOrFace, string path, DxfUnits units, Point2 origin);
 
+    /// <summary>
+    /// Renames a sketch feature without opening it (sketch.import_dxf): IFeature.Name, read back. On SOLIDWORKS 2027 SP0
+    /// EditSketch did not open the sketch InsertDwgOrDxfFile2 made (10.B live run). api_error when the name did not take.
+    /// </summary>
+    void RenameSketch(object sketch, string name);
+
     /// <summary>Every dimension of <paramref name="feature"/> (a feature or sketch), or of every feature in tree order when null.</summary>
     System.Collections.Generic.IReadOnlyList<DimensionRecord> Dimensions(object? feature);
 

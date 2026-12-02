@@ -45,6 +45,17 @@ public class SketchImportDxfTests : DocumentTestBase
     }
 
     [Fact]
+    public void The_name_is_given_without_opening_the_sketch()
+    {
+        // 10.B live run, SOLIDWORKS 2027 SP0: EditSketch did not open the sketch InsertDwgOrDxfFile2 made.
+        var doc = Plate();
+        doc.EditSketchFails = true;
+        var result = Import(new SketchImportDxfRequest { Path = Dxf("plate.dxf", 4), On = "front", Name = "PlateMm" });
+        Assert.Equal("PlateMm", result.Sketch.Name);
+        Assert.Equal("PlateMm", result.Change.Created.Single().Name);
+    }
+
+    [Fact]
     public void An_inch_DXF_is_read_in_inches_and_moved_by_origin()
     {
         var doc = Plate();
