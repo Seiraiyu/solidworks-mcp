@@ -153,6 +153,10 @@ public static class EquationScopes
                 new JsonObject { ["check"] = "driven_dimension", ["dimension"] = target, ["expected"] = expected.Value, ["measured"] = d.Value });
         }
     }
+
+    /// <summary>The equation that drives this dimension in the active configuration, or null.</summary>
+    public static EquationFacts? Driving(ISwDocument doc, string fullName) =>
+        doc.Equations().Equations.FirstOrDefault(e => !e.GlobalVariable && !e.Suppressed && EquationText.SameTarget(EquationText.TargetOf(e.Text), fullName));
 }
 
 public sealed class EquationListOperation : Operation<EquationListRequest, EquationListResult>
