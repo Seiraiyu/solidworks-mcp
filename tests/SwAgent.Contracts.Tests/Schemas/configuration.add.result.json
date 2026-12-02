@@ -98,7 +98,8 @@
                   "sheet",
                   "view",
                   "annotation",
-                  "table"
+                  "table",
+                  "body"
                 ],
                 "description": "What it is: feature, sketch, sketch_entity, sketch_point, dimension, plane, axis or point; component or mate in an assembly; sheet or view on a drawing."
               },
@@ -212,6 +213,18 @@
           "type": "number",
           "description": "Volume of the solid bodies after the change, mm³."
         },
+        "surface_bodies_before": {
+          "type": "integer",
+          "description": "Surface bodies before the change (0 in an assembly)."
+        },
+        "surface_bodies_after": {
+          "type": "integer",
+          "description": "Surface bodies after the change (0 in an assembly)."
+        },
+        "surface_area_after_mm2": {
+          "type": "number",
+          "description": "The total area of the surface bodies after the change, mm²."
+        },
         "box": {
           "type": "object",
           "properties": {
@@ -280,7 +293,10 @@
         "bodies_before",
         "bodies_after",
         "volume_before_mm3",
-        "volume_after_mm3"
+        "volume_after_mm3",
+        "surface_bodies_before",
+        "surface_bodies_after",
+        "surface_area_after_mm2"
       ],
       "additionalProperties": false,
       "description": "The evidence: the active configuration before and after, and the part or assembly rebuilt."

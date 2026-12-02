@@ -88,7 +88,8 @@
             "sheet",
             "view",
             "annotation",
-            "table"
+            "table",
+            "body"
           ],
           "description": "What it is."
         },
@@ -309,7 +310,8 @@
             "sheet",
             "view",
             "annotation",
-            "table"
+            "table",
+            "body"
           ],
           "description": "What it is."
         },

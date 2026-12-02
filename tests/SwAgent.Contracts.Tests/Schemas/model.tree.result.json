@@ -99,7 +99,8 @@
               "sheet",
               "view",
               "annotation",
-              "table"
+              "table",
+              "body"
             ],
             "description": "feature, sketch, plane, axis or point."
           },
