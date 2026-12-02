@@ -204,6 +204,44 @@ public class FileImportOperationTests : DocumentTestBase
         Assert.Equal(2, Import(new FileImportRequest { Path = Step("pair.step", solids: 2, occurrences: 2) }).Components);
     }
 
+    /// <summary>
+    /// An imported pair whose new parts SOLIDWORKS gave the path of an unrelated file of the same name, never saved there
+    /// (10.B live run, 2027 SP0: "block" pointed at another run's block.SLDPRT while dirty and unsaved).
+    /// </summary>
+    FileImportResult ImportPairWithForeignPaths()
+    {
+        Sw.ImportWith = _ =>
+        {
+            var asm = Imports.Assembly("pair", components: 2);
+            foreach (var part in asm.Asm!.Items.Select(c => c.Model).OfType<FakeDocument>())
+                part.Document.Path = Path.Combine(Path.GetTempPath(), "someone-elses", part.Document.Title + ".SLDPRT");
+            return new OpenOutcome(asm, 0, 0);
+        };
+        return Import(new FileImportRequest { Path = Step("pair.step", solids: 2, occurrences: 2) });
+    }
+
+    DocumentSaveResult SaveAs(string document, string path) =>
+        Run(new DocumentSaveAsOperation(Services), new DocumentSaveAsRequest { Document = document, Path = path });
+
+    [Fact]
+    public void An_imported_assemblys_parts_count_as_never_saved_whatever_path_SOLIDWORKS_gives_them()
+    {
+        ImportPairWithForeignPaths();
+        var e = Fails(() => SaveAs("pair", PathOf("pair.SLDASM")));
+        Assert.Equal(ErrorCode.InvalidArgument, e.Code);
+        Assert.Contains("pair_part1, pair_part2", e.Message);
+        Assert.False(File.Exists(PathOf("pair.SLDASM")));
+    }
+
+    [Fact]
+    public void Once_the_agent_saves_the_imported_parts_the_assembly_saves()
+    {
+        ImportPairWithForeignPaths();
+        SaveAs("pair_part1", PathOf("pair_part1.SLDPRT"));
+        SaveAs("pair_part2", PathOf("pair_part2.SLDPRT"));
+        Assert.Equal(PathOf("pair.SLDASM"), SaveAs("pair", PathOf("pair.SLDASM")).Path);
+    }
+
     [Fact]
     public void A_shared_part_with_fewer_bodies_than_the_file_still_fails()
     {

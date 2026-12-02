@@ -20,6 +20,7 @@ public sealed class AgentRuntime
         Events = new EventHub(log, UtcNow);
         Renames = new RenameMap();
         Owned = new OwnedDocuments();
+        ImportedParts = new ImportedParts();
     }
 
     public string AddinVersion { get; }
@@ -49,6 +50,9 @@ public sealed class AgentRuntime
 
     /// <summary>The documents the connected client opened or created; cleared when it disconnects.</summary>
     public OwnedDocuments Owned { get; }
+
+    /// <summary>The parts file.import made for an assembly and the agent has not saved yet; kept for the add-in's load.</summary>
+    public ImportedParts ImportedParts { get; }
 
     /// <summary>
     /// A document is open under <paramref name="key"/>, freshly opened or created: references to that key name it (any

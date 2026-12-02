@@ -516,7 +516,7 @@ public sealed class DocumentSaveAsOperation : Operation<DocumentSaveAsRequest, D
         var doc = DocumentLocator.Find(_services.SolidWorks, request.Document);
         var info = doc.Info();
         PlatformGuard.RefuseSave(info, "document.save_as of a platform document is not known to stay local, so it is refused");
-        RefuseNeverSavedParts(doc, info);
+        RefuseNeverSavedParts(doc, info, _services.Runtime.ImportedParts);
         string extension = info.Type switch
         {
             DocumentType.Assembly => ".SLDASM",
@@ -541,6 +541,7 @@ public sealed class DocumentSaveAsOperation : Operation<DocumentSaveAsRequest, D
                 new JsonObject { ["path"] = path });
         }
         _services.Runtime.DocumentRenamed(oldKey, path);
+        _services.Runtime.ImportedParts.Remove(info.Title);
         return result;
     }
 
@@ -549,13 +550,14 @@ public sealed class DocumentSaveAsOperation : Operation<DocumentSaveAsRequest, D
 
     /// <summary>
     /// Design 1125, Import: an imported assembly's parts are new documents that have never been saved, and saving the
-    /// assembly first would have SOLIDWORKS ask where to put them. Refused, naming them, before anything is saved.
+    /// assembly first would have SOLIDWORKS ask where to put them. Refused, naming them, before anything is saved. A part
+    /// file.import made counts as never saved until the agent saves it, whatever path SOLIDWORKS gives it (10.B live run).
     /// </summary>
-    static void RefuseNeverSavedParts(ISwDocument doc, DocumentInfo info)
+    static void RefuseNeverSavedParts(ISwDocument doc, DocumentInfo info, ImportedParts imported)
     {
         if (info.Type != DocumentType.Assembly || !(doc.Assembly() is ISwAssembly asm)) return;
         var never = asm.Components(false).Select(asm.ModelOf).OfType<ISwDocument>().Select(m => m.Info())
-            .Where(m => m.Path == null).Select(m => m.Title).Distinct(StringComparer.Ordinal).ToList();
+            .Where(m => m.Path == null || imported.Contains(m.Title)).Select(m => m.Title).Distinct(StringComparer.Ordinal).ToList();
         if (never.Count == 0) return;
         throw new SwAgentException(ErrorCode.InvalidArgument,
             $"{info.Title} uses {never.Count} part(s) that have never been saved ({string.Join(", ", never)}), which SOLIDWORKS would ask where to save. " +

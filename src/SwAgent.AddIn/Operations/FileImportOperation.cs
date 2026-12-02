@@ -81,7 +81,9 @@ public sealed class FileImportOperation : Operation<FileImportRequest, FileImpor
         {
             Check(doc, expected, result);
             if (saveAs != null) Save(doc, expected.Type, saveAs, folder!, result, context);
-            else result.Advice = expected.Type == DocumentType.Assembly
+            else if (expected.Type == DocumentType.Assembly)
+                foreach (var part in Parts(doc)) _services.Runtime.ImportedParts.Add(part.Info().Title);
+            if (saveAs == null) result.Advice = expected.Type == DocumentType.Assembly
                 ? $"Not saved. Save each component's part with document.save_as (by its title: {string.Join(", ", Parts(doc).Select(p => p.Info().Title))}) before the assembly; or import again with save_as and folder"
                 : "Not saved. Save it with document.save_as and a .SLDPRT path";
         }
