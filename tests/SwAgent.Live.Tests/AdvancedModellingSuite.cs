@@ -162,8 +162,8 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
         var after = await Bodies();
         Near(8000 - Math.PI * 9 * 20, after.Bodies.Single(x => Math.Abs(x.Centroid.X - b.Centroid.X) > 1).VolumeMm3!.Value, "A after the scoped cut");
         Near(8000, after.Bodies.Single(x => Math.Abs(x.Centroid.X - b.Centroid.X) < 1e-3).VolumeMm3!.Value, "B after the scoped cut", 1e-9);
+        // Deleting the cut deletes the sketch it absorbed too (11.A's live run), so the hole's sketch is gone with it.
         await Undo(cut.Feature.Name!);
-        await Call<FeatureDeleteRequest, FeatureDeleteResult>(new FeatureDeleteRequest { Document = _cubes, Features = new List<string> { hole.Sketch.Name } });
         return string.Join("; ", cut.Checks);
     });
 

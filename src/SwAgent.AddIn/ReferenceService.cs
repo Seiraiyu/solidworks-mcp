@@ -141,6 +141,8 @@ public sealed class ReferenceService
     /// <summary>
     /// A reference to a body of <paramref name="doc"/> (design 1135, Bodies): its block holds SOLIDWORKS' persistent id of
     /// the body when SOLIDWORKS gives one, else the body's name (<see cref="BodyIds"/>); described as "body name".
+    /// 11.A's live run on 2027 SP0: SOLIDWORKS gives bodies persistent ids (a reference of 219 characters), and they
+    /// resolve after a forced rebuild (cases 2 and 3), so the name fallback is for bodies SOLIDWORKS gives none.
     /// </summary>
     public string IssueBody(ISwDocument doc, object body, string name)
     {
