@@ -81,4 +81,135 @@ public class EquationOperationTests : DocumentTestBase
         _part.EquationFile = PathOf("block-equations.txt");
         Assert.Equal(PathOf("block-equations.txt"), List().LinkedFile);
     }
+
+    EquationChangeResult Set(params (string Target, string Expression, string[]? Configurations)[] items) =>
+        Run(new EquationSetOperation(Services), new EquationSetRequest
+        {
+            Document = Block,
+            Equations = items.Select(i => new EquationValue { Target = i.Target, Expression = i.Expression, Configurations = i.Configurations?.ToList() }).ToList(),
+        });
+
+    [Fact]
+    public void Replacing_a_global_variable_drives_its_dimension_and_reports_it_before_and_after()
+    {
+        var r = Set(("Width", "60mm", null));
+        Assert.Equal(60, D1);
+        var dim = Assert.Single(r.Dimensions);
+        Assert.Equal(("D1@Boss-Extrude1", "mm", 40.0, 60.0), (dim.Name, dim.Unit, dim.Before!.Value, dim.After!.Value));
+        var changed = Assert.Single(r.Change.Changed);
+        Assert.Equal(("Width", "equation", "\"Width\" = 40mm", "\"Width\" = 60mm"), (changed.Name, changed.Property, changed.Before, changed.After));
+        Assert.Equal(new[] { "set 0 \"Width\" = 60mm", "solve" }, _part.EquationCalls);
+        Assert.Contains(false, _part.Rebuilds);
+        Assert.Equal(60, r.Equations[1].Value);
+    }
+
+    [Fact]
+    public void New_equations_are_added_at_the_end_and_drive_their_dimensions()
+    {
+        var r = Set(("Height", "20mm", null), ("D2@Boss-Extrude1", "5deg", null));
+        Assert.Equal(new[] { "Width", "D1@Boss-Extrude1", "Boss-Extrude1", "Height", "D2@Boss-Extrude1" }, r.Equations.Select(e => e.Target));
+        Assert.Equal(EquationKind.GlobalVariable, r.Equations[3].Kind);
+        var d2 = r.Dimensions.Single(d => d.Name == "D2@Boss-Extrude1");
+        Assert.Equal(("deg", 3.0, 5.0), (d2.Unit, d2.Before!.Value, d2.After!.Value));
+        Assert.Equal(new[] { ("Height", ""), ("D2@Boss-Extrude1", "") }, r.Change.Changed.Select(c => (c.Name, c.Before)));
+    }
+
+    [Fact]
+    public void A_target_is_matched_in_any_case_and_keeps_its_spelling()
+    {
+        Set(("width", "50mm", null));
+        Assert.Equal("set 0 \"Width\" = 50mm", _part.EquationCalls[0]);
+        Assert.Equal(50, D1);
+    }
+
+    [Fact]
+    public void Bad_requests_are_refused_before_anything_is_written()
+    {
+        _part.AddFeature("Fillet1", "Fillet");
+        Assert.Equal("equations", Fails(() => Run(new EquationSetOperation(Services), new EquationSetRequest { Document = Block })).Error.Details!["field"]);
+        Assert.Equal("/equations/0/target", Fails(() => Set(("\"Width\"", "1mm", null))).Error.Details!["field"]);
+        Assert.Equal("/equations/0/expression", Fails(() => Set(("Width", " ", null))).Error.Details!["field"]);
+        Assert.Equal("/equations/1/target", Fails(() => Set(("Width", "1mm", null), ("WIDTH", "2mm", null))).Error.Details!["field"]);
+        var dim = Fails(() => Set(("D9@Nope", "1mm", null)));
+        Assert.Equal("D9@Nope", dim.Error.Details!["dimension"]);
+        Assert.Contains("model.dimensions", dim.Error.Message);
+        Assert.Contains("is a feature", Fails(() => Set(("Fillet1", "\"suppressed\"", null))).Error.Message);
+        Assert.Empty(_part.EquationCalls);
+    }
+
+    [Fact]
+    public void Equations_linked_to_a_file_are_not_changed()
+    {
+        _part.EquationFile = PathOf("block-equations.txt");
+        var e = Fails(() => Set(("Width", "60mm", null)));
+        Assert.Equal(ErrorCode.InvalidArgument, e.Code);
+        Assert.Equal(PathOf("block-equations.txt"), e.Error.Details!["linked_file"]);
+        Assert.Empty(_part.EquationCalls);
+    }
+
+    [Fact]
+    public void A_refused_equation_rolls_back_what_was_written_before_it()
+    {
+        _part.EquationRefused = "Nope";
+        var e = Fails(() => Set(("Width", "60mm", null), ("Depth", "\"Nope\"", null)));
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.Contains("Width", (List<object?>)e.Error.Details!["rolled_back"]!);
+        Assert.Equal("\"Width\" = 40mm", _part.EquationList[0].Text);
+        Assert.Equal(3, _part.EquationList.Count);
+        Assert.Equal(40, D1);
+    }
+
+    [Fact]
+    public void An_equation_that_does_not_solve_is_rolled_back()
+    {
+        var e = Fails(() => Set(("Depth", "\"Unknown\" * 2", null)));
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.Contains("Unknown", e.Error.Message);
+        Assert.Equal(3, _part.EquationList.Count);
+    }
+
+    [Fact]
+    public void A_write_SOLIDWORKS_ignores_fails_its_check_and_is_rolled_back()
+    {
+        _part.EquationsIgnored = true;
+        var e = Fails(() => Set(("Width", "60mm", null)));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Equal("equation_text", e.Error.Details!["check"]);
+    }
+
+    [Fact]
+    public void A_dimension_that_does_not_follow_its_equation_fails_the_check_and_is_rolled_back()
+    {
+        _part.EquationsDriveNothing = true;
+        var e = Fails(() => Set(("Width", "60mm", null)));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Equal("driven_dimension", e.Error.Details!["check"]);
+        Assert.Equal("\"Width\" = 40mm", _part.EquationList[0].Text);
+    }
+
+    [Fact]
+    public void Nothing_is_written_while_the_user_edits_a_sketch()
+    {
+        _part.EditingSketchName = "Sketch1";
+        Assert.Equal(ErrorCode.Busy, Fails(() => Set(("Width", "60mm", null))).Code);
+        Assert.Empty(_part.EquationCalls);
+    }
+
+    [Fact]
+    public void An_assembly_takes_equations_and_a_drawing_is_refused()
+    {
+        var asm = Sw.Track(FakeDocument.NewAssembly("stand.SLDASM", PathOf("stand.SLDASM")));
+        var r = Run(new EquationSetOperation(Services), new EquationSetRequest
+        {
+            Document = asm.Document.Path,
+            Equations = new List<EquationValue> { new EquationValue { Target = "Gap", Expression = "2mm" } },
+        });
+        Assert.Equal("Gap", Assert.Single(r.Equations).Target);
+        var drawing = Sw.Track(FakeDocument.NewDrawing("block.SLDDRW", PathOf("block.SLDDRW")));
+        Assert.Equal(ErrorCode.WrongDocumentType, Fails(() => Run(new EquationSetOperation(Services), new EquationSetRequest
+        {
+            Document = drawing.Document.Path,
+            Equations = new List<EquationValue> { new EquationValue { Target = "Gap", Expression = "2mm" } },
+        })).Code);
+    }
 }
