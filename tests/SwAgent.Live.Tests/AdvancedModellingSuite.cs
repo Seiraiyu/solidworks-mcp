@@ -976,7 +976,7 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
     });
 
     [SkippableFact, Step(46)]
-    public Task End_caps_close_a_straight_member() => _run.CaseAsync(46, "a 100 mm member along a line on front, both ends capped 5 mm: each cap its end's outline × 5 mm", async () =>
+    public Task End_caps_close_a_straight_member() => _run.CaseAsync(46, "a 100 mm member along a line on front, both ends capped 5 mm: each cap its end's outline, corners squared, × 5 mm = 8000 mm³", async () =>
     {
         Skip.If(_weld == null, "case 45 made no part");
         var line = await Call<SketchCreateRequest, SketchCreateResult>(new SketchCreateRequest
@@ -991,9 +991,10 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
             Document = _weld, Faces = new List<string> { await WeldFace(500, 0, 18), await WeldFace(600, 0, 18) }, ThicknessMm = 5,
         });
         Assert.Equal(2, caps.Bodies.Count);
-        Assert.All(caps.Bodies, b => Assert.InRange(b.VolumeMm3, 7800, 8000));
-        Assert.Equal(2, caps.Checks.Count(c => c.Contains("its face's outline") && c.EndsWith("to 1e-6 relative")));
         await WeldDrop(caps.Feature.Name!);
+        // SOLIDWORKS 2027 caps the tube's end with its rounded outer corners made square: 40 × 40 × 5 (Task 13, run 20261202-150754-372).
+        foreach (var b in caps.Bodies) Near(8000, b.VolumeMm3, $"{b.Name}'s volume");
+        Assert.Equal(2, caps.Checks.Count(c => c.Contains("its face's outline") && c.EndsWith("to 1e-6 relative")));
         return $"{member.Feature.Name}: {member.Checks.First()} | {caps.Feature.Name}: {string.Join("; ", caps.Checks)}";
     });
 
@@ -1002,7 +1003,7 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
     {
         Skip.If(_weld == null, "case 45 made no part");
         var member = (await Call<BodyListRequest, BodyListResult>(new BodyListRequest { Document = _weld, Kind = BodyKind.Solid })).Bodies
-            .Single(b => b.Box != null && b.Box.Min.X > 450);
+            .Single(b => b.Box != null && b.Box.Min.X > 450 && b.Name.StartsWith("Square tube", StringComparison.Ordinal));
         var plane = await Call<RefgeomPlaneRequest, FeatureResult>(new RefgeomPlaneRequest { Document = _weld, Mode = PlaneMode.Offset, From = "right", DistanceMm = 580 });
         var trim = await Call<WeldmentTrimExtendRequest, WeldmentResult>(new WeldmentTrimExtendRequest
         {
@@ -1011,7 +1012,7 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
         Near(TubeMm2 * 80, trim.Bodies.Single().VolumeMm3, "the trimmed member's volume", 1e-4);
         Assert.Contains(trim.Checks, c => c.Contains($"lies on {plane.Feature.Name}"));
         await WeldDrop(trim.Feature.Name!, plane.Feature.Name!);
-        var straight = (await Call<ModelTreeRequest, ModelTreeResult>(new ModelTreeRequest { Document = _weld })).Features.Last(f => f.Name.StartsWith("Structural Member", StringComparison.Ordinal));
+        var straight = (await Call<ModelTreeRequest, ModelTreeResult>(new ModelTreeRequest { Document = _weld })).Features.Last(f => f.Type == "WeldMemberFeat");
         await WeldDrop(straight.Name);
         return $"{trim.Feature.Name}: {string.Join("; ", trim.Checks)}";
     });
@@ -1082,8 +1083,15 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
     [SkippableFact, Step(100)]
     public Task Everything_the_suite_made_is_closed() => _run.CaseAsync(100, "the suite's documents closed", async () =>
     {
-        var state = await _run.RequireOnlyOwnDocumentsAsync();
+        // A weldment part keeps its profile's library feature (…\weldment profiles\iso\square tube.sldlfp) open in
+        // SOLIDWORKS, unseen, until the part closes (11.F's live run 20261202-152811-746): close the part first.
         int closed = 0;
+        if (_weld != null && (await _run.AddinStateAsync()).Documents.Any(o => o.Path == _weld))
+        {
+            await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = _weld, Discard = true, UsersDocument = true });
+            closed++;
+        }
+        var state = await _run.RequireOnlyOwnDocumentsAsync();
         foreach (var d in state.Documents.Where(d => d.Path != null && d.Visible).OrderBy(d => d.Type == DocumentType.Drawing ? 0 : d.Type == DocumentType.Assembly ? 1 : 2))
         {
             if (!(await _run.AddinStateAsync()).Documents.Any(o => o.Path == d.Path)) continue;

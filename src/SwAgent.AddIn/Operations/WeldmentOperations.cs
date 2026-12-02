@@ -274,7 +274,10 @@ public abstract class WeldmentOperation<TRequest> : ModelChangeOperation<TReques
 
 /// <summary>
 /// weldment.structural_member (design 1135, Weldments): members of one library profile along straight segments, each
-/// checked against the profile's area and its own straight edges, its segment's ends, and the cut list.
+/// checked against the profile's area and its own straight edges, its segment's ends, and the cut list. Measured on
+/// SOLIDWORKS 2027 SP0 (live run 20261202-153203-945, case 45): a mitred 400 × 300 frame of ISO square tube 40 x 40 x 4
+/// made members of 213922.434 and 160441.808 mm³, within 534.796 mm² × their edges (360 to 440 and 260 to 340 mm), in
+/// two cut-list items of two, TUBE, SQUARE 40.00 X 40.00 X 4.00&lt;1&gt; and &lt;2&gt;.
 /// </summary>
 public sealed class WeldmentStructuralMemberOperation : WeldmentOperation<WeldmentStructuralMemberRequest>
 {
@@ -796,7 +799,12 @@ public sealed class WeldmentGussetOperation : WeldmentOperation<WeldmentGussetRe
     }
 }
 
-/// <summary>weldment.cut_list (design 1135, Weldments): a part's cut-list items, their bodies and properties, after SOLIDWORKS updates the cut list (unless asked not to).</summary>
+/// <summary>
+/// weldment.cut_list (design 1135, Weldments): a part's cut-list items, their bodies and properties, after SOLIDWORKS
+/// updates the cut list (unless asked not to). Measured on SOLIDWORKS 2027 SP0 (live run 20261202-153203-945, case 49):
+/// a mitred frame's first item reads LENGTH 440, ANGLE1 and ANGLE2 45°, DESCRIPTION TUBE, SQUARE 40.00 X 40.00 X 4.00,
+/// QUANTITY 2 and TOTAL LENGTH 1560, its links resolved; a PartNo written on it read back, listed, and was deleted.
+/// </summary>
 public sealed class WeldmentCutListOperation : Operation<WeldmentCutListRequest, WeldmentCutListResult>
 {
     readonly AddInServices _services;
