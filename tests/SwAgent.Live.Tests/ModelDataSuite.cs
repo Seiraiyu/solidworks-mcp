@@ -213,8 +213,12 @@ public sealed class ModelDataSuite : IClassFixture<ModelDataSuiteRun>
         Assert.Equal("Steel", aisi.Classification);
         Assert.Equal(7900.0, aisi.DensityKgM3);
         Assert.True(string.Equals("solidworks materials", aisi.Database, StringComparison.OrdinalIgnoreCase), $"AISI 1020 is in {aisi.Database}");
-        Assert.True(all.Unreadable.Count == 0, "unreadable: " + string.Join("; ", all.Unreadable.Select(u => $"{u.Path}: {u.Reason}")));
-        return $"{all.Materials.Count} materials in {all.Databases.Count} databases ({string.Join("; ", all.Databases)}); AISI 1020 in '{aisi.Database}'";
+        // 9.B live run: SOLIDWORKS 2027 makes its own Custom Materials.sldmat under ProgramData\SOLIDWORKS\SOLIDWORKS 2027 beside
+        // 2026's, and the reader skips a second database of a name by design. Only that skip is allowed.
+        var failed = all.Unreadable.Where(u => !u.Reason.Contains("another database named")).ToList();
+        Assert.True(failed.Count == 0, "unreadable: " + string.Join("; ", failed.Select(u => $"{u.Path}: {u.Reason}")));
+        string skipped = all.Unreadable.Count == 0 ? "" : $"; skipped as a second database of its name: {string.Join("; ", all.Unreadable.Select(u => u.Path))}";
+        return $"{all.Materials.Count} materials in {all.Databases.Count} databases ({string.Join("; ", all.Databases)}); AISI 1020 in '{aisi.Database}'{skipped}";
     });
 
     [SkippableFact, Step(8)]
