@@ -243,6 +243,27 @@ public sealed class MateFacts
 
     public double? AngleDeg { get; set; }
 
+    /// <summary>Null for a standard mate.</summary>
+    public MateKind? Kind { get; set; }
+
+    public double? MinMm { get; set; }
+
+    public double? MaxMm { get; set; }
+
+    public double? MinDeg { get; set; }
+
+    public double? MaxDeg { get; set; }
+
+    public double? Ratio { get; set; }
+
+    public double? DistancePerTurnMm { get; set; }
+
+    public WidthOption? Option { get; set; }
+
+    public double? Percent { get; set; }
+
+    public bool? LockRotation { get; set; }
+
     public bool Suppressed { get; set; }
 
     /// <summary>Its swFeatureError_e name, or null.</summary>

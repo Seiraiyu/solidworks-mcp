@@ -326,18 +326,44 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
             Name = f.Name,
             Type = SolidWorksCodes.MateTypeOf(type),
             SolidWorksType = SolidWorksCodes.MateTypeName(type),
+            Kind = SolidWorksCodes.MateKindOf(type),
             Alignment = type == (int)swMateType_e.swMateLOCK || type == (int)swMateType_e.swMatePERPENDICULAR ? (MateAlignment?)null : SolidWorksCodes.AlignmentOf(m.Alignment),
             Flipped = m.Flipped,
             Suppressed = f.IsSuppressed2((int)swInConfigurationOpts_e.swThisConfiguration, null) is bool[] s && s.Length > 0 && s[0],
             Error = error == 0 ? null : SolidWorksCodes.FeatureError(error),
         };
+        // Scalar values only: reading a definition's selections (EntitiesToMate, SymmetryPlane, WidthSelection) needs
+        // AccessSelections, which edits the feature; the entities come from IMate2.MateEntity below.
         switch (f.GetDefinition())
         {
             case IDistanceMateFeatureData d:
                 facts.DistanceMm = d.Distance * Mm;
+                if (d.IsAdvancedMate)
+                {
+                    facts.MinMm = d.MinimumDistance * Mm;
+                    facts.MaxMm = d.MaximumDistance * Mm;
+                }
                 break;
             case IAngleMateFeatureData a:
                 facts.AngleDeg = a.Angle * 180 / Math.PI;
+                if (a.IsAdvancedMate)
+                {
+                    facts.MinDeg = a.MinimumAngle * 180 / Math.PI;
+                    facts.MaxDeg = a.MaximumAngle * 180 / Math.PI;
+                }
+                break;
+            case IWidthMateFeatureData w:
+                facts.Option = SolidWorksCodes.WidthOptionOf(w.ConstraintType);
+                if (facts.Option == WidthOption.Distance) facts.DistanceMm = w.DistanceFromEnd * Mm;
+                // A fraction on 2027 until 12.A's live run says otherwise (see the plan's "What 2027 does not tell us yet").
+                if (facts.Option == WidthOption.Percent) facts.Percent = w.PercentDistanceFromEnd * 100;
+                break;
+            case IProfileCenterMateFeatureData p:
+                facts.DistanceMm = p.OffsetDistance * Mm;
+                facts.LockRotation = p.LockRotation;
+                break;
+            case IGearMateFeatureData g:
+                if (g.GearRatioDenominator != 0) facts.Ratio = g.GearRatioNumerator / g.GearRatioDenominator;
                 break;
         }
         string own = _doc.GetPathName() ?? "";
