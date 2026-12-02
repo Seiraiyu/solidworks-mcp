@@ -128,6 +128,7 @@ A suppressed, lightweight or missing component's entity answers `reference_unres
 
 - **Mates** are checked by measuring what they constrain (0.001 mm, 0.01°), and an over-defining mate is taken back with every component where it was.
 - `sw_mate_symmetric` and `sw_mate_profile_center`: advanced mates, each checked by measuring its condition after the solve (0.001 mm, 0.01°) and deleted with the components put back if it does not hold.
+- `sw_mate_gear`, `sw_mate_screw` and `sw_mate_slot`: mechanical mates. Each is made by selection, has its values read back (a value SOLIDWORKS does not hold fails the check, and the mate is deleted with the components put back) and has its conditions measured. A screw is also driven: a temporary angle mate turns the driving component 10° and then 5° back, solved by rebuilding; the nut's advance is measured at each step to 0.001 mm; then the temporary mate is deleted and both components are put back. SOLIDWORKS 2027's `IDragOperator` ignores mates (#60), so dragging cannot do it. The result's `drive` says how the mate was checked. `sw_mate_rack_pinion`, `sw_mate_cam` and `sw_mate_hinge` exist but refuse on SOLIDWORKS 2027 SP0 (see Known gaps).
 - Limit mates: `sw_mate_add` and `sw_mate_edit` take `min_mm`/`max_mm` or `min_deg`/`max_deg`; limit mates are checked by their limits and value (the limits read back, the value within them), and the result's `drive` says why nothing is driven: SOLIDWORKS 2027 did not move a mated component through IDragOperator while respecting its mates (12.A's live run). A failed `sw_mate_edit` that gave a plain mate limits leaves it plain again.
 - `sw_mate_list` reads every mate in full: its kind (including advanced and mechanical ones), its limits and its values. `sw_mate_edit` suppresses and unsuppresses any mate, including one swmcp cannot otherwise edit.
 
@@ -146,7 +147,13 @@ Every change puts back what the user had selected (SOLIDWORKS 2027 clears the se
 - Limit mates are checked by their limits and value; SOLIDWORKS 2027 did not move a mated component through IDragOperator while respecting its mates, so a limit is not driven to prove it stops the component (#60).
 - Advanced mates: 12.A's live run (SOLIDWORKS 2027 SP0) pinned the `AddMate5` selection for symmetric (marks 1/2) and profile-centre (mark 0) mates.
 - Width mates: SOLIDWORKS 2027 SP0 refused AddMate5 for every selection tried (12.A live run, #61); sw_mate_list reads existing width mates.
-- Mechanical mates (gear, rack and pinion, screw, cam, hinge, slot), mirroring components, forming or dissolving subassemblies, replacing a component's file and Pack and Go are not offered; `sw_api_call` reaches them.
+- Mechanical mates, measured by 12.B's diagnostic passes:
+  - A gear's ratio is read as SOLIDWORKS holds it: the second gear's size over the first's (`ratio_b / ratio_a`). A gear is checked statically and not driven, because the solve drive's second step does not couple a gear mated to its shaft (#70).
+  - A screw's advance is taken only through the mate's own dimension (`IDimension.SetSystemValue3`); its definition's setter returns true and changes nothing.
+  - A slot's percentage is held at 0 whatever is set, so `option: percent` is refused (#72); free, centred and distance work.
+  - Rack and pinion (#69) and hinge (#68): SOLIDWORKS refused `AddMate5` for every selection tried. Cam (#67): SOLIDWORKS crashed making one, twice. All three operations refuse before anything is selected.
+  - The sense of a screw's coupled motion is not checked, only its size and, when both steps turn the driver, that they agree; `reverse` is read back. Where along a slot a pin sits is not measured from one face.
+- Mirroring components, forming or dissolving subassemblies, replacing a component's file and Pack and Go are not offered; `sw_api_call` reaches them.
 
 ### Drawings
 
@@ -634,7 +641,7 @@ Its case 32 is the build-an-assembly scenario. It plays `tests/SwAgent.Live.Test
 
 #### Assembly and drawing extras suite
 
-`AssemblyDrawingExtrasSuite` builds its own blocks and one assembly of them, checks that a rebuild, a part change and a mate put the user's selection back, makes a limit, a symmetric and a profile-centre mate and measures each, reads every mate back with `sw_mate_list`, and records the `AddMate5` selection each advanced mate took from the add-in log:
+`AssemblyDrawingExtrasSuite` builds its own blocks and one assembly of them, checks that a rebuild, a part change and a mate put the user's selection back, makes a limit, a symmetric and a profile-centre mate and measures each, reads every mate back with `sw_mate_list`, and records the `AddMate5` selection each advanced mate took from the add-in log. For 12.B it also builds a set of mechanisms and makes each mechanical mate, driven where SOLIDWORKS allows, and checks that the kinds SOLIDWORKS 2027 cannot make are refused with their issue:
 
 ```powershell
 $env:SWMCP_LIVE = "1"
@@ -643,6 +650,14 @@ Remove-Item env:SWMCP_LIVE
 ```
 
 Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-assembly-drawing-extras-suite\report.md`.
+
+`MechanicalMateDiagnostics` (needs diagnostics on, which the run sets) tries every `AddMate5` selection the add-in knows for each mechanical kind, reads each mate's values back raw, sets values through the mate's dimensions where its definition does not take them, and drives the first that worked. It is how 12.B's selections, units and gaps were found:
+
+```powershell
+$env:SWMCP_LIVE = "1"
+dotnet test tests/SwAgent.Live.Tests -c Release --filter "FullyQualifiedName~SwAgent.Live.Tests.MechanicalMateDiagnostics"
+Remove-Item env:SWMCP_LIVE
+```
 
 #### Drawings suite
 

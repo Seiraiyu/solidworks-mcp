@@ -1,0 +1,67 @@
+{
+  "type": "object",
+  "description": "Adds a rack and pinion mate: the rack slides as the pinion turns. rack is a straight edge (or an axis) along the rack; pinion a cylindrical face, a circular edge or an axis; neither component fixed. Give exactly one of pinion_diameter_mm and distance_per_turn_mm. Checked: it exists without an error and nothing is newly over defined; its value and reverse read back. Driven through the mate solver, not by dragging (on SOLIDWORKS 2027 IDragOperator ignores mates): the driving component is turned 10 degrees and then 5 back by a temporary angle mate solved by rebuilding, the other's motion measured at each step to 0.01 degrees and 0.001 mm, and then the temporary mate is deleted and both are put back. drive says how, or why it was not driven (a driver its other mates hold, or no standard plane containing its axis), in which case the mate is checked statically. Each step, the rack's slide along its edge must be the pinion's turn / 360 times pi x pinion_diameter_mm (or distance_per_turn_mm). On SOLIDWORKS 2027 SP0 the add-in makes no such mate, and this operation refuses with operation_failed before anything is selected: SOLIDWORKS refused AddMate5 for every selection tried (#69). Otherwise the mate is deleted and every component the solve moved is put back. The user's selection is put back after the change. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The assembly: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "rack": {
+      "type": "object",
+      "properties": {
+        "entity": {
+          "type": "string",
+          "description": "A face, edge, vertex, plane, axis or point: a reference issued in the assembly (model.find), name@component for a component's own plane, axis or point (front@bracket-1, Axis1@sub-1/pin-1), or front, top, right or origin for the assembly's own. For lock, a component: its reference or name. With component, a reference issued in that component's own part, or a name there."
+        },
+        "component": {
+          "type": "string",
+          "description": "Only when entity is a reference issued in a component's own part (or a name there): that component, by reference or name (bracket-1, sub-1/pin-1)."
+        }
+      },
+      "required": [
+        "entity"
+      ],
+      "additionalProperties": false,
+      "description": "A straight edge or axis of the rack, along its travel."
+    },
+    "pinion": {
+      "type": "object",
+      "properties": {
+        "entity": {
+          "type": "string",
+          "description": "A face, edge, vertex, plane, axis or point: a reference issued in the assembly (model.find), name@component for a component's own plane, axis or point (front@bracket-1, Axis1@sub-1/pin-1), or front, top, right or origin for the assembly's own. For lock, a component: its reference or name. With component, a reference issued in that component's own part, or a name there."
+        },
+        "component": {
+          "type": "string",
+          "description": "Only when entity is a reference issued in a component's own part (or a name there): that component, by reference or name (bracket-1, sub-1/pin-1)."
+        }
+      },
+      "required": [
+        "entity"
+      ],
+      "additionalProperties": false,
+      "description": "A cylindrical face, circular edge or axis of the pinion."
+    },
+    "pinion_diameter_mm": {
+      "type": "number",
+      "description": "The pinion's pitch diameter, mm, more than 0; or distance_per_turn_mm."
+    },
+    "distance_per_turn_mm": {
+      "type": "number",
+      "description": "The rack's travel per turn of the pinion, mm, more than 0; or pinion_diameter_mm."
+    },
+    "reverse": {
+      "type": "boolean",
+      "description": "Slide the rack the other way. Default false."
+    },
+    "name": {
+      "type": "string",
+      "description": "A name for the mate; SOLIDWORKS names it when absent."
+    }
+  },
+  "required": [
+    "rack",
+    "pinion"
+  ],
+  "additionalProperties": false
+}

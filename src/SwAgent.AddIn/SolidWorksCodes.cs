@@ -81,6 +81,24 @@ public static class SolidWorksCodes
         _ => SwAgent.Contracts.WidthOption.Centred,
     };
 
+    /// <summary>swSlotMateConstraintOptions_e of a slot option (the width options' names).</summary>
+    public static int SlotOption(SwAgent.Contracts.WidthOption option) => (int)(option switch
+    {
+        SwAgent.Contracts.WidthOption.Centred => swSlotMateConstraintOptions_e.swSlotMateConstraintOption_Centered,
+        SwAgent.Contracts.WidthOption.Distance => swSlotMateConstraintOptions_e.swSlotMateConstraintOption_Distance,
+        SwAgent.Contracts.WidthOption.Percent => swSlotMateConstraintOptions_e.swSlotMateConstraintOption_Percent,
+        _ => swSlotMateConstraintOptions_e.swSlotMateConstraintOption_Free,
+    });
+
+    /// <summary>The slot option of an swSlotMateConstraintOptions_e.</summary>
+    public static SwAgent.Contracts.WidthOption SlotOptionOf(int value) => (swSlotMateConstraintOptions_e)value switch
+    {
+        swSlotMateConstraintOptions_e.swSlotMateConstraintOption_Centered => SwAgent.Contracts.WidthOption.Centred,
+        swSlotMateConstraintOptions_e.swSlotMateConstraintOption_Distance => SwAgent.Contracts.WidthOption.Distance,
+        swSlotMateConstraintOptions_e.swSlotMateConstraintOption_Percent => SwAgent.Contracts.WidthOption.Percent,
+        _ => SwAgent.Contracts.WidthOption.Free,
+    };
+
     /// <summary>The standard mate type of an swMateType_e, or null for an advanced or mechanical mate.</summary>
     public static SwAgent.Contracts.MateType? MateTypeOf(int swType) => (swMateType_e)swType switch
     {

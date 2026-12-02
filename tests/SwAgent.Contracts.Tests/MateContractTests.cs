@@ -66,6 +66,12 @@ public class MateContractTests
     [InlineData("mate.list", "mate", true)]
     [InlineData("mate.symmetric", "mate", false)]
     [InlineData("mate.profile_center", "mate", false)]
+    [InlineData("mate.gear", "mate", false)]
+    [InlineData("mate.rack_pinion", "mate", false)]
+    [InlineData("mate.screw", "mate", false)]
+    [InlineData("mate.cam", "mate", false)]
+    [InlineData("mate.hinge", "mate", false)]
+    [InlineData("mate.slot", "mate", false)]
     [InlineData("assembly.dof", "assembly", true)]
     public void The_operations_are_catalogued_in_their_families(string method, string family, bool readOnly)
     {
@@ -105,5 +111,29 @@ public class MateContractTests
         Assert.Contains("\"lock_rotation\":true", json);
         Assert.Contains("\"profile_center\"", JsonCodec.Serialize(new MateInfo { Kind = MateKind.ProfileCenter }));
         Assert.Contains("\"rack_pinion\"", JsonCodec.Serialize(new MateInfo { Kind = MateKind.RackPinion }));
+    }
+
+    [Fact]
+    public void A_mechanical_mate_reads_its_pinion_diameter_and_reverse()
+    {
+        string json = JsonCodec.Serialize(new MateInfo
+        {
+            Name = "RackPinion1", SolidWorksType = "swMateRACKPINION", Kind = MateKind.RackPinion, PinionDiameterMm = 20, DistancePerTurnMm = 62.83, Reverse = true,
+        });
+        Assert.Contains("\"pinion_diameter_mm\":20", json);
+        Assert.Contains("\"reverse\":true", json);
+        Assert.Contains("\"distance_per_turn_mm\":62.83", json);
+    }
+
+    [Fact]
+    public void Mechanical_requests_read_their_values_and_results_say_how_they_were_driven()
+    {
+        var rack = JsonCodec.Deserialize<MateRackPinionRequest>("{\"rack\":{\"entity\":\"r1\"},\"pinion\":{\"entity\":\"r2\"},\"pinion_diameter_mm\":20,\"reverse\":true}");
+        Assert.Equal(20, rack.PinionDiameterMm);
+        Assert.True(rack.Reverse);
+        var hinge = JsonCodec.Deserialize<MateHingeRequest>("{\"concentric\":[{\"entity\":\"a\"},{\"entity\":\"b\"}],\"coincident\":[{\"entity\":\"c\"},{\"entity\":\"d\"}],\"angle\":[{\"entity\":\"e\"},{\"entity\":\"f\"}],\"min_deg\":0,\"max_deg\":90}");
+        Assert.Equal(2, hinge.Angle!.Count);
+        Assert.Equal(WidthOption.Centred, JsonCodec.Deserialize<MateSlotRequest>("{\"slot\":{\"entity\":\"s\"},\"other\":{\"entity\":\"o\"},\"option\":\"centred\"}").Option);
+        Assert.Contains("\"drive\":\"driven", JsonCodec.Serialize(new AdvancedMateResult { Drive = "driven: gear-1 turned 10" }));
     }
 }

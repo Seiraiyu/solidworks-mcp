@@ -1,0 +1,73 @@
+{
+  "type": "object",
+  "description": "Adds a slot mate: other (an axis, a cylinder or another slot's face) held in a slot. slot is one face of the slot (an end's cylindrical face or a side wall). option is free (the default), centred or distance (distance_mm from the slot's end); percent is refused with operation_failed before anything is made, because SOLIDWORKS 2027 SP0 holds a slot's percentage at 0 whatever is set (#72). Checked: it exists without an error and nothing is newly over defined; other's axis square to the slot (parallel to an end's axis, or at 90 degrees to a wall's normal) to 0.01 degrees; the option and its value read back. Where along the slot other sits is not measured from one face. A slot couples no motion, so it is not driven. Otherwise the mate is deleted and every component the solve moved is put back. The user's selection is put back after the change. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The assembly: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "slot": {
+      "type": "object",
+      "properties": {
+        "entity": {
+          "type": "string",
+          "description": "A face, edge, vertex, plane, axis or point: a reference issued in the assembly (model.find), name@component for a component's own plane, axis or point (front@bracket-1, Axis1@sub-1/pin-1), or front, top, right or origin for the assembly's own. For lock, a component: its reference or name. With component, a reference issued in that component's own part, or a name there."
+        },
+        "component": {
+          "type": "string",
+          "description": "Only when entity is a reference issued in a component's own part (or a name there): that component, by reference or name (bracket-1, sub-1/pin-1)."
+        }
+      },
+      "required": [
+        "entity"
+      ],
+      "additionalProperties": false,
+      "description": "A face of the slot."
+    },
+    "other": {
+      "type": "object",
+      "properties": {
+        "entity": {
+          "type": "string",
+          "description": "A face, edge, vertex, plane, axis or point: a reference issued in the assembly (model.find), name@component for a component's own plane, axis or point (front@bracket-1, Axis1@sub-1/pin-1), or front, top, right or origin for the assembly's own. For lock, a component: its reference or name. With component, a reference issued in that component's own part, or a name there."
+        },
+        "component": {
+          "type": "string",
+          "description": "Only when entity is a reference issued in a component's own part (or a name there): that component, by reference or name (bracket-1, sub-1/pin-1)."
+        }
+      },
+      "required": [
+        "entity"
+      ],
+      "additionalProperties": false,
+      "description": "The axis, cylinder or slot face held in it, of another component."
+    },
+    "option": {
+      "type": "string",
+      "enum": [
+        "centred",
+        "free",
+        "distance",
+        "percent"
+      ],
+      "description": "free (default), centred or distance; percent is refused on SOLIDWORKS 2027 SP0 (#72)."
+    },
+    "distance_mm": {
+      "type": "number",
+      "description": "With option distance: mm from the slot's end, 0 or more."
+    },
+    "percent": {
+      "type": "number",
+      "description": "With option percent, which SOLIDWORKS 2027 SP0 does not hold (#72): 0 to 100."
+    },
+    "name": {
+      "type": "string",
+      "description": "A name for the mate; SOLIDWORKS names it when absent."
+    }
+  },
+  "required": [
+    "slot",
+    "other"
+  ],
+  "additionalProperties": false
+}

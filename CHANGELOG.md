@@ -128,6 +128,22 @@ tools and their parameters.
   SOLIDWORKS ask where to save them.
 - The add-in and swmcp speak protocol 30.
 
+### Mechanical mates
+
+- `sw_mate_gear`, `sw_mate_screw` and `sw_mate_slot`: mechanical mates made by selection, with their values read back
+  and their conditions measured. A value SOLIDWORKS does not hold fails the check, and the mate is deleted with the
+  components put back. A screw is driven through the mate solver: a temporary angle mate turns the driver 10° and then
+  5° back, solved by rebuilding, with the advance measured at each step. `IDragOperator` ignores mates on SOLIDWORKS
+  2027 (#60). The result's `drive` says how each mate was checked. If the driver turns on the first step but is held
+  on the second, the first step is still measured, so a wrong advance fails. A driver that does not turn at all is
+  checked statically, and `drive` says why.
+- A gear's ratio reads as SOLIDWORKS holds it, `ratio_b / ratio_a`. A gear is checked statically (#70).
+- A screw's advance is set through the mate's own dimension: its definition's setter does not take it on 2027 SP0.
+- `sw_mate_rack_pinion` (#69), `sw_mate_hinge` (#68) and `sw_mate_cam` (#67), and a slot's `option: percent` (#72),
+  refuse on SOLIDWORKS 2027 SP0 before anything is selected: 12.B's diagnostic passes could not make them hold.
+- `sw_mate_list` reads a mate's `pinion_diameter_mm` and `reverse`.
+- The add-in and swmcp speak protocol 31.
+
 ### Curves and cosmetic threads
 
 - `sw_curve_helix`, `sw_curve_through_points`, `sw_curve_projected` and `sw_curve_composite`: helices and
@@ -136,7 +152,7 @@ tools and their parameters.
 - `sw_feature_cosmetic_thread`: cosmetic threads on holes and shafts by ISO or ANSI metric size, the cylinder checked
   against the size before anything is made, and the thread read back after.
 - Split lines are not offered yet: on SOLIDWORKS 2027 no call shape of its API made one (#73).
-- The add-in and swmcp speak protocol 31.
+- The add-in and swmcp speak protocol 32.
 
 ## 0.5.0 (2026-11-28)
 

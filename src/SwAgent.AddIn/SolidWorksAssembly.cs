@@ -364,6 +364,43 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
                 break;
             case IGearMateFeatureData g:
                 if (g.GearRatioDenominator != 0) facts.Ratio = g.GearRatioNumerator / g.GearRatioDenominator;
+                facts.Reverse = g.Reverse;
+                facts.Raw = $"GearRatioNumerator={g.GearRatioNumerator} GearRatioDenominator={g.GearRatioDenominator} Reverse={g.Reverse}";
+                break;
+            case IRackPinionMateFeatureData rp:
+                // DiameterVal taken as metres, like every length the API gives; not confirmed live, since SOLIDWORKS 2027 SP0
+                // made no rack and pinion mate in 12.B's diagnostic passes (#69).
+                if (rp.DiameterType == (int)swRackPinionMateDistanceOptions_e.swPinionPitchDiameter)
+                {
+                    facts.PinionDiameterMm = rp.DiameterVal * Mm;
+                    facts.DistancePerTurnMm = Math.PI * rp.DiameterVal * Mm;
+                }
+                else facts.DistancePerTurnMm = rp.DiameterVal * Mm;
+                facts.Reverse = rp.Reverse;
+                facts.Raw = $"DiameterType={rp.DiameterType} DiameterVal={rp.DiameterVal} Reverse={rp.Reverse}";
+                break;
+            case IScrewMateFeatureData sc:
+                if (sc.RevolutionType == (int)swScrewMateDistanceOptions_e.swDistancePerRevolution) facts.DistancePerTurnMm = sc.RevolutionVal * Mm;
+                else if (sc.RevolutionVal != 0) facts.DistancePerTurnMm = 1 / sc.RevolutionVal * Mm;
+                facts.Reverse = sc.Reverse;
+                facts.Raw = $"RevolutionType={sc.RevolutionType} RevolutionVal={sc.RevolutionVal} Reverse={sc.Reverse} MateAlignment={sc.MateAlignment}";
+                break;
+            case ISlotMateFeatureData sl:
+                facts.Option = SolidWorksCodes.SlotOptionOf(sl.Constraint);
+                if (facts.Option == WidthOption.Distance) facts.DistanceMm = sl.Distance * Mm;
+                if (facts.Option == WidthOption.Percent) facts.Percent = sl.Percent * 100;
+                facts.Raw = $"Constraint={sl.Constraint} Distance={sl.Distance} Percent={sl.Percent} FlipDirection={sl.FlipDirection}";
+                break;
+            case IHingeMateFeatureData h:
+                if (h.AngleSelection)
+                {
+                    facts.MinDeg = h.MinVal * 180 / Math.PI;
+                    facts.MaxDeg = h.MaxVal * 180 / Math.PI;
+                }
+                facts.Raw = $"AngleSelection={h.AngleSelection} MinVal={h.MinVal} MaxVal={h.MaxVal} Angle={h.Angle} MateAlignment={h.MateAlignment}";
+                break;
+            case ICamFollowerMateFeatureData c:
+                facts.Raw = $"MateAlignment={c.MateAlignment}";
                 break;
         }
         string own = _doc.GetPathName() ?? "";
@@ -421,45 +458,39 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
         return made;
     }
 
-    /// <summary>
-    /// The selections tried for each kind, in order: one mark per group, and whether the groups are selected in reverse.
-    /// The help that would say which AddMate5 wants could not be read when 12.A was planned, and an attempt SOLIDWORKS
-    /// refuses makes nothing, so trying is safe; 12.A's live run records the recipe that worked and pins it here.
-    /// </summary>
-    static readonly Dictionary<MateKind, (int[] Marks, bool Reversed)[]> AdvancedRecipes = new Dictionary<MateKind, (int[], bool)[]>
-    {
-        // Pinned by 12.A's live run (SOLIDWORKS 2027 SP0, 2026-12-02): symmetric took marks 1/2 and profile centre marks 0
-        // at the first attempt. Width mates are not made: SOLIDWORKS refused AddMate5 for every selection and alignment
-        // tried, on two walls and on one slotted part (README, Known gaps).
-        [MateKind.Symmetric] = new[] { (new[] { 1, 2 }, false) },
-        [MateKind.ProfileCenter] = new[] { (new[] { 0 }, false) },
-    };
-
     public object? AddAdvancedMate(AdvancedMateSpec spec, out string? error, out string recipe)
     {
         error = null;
         var tried = new List<string>();
         var align = spec.Alignment ?? MateAlignment.Closest;
-        foreach (var (marks, reversed) in AdvancedRecipes[spec.Kind])
+        var candidates = MateRecipes.For(spec.Kind);
+        var indexes = spec.Recipe is int only ? new[] { only } : Enumerable.Range(0, candidates.Count).ToArray();
+        foreach (int i in indexes)
         {
-            string how = $"marks {string.Join("/", marks)}{(reversed ? ", groups reversed" : "")}";
+            var r = candidates[i];
+            string how = r.Say();
             int before = Mates().Count, status = (int)swAddMateError_e.swAddMateError_ErrorUknown;
             _doc.ClearSelection2(true);
             try
             {
                 var order = Enumerable.Range(0, spec.Groups.Count).ToList();
-                if (reversed) order.Reverse();
+                if (r.Reversed) order.Reverse();
                 foreach (int g in order)
                 {
                     foreach (var entity in spec.Groups[g])
                     {
-                        if (!SelectWithMark(entity, marks[Math.Min(g, marks.Length - 1)]))
+                        if (!SelectWithMark(entity, r.MarkOf(g)))
                             throw new SwAgentException(ErrorCode.ApiError, $"SOLIDWORKS would not select a {entity.GetType().Name} for the {WireNames.ForEnum(spec.Kind)} mate");
                     }
                 }
-                double distance = (spec.DistanceMm ?? 0) / Mm;
+                // A rack's value and a screw's advance also go to AddMate5's distance: 12.B's first diagnostic pass found a
+                // screw holding 1 mm per turn when only the definition was given 1.5 (Task 9 pins which path takes).
+                double distance = (spec.DistanceMm ?? spec.DistancePerTurnMm ?? spec.PinionDiameterMm ?? 0) / Mm;
+                double angleUpper = (spec.MaxDeg ?? 0) * Math.PI / 180, angleLower = (spec.MinDeg ?? 0) * Math.PI / 180;
+                // AddMate5 takes the gear ratio and the angle limits; the rest goes through the definition (ApplyValues).
                 _asm.AddMate5(SolidWorksCodes.MateType(spec.Kind), SolidWorksCodes.Align(align), spec.Flip,
-                    distance, distance, distance, 1, 1, 0, 0, 0, false, spec.LockRotation, (int)swMateWidthOptions_e.swMateWidth_Centered, out status);
+                    distance, distance, distance, spec.RatioNumerator, spec.RatioDenominator, 0, angleUpper, angleLower, false, spec.LockRotation,
+                    SolidWorksCodes.WidthOption(spec.Option ?? WidthOption.Centred), out status);
             }
             finally
             {
@@ -471,15 +502,17 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
                 var made = (IFeature)all[all.Count - 1];
                 if (spec.Name != null) made.Name = spec.Name;
                 if (status != (int)swAddMateError_e.swAddMateError_NoError) error = SolidWorksCodes.AddMateError(status);
-                ApplyValues(made, spec);
-                tried.Add(how + " (made)");
+                string? values = ApplyValues(made, spec);
+                tried.Add(how + (values == null ? " (made)" : $" (made; {values})"));
                 recipe = string.Join("; ", tried);
                 return made;
             }
             tried.Add($"{how}: {SolidWorksCodes.AddMateError(status)}");
         }
         recipe = string.Join("; ", tried);
-        error = "SOLIDWORKS took none of the selections tried: " + recipe;
+        error = candidates.Count == 0
+            ? $"no selection is known to make a {WireNames.ForEnum(spec.Kind)} mate"
+            : "SOLIDWORKS took none of the selections tried: " + recipe;
         return null;
     }
 
@@ -497,7 +530,7 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
     }
 
     /// <summary>The values AddMate5 takes no argument for, set through the definition's scalar setters (no selection is set).</summary>
-    void ApplyValues(IFeature made, AdvancedMateSpec spec)
+    string? ApplyValues(IFeature made, AdvancedMateSpec spec)
     {
         object data = made.GetDefinition();
         switch (data)
@@ -507,11 +540,111 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
                 p.LockRotation = spec.LockRotation;
                 p.FlipDimension = spec.Flip;
                 break;
+            case IGearMateFeatureData g:
+                g.GearRatioNumerator = spec.RatioNumerator;
+                g.GearRatioDenominator = spec.RatioDenominator;
+                g.Reverse = spec.Reverse;
+                break;
+            case IRackPinionMateFeatureData rp:
+                if (spec.PinionDiameterMm is double dia)
+                {
+                    rp.DiameterType = (int)swRackPinionMateDistanceOptions_e.swPinionPitchDiameter;
+                    rp.DiameterVal = dia / Mm;
+                }
+                else
+                {
+                    rp.DiameterType = (int)swRackPinionMateDistanceOptions_e.swRackTravelPerRevolution;
+                    rp.DiameterVal = (spec.DistancePerTurnMm ?? 0) / Mm;
+                }
+                rp.Reverse = spec.Reverse;
+                break;
+            case IScrewMateFeatureData s:
+                s.RevolutionType = (int)swScrewMateDistanceOptions_e.swDistancePerRevolution;
+                s.RevolutionVal = (spec.DistancePerTurnMm ?? 0) / Mm;
+                s.Reverse = spec.Reverse;
+                break;
+            case ISlotMateFeatureData sl:
+                sl.Constraint = SolidWorksCodes.SlotOption(spec.Option ?? WidthOption.Free);
+                if (spec.Option == WidthOption.Distance) sl.Distance = (spec.DistanceMm ?? 0) / Mm;
+                // Not held on 2027 SP0 whatever is set (12.B diagnostic passes, #72): mate.slot refuses percent first.
+                if (spec.Option == WidthOption.Percent) sl.Percent = (spec.Percent ?? 0) / 100;
+                break;
+            case IHingeMateFeatureData h when spec.MinDeg is double lo && spec.MaxDeg is double hi:
+                h.AngleSelection = true;
+                h.MinVal = lo * Math.PI / 180;
+                h.MaxVal = hi * Math.PI / 180;
+                break;
             default:
-                return;
+                return null;
         }
-        made.ModifyDefinition(data, _doc, null);
+        // Whether SOLIDWORKS took the values, for the recipe log (12.B's diagnostic pass found a screw's value not taken).
+        bool took = made.ModifyDefinition(data, _doc, null);
         _doc.EditRebuild3();
+        string? dims = SetByDimensions(made, spec);
+        return (took ? "definition set" : "ModifyDefinition returned false") + (dims == null ? "" : $"; {dims}");
+    }
+
+    /// <summary>
+    /// A number the definition write leaves at another value, set on the mate's own dimension that shows the held value,
+    /// by IDimension.SetSystemValue3 (a scalar; no selection or entity is set). 12.B's diagnostic passes (SOLIDWORKS 2027
+    /// SP0, 2026-12-02): a screw's advance is taken only this way (D1 0.001 set to 0.0015, then read back and driven at
+    /// 1.5 mm a turn, run 20261202-111717-382); a gear's ratio and a slot's distance are taken by the definition; a
+    /// slot's percentage by neither (#72). The definition's setters returned true throughout, and the mate definitions
+    /// have no AccessSelections. Returns every dimension and what was done, for the selection log.
+    /// </summary>
+    string? SetByDimensions(IFeature made, AdvancedMateSpec spec)
+    {
+        // (what, held, wanted) in the definition's own units; SOLIDWORKS holds a gear's ratio as b:a (pass 2).
+        var pairs = new List<(string What, double Held, double Want)>();
+        switch (made.GetDefinition())
+        {
+            case IGearMateFeatureData g:
+                pairs.Add(("GearRatioNumerator", g.GearRatioNumerator, spec.RatioDenominator));
+                pairs.Add(("GearRatioDenominator", g.GearRatioDenominator, spec.RatioNumerator));
+                break;
+            case IScrewMateFeatureData s when spec.DistancePerTurnMm is double per:
+                pairs.Add(("RevolutionVal", s.RevolutionVal, per / Mm));
+                break;
+            case ISlotMateFeatureData sl:
+                if (spec.Option == WidthOption.Distance) pairs.Add(("Distance", sl.Distance, (spec.DistanceMm ?? 0) / Mm));
+                if (spec.Option == WidthOption.Percent) pairs.Add(("Percent", sl.Percent, (spec.Percent ?? 0) / 100));
+                break;
+            default:
+                return null;
+        }
+        var dims = new List<IDimension>();
+        for (object? d = made.GetFirstDisplayDimension(); d != null; d = made.GetNextDisplayDimension(d))
+        {
+            if (d is IDisplayDimension dd && dd.GetDimension2(0) is IDimension dim) dims.Add(dim);
+        }
+        var said = new List<string> { $"dimensions [{string.Join(" ", dims.Select(x => $"{x.FullName}={x.SystemValue.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}"))}]" };
+        var used = new HashSet<IDimension>();
+        foreach (var (what, held, want) in pairs)
+        {
+            if (Math.Abs(held - want) <= 1e-12 * Math.Max(1, Math.Abs(want))) continue;
+            // The dimension may show the value as held or in mm where the definition holds metres (or the reverse).
+            IDimension? match = null;
+            double scale = 1;
+            foreach (double k in new[] { 1.0, 1 / Mm, Mm })
+            {
+                match = dims.FirstOrDefault(x => !used.Contains(x) && Math.Abs(x.SystemValue - held * k) <= 1e-9 * Math.Max(1, Math.Abs(held * k)));
+                if (match != null)
+                {
+                    scale = k;
+                    break;
+                }
+            }
+            if (match == null)
+            {
+                said.Add($"{what}: no dimension shows {held.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}");
+                continue;
+            }
+            used.Add(match);
+            int status = match.SetSystemValue3(want * scale, (int)swSetValueInConfiguration_e.swSetValue_InThisConfiguration, null);
+            said.Add($"{what}: {match.FullName} set to {(want * scale).ToString("R", System.Globalization.CultureInfo.InvariantCulture)}, {(swSetValueReturnStatus_e)status}");
+        }
+        _doc.EditRebuild3();
+        return string.Join("; ", said);
     }
 
     /// <summary>

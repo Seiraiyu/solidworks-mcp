@@ -146,7 +146,7 @@ public sealed class MateInfo
     [Description("True when its dimension is flipped to the other side.")]
     public bool Flipped { get; set; }
 
-    [Description("A distance mate's distance, a width mate's distance from its first width face (option distance), or a profile-centre mate's offset, mm.")]
+    [Description("A distance mate's distance, a width mate's distance from its first width face (option distance), a slot mate's distance from the slot's end (option distance), or a profile-centre mate's offset, mm.")]
     public double? DistanceMm { get; set; }
 
     [Description("An angle mate's angle, degrees.")]
@@ -161,22 +161,28 @@ public sealed class MateInfo
     [Description("A limit distance mate's upper limit, mm.")]
     public double? MaxMm { get; set; }
 
-    [Description("A limit angle mate's lower limit, degrees.")]
+    [Description("A limit angle mate's or a hinge's lower angle limit, degrees.")]
     public double? MinDeg { get; set; }
 
-    [Description("A limit angle mate's upper limit, degrees.")]
+    [Description("A limit angle mate's or a hinge's upper angle limit, degrees.")]
     public double? MaxDeg { get; set; }
 
-    [Description("A gear mate's ratio as SOLIDWORKS holds it, numerator over denominator.")]
+    [Description("A gear mate's ratio as SOLIDWORKS holds it, numerator over denominator: the second gear's teeth or diameter over the first's (mate.gear's ratio_b / ratio_a).")]
     public double? Ratio { get; set; }
 
     [Description("A rack and pinion's or a screw's travel per turn, mm.")]
     public double? DistancePerTurnMm { get; set; }
 
-    [Description("A width mate's option.")]
+    [Description("A rack and pinion's pinion pitch diameter, mm, when it was given by diameter (distance_per_turn_mm then reads pi times it).")]
+    public double? PinionDiameterMm { get; set; }
+
+    [Description("A gear, rack and pinion or screw mate's reverse: true when the coupled motion runs the other way.")]
+    public bool? Reverse { get; set; }
+
+    [Description("A width or slot mate's option.")]
     public WidthOption? Option { get; set; }
 
-    [Description("A width mate's position as a percentage of its free travel (option percent).")]
+    [Description("A width or slot mate's position as a percentage of its free travel (option percent).")]
     public double? Percent { get; set; }
 
     [Description("A profile-centre mate's rotation lock.")]
