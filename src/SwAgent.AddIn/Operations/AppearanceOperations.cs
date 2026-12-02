@@ -1,0 +1,183 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using SwAgent.AddIn.Core;
+using SwAgent.Contracts;
+using SwAgent.Contracts.Serialization;
+
+namespace SwAgent.AddIn.Operations;
+
+/// <summary>What the appearance operations share (design 1123, Appearances; plan 9.D): targets found, configurations checked, entries read.</summary>
+public static class AppearanceScopes
+{
+    /// <summary>
+    /// The targets that can have an appearance of their own, beside the document: a part's solid bodies (by name), the
+    /// features that made faces, and those faces, each once; an assembly's components, every level.
+    /// </summary>
+    public static List<AppearanceSubject> All(ISwDocument doc)
+    {
+        var list = new List<AppearanceSubject>();
+        if (doc.Assembly() is ISwAssembly asm)
+        {
+            list.AddRange(asm.Components(false).Select(c => new AppearanceSubject(AppearanceTargetKind.Component, asm.Identify(c).Name, c)));
+            return list;
+        }
+        list.AddRange(doc.BodyMaterials(doc.ActiveConfiguration()).Select(b => new AppearanceSubject(AppearanceTargetKind.Body, b.Body, null)));
+        var faces = new List<AppearanceSubject>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var f in doc.Features())
+        {
+            if (doc.KindOf(f.Feature) != ReferenceKind.Feature) continue;
+            var made = doc.FacesOf(f.Feature);
+            if (made.Count == 0) continue;
+            list.Add(new AppearanceSubject(AppearanceTargetKind.Feature, f.Name, f.Feature));
+            foreach (var face in made)
+            {
+                var id = doc.PersistId(face);
+                if (id == null || seen.Add(Convert.ToBase64String(id))) faces.Add(new AppearanceSubject(AppearanceTargetKind.Face, f.Name, face));
+            }
+        }
+        list.AddRange(faces);
+        return list;
+    }
+
+    /// <summary>
+    /// The target a request names: the document when absent or of kind document; a body by name; a feature by name or
+    /// reference; a face by reference; a component (assembly only) by name or reference.
+    /// </summary>
+    public static AppearanceSubject Find(AddInServices services, ISwDocument doc, AppearanceTarget? target)
+    {
+        if (target == null || target.Kind == AppearanceTargetKind.Document) return AppearanceSubject.Document;
+        string kind = WireNames.ForEnum(target.Kind);
+        bool assembly = doc.Assembly() != null;
+        if (assembly != (target.Kind == AppearanceTargetKind.Component))
+        {
+            throw new SwAgentException(ErrorCode.InvalidArgument, assembly
+                    ? $"/target/kind: in an assembly the targets are the assembly itself and its components; a {kind} belongs to a component's file, so open it with document.open and set it there"
+                    : $"/target/kind: only an assembly has components, and {doc.Info().Title} is a part",
+                new JsonObject { ["field"] = "/target/kind", ["kind"] = kind });
+        }
+        bool byReference = !string.IsNullOrWhiteSpace(target.Reference);
+        string field = byReference ? "/target/reference" : "/target/name";
+        string text = (byReference ? target.Reference : target.Name)?.Trim() ?? "";
+        if (text.Length == 0) throw FeatureFacts.Invalid("/target", $"/target: name the {kind} by its name or its reference");
+        switch (target.Kind)
+        {
+            case AppearanceTargetKind.Component:
+                var asm = doc.Assembly()!;
+                var component = ComponentLookup.Find(services.References, doc, asm, text, field);
+                return new AppearanceSubject(AppearanceTargetKind.Component, asm.Identify(component).Name, component);
+            case AppearanceTargetKind.Body:
+                if (byReference) throw FeatureFacts.Invalid(field, $"{field}: a body has no reference; name it by its name, as material.get and appearance.list give it");
+                var names = doc.BodyMaterials(doc.ActiveConfiguration()).Select(b => b.Body).ToList();
+                string? found = names.FirstOrDefault(n => string.Equals(n, text, StringComparison.OrdinalIgnoreCase));
+                if (found == null)
+                {
+                    throw new SwAgentException(ErrorCode.InvalidArgument,
+                        $"{field}: {doc.Info().Title} has no solid body '{text}'; it has {(names.Count == 0 ? "none" : string.Join(", ", names))}",
+                        new JsonObject { ["field"] = field, ["bodies"] = names.Select(n => (object?)n).ToList() });
+                }
+                return new AppearanceSubject(AppearanceTargetKind.Body, found, null);
+            case AppearanceTargetKind.Feature:
+                var feature = services.References.Resolve(doc, text, field, ReferenceKind.Feature).Entity;
+                return new AppearanceSubject(AppearanceTargetKind.Feature, doc.Describe(feature).Name ?? text, feature);
+            default:
+                if (!byReference)
+                    throw FeatureFacts.Invalid("/target/reference", "/target/reference: a face has no name; give its reference (model.find, a feature tool's result or appearance.list give one)");
+                var face = services.References.Resolve(doc, text, field, ReferenceKind.Face).Entity;
+                return new AppearanceSubject(AppearanceTargetKind.Face, doc.Describe(face).Feature ?? "", face);
+        }
+    }
+
+    /// <summary>
+    /// Every configuration when none is named; else each named once, each one the document has. A body has its
+    /// appearance in the active configuration only (the 2027 interop gives IBody2 none per configuration), so for a body
+    /// absent means the active one, and naming any other is refused.
+    /// </summary>
+    public static List<string> Configurations(ISwDocument doc, AppearanceSubject subject, List<string>? named)
+    {
+        string active = doc.ActiveConfiguration();
+        if (subject.Kind == AppearanceTargetKind.Body)
+        {
+            if (named == null || (named.Count == 1 && (named[0] ?? "").Trim() == active)) return new List<string> { active };
+            throw new SwAgentException(ErrorCode.InvalidArgument,
+                $"/configurations: SOLIDWORKS gives a body an appearance in the active configuration only ({active}); leave configurations out, or make the configuration active with configuration.activate first",
+                new JsonObject { ["field"] = "/configurations", ["active"] = active });
+        }
+        if (named == null) return doc.ConfigurationNames().ToList();
+        if (named.Count == 0) throw FeatureFacts.Invalid("configurations", "configurations: name at least one, or leave it out for every configuration");
+        var list = new List<string>();
+        for (int i = 0; i < named.Count; i++)
+        {
+            string c = ConfigurationFacts.Existing(doc, named[i], $"/configurations/{i}");
+            if (list.Contains(c)) throw FeatureFacts.Invalid($"/configurations/{i}", $"/configurations/{i}: {c} is named twice");
+            list.Add(c);
+        }
+        return list;
+    }
+
+    /// <summary>How changed items and messages name a target: the document's title, "the body Cube", "Boss-Extrude1", "a face of Boss-Extrude1", "block-1".</summary>
+    public static string Label(ISwDocument doc, AppearanceSubject s) => s.Kind switch
+    {
+        AppearanceTargetKind.Document => doc.Info().Title,
+        AppearanceTargetKind.Body => $"the body {s.Name}",
+        AppearanceTargetKind.Face => $"a face of {s.Name}",
+        _ => s.Name,
+    };
+
+    /// <summary>The target as results give it: its kind, its name (none for the document or a face), and its reference where it has one.</summary>
+    public static AppearanceTarget Describe(AddInServices services, ISwDocument doc, AppearanceSubject s) => s.Kind switch
+    {
+        AppearanceTargetKind.Document => new AppearanceTarget { Kind = s.Kind },
+        AppearanceTargetKind.Body => new AppearanceTarget { Kind = s.Kind, Name = s.Name },
+        AppearanceTargetKind.Face => new AppearanceTarget { Kind = s.Kind, Feature = s.Name, Reference = services.References.Describe(doc, s.Entity!).Reference },
+        _ => new AppearanceTarget { Kind = s.Kind, Name = s.Name, Reference = services.References.Describe(doc, s.Entity!).Reference },
+    };
+
+    /// <summary>The target's appearance in a configuration as results give it: its own, or what it shows.</summary>
+    public static AppearanceEntry Entry(AddInServices services, ISwDocument doc, AppearanceSubject s, string configuration)
+    {
+        var own = doc.OwnAppearance(s, configuration);
+        var shown = own ?? doc.ShownAppearance(s, configuration);
+        return new AppearanceEntry
+        {
+            Target = Describe(services, doc, s),
+            Configuration = configuration,
+            Colour = Colour.Format(shown),
+            Transparency = Math.Round(shown[Colour.Transparency], 4),
+            Source = own != null ? AppearanceSource.Own : s.Kind == AppearanceTargetKind.Document ? AppearanceSource.Material : AppearanceSource.Inherited,
+        };
+    }
+
+    /// <summary>
+    /// The configurations grouped by <paramref name="key"/>, in order, with the active configuration's group first: one
+    /// write per group, and the write that can include the active configuration does (9.C measured that 2027 refuses an
+    /// equation written only to configurations that are not active; plan 9.D's live run measures appearances).
+    /// </summary>
+    public static List<List<string>> Groups(IReadOnlyList<string> configurations, string active, Func<string, string> key) =>
+        configurations.GroupBy(key, StringComparer.Ordinal).Select(g => g.ToList()).OrderBy(g => g.Contains(active) ? 0 : 1).ToList();
+
+    /// <summary>A key that is equal for equal values: "none" for no appearance.</summary>
+    public static string Key(double[]? values) =>
+        values == null ? "none" : string.Join(",", values.Select(v => v.ToString("R", CultureInfo.InvariantCulture)));
+
+    /// <summary>Gives the target its old own appearance back in these configurations, or removes the one given when it had none.</summary>
+    public static void PutBack(ISwDocument doc, AppearanceSubject subject, IReadOnlyList<string> configurations, double[]? own, string label)
+    {
+        if (own != null) doc.SetAppearance(subject, configurations, own);
+        else if (!doc.ClearAppearance(subject, configurations))
+            throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not remove the appearance given to {label} in {string.Join(", ", configurations)}");
+    }
+
+    /// <summary>The active configuration is still <paramref name="active"/>; verification_failed otherwise.</summary>
+    public static void RequireActive(ISwDocument doc, string active)
+    {
+        string now = doc.ActiveConfiguration();
+        if (now != active)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the active configuration became {now}; it was {active}",
+                new JsonObject { ["check"] = "active_configuration", ["expected"] = active, ["measured"] = now });
+        }
+    }
+}
