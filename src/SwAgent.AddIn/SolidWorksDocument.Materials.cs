@@ -15,14 +15,15 @@ internal sealed partial class SolidWorksDocument
     {
         if (!(Doc is IPartDoc part)) return null;
         string name = part.GetMaterialPropertyName2(configuration, out string database) ?? "";
-        // The database comes back as a name (SOLIDWORKS Materials) or a path; NameOf makes both the file's name. Plan 9.B's live run records which.
+        // 9.B live run on 2027 SP0: the database comes back as its name, SOLIDWORKS Materials; NameOf takes a path too.
         return name.Length == 0 ? null : new MaterialFacts(name, MaterialDatabase.NameOf(database ?? ""));
     }
 
     public void SetMaterial(string configuration, string databasePath, string name)
     {
         if (!(Doc is IPartDoc part)) throw new SwAgentException(ErrorCode.WrongDocumentType, $"{Info().Title} is not a part, and only a part has a material");
-        // SetMaterialPropertyName2 takes the database's full path (or its name); "" for both removes the material.
+        // SetMaterialPropertyName2 takes the database's full path (9.B live run, case 8); "" for both removes the material.
+        // A configuration written while not active weighs right once activated, with no rebuild of its own.
         part.SetMaterialPropertyName2(configuration, databasePath, name);
     }
 
@@ -31,6 +32,7 @@ internal sealed partial class SolidWorksDocument
         var list = new List<BodyMaterialFacts>();
         foreach (var body in SolidBodies().OfType<IBody2>())
         {
+            // 9.B live run: a body with no material of its own reads back its configuration's, not ""; MaterialScopes.IsOwn tells them apart.
             string name = body.GetMaterialPropertyName(configuration, out string database) ?? "";
             // Centre of mass x, y, z (m), then volume (m³): at density 1 the volume is what matters.
             double volume = body.GetMassProperties(1.0) is double[] p && p.Length > 3 ? p[3] * 1e9 : 0;
@@ -41,9 +43,18 @@ internal sealed partial class SolidWorksDocument
 
     public string? SetBodyMaterial(string configuration, string body, string databasePath, string name)
     {
-        var target = SolidBodies().OfType<IBody2>().FirstOrDefault(b => string.Equals(b.Name, body, StringComparison.Ordinal));
+        // 9.B live run on 2027 SP0: SetMaterialProperty on a body from IPartDoc.GetBodies2 (or IFace2.GetBody) answers
+        // NoError and changes nothing, whatever the database is given as. The body from the Solid Bodies folder
+        // (IBodyFolder.GetBodies), selected first, takes it: case 9 weighs 72.1 g. Which of the two matters was not split.
+        var folder = TopFeatures().Where(f => f.GetTypeName2() == "SolidBodyFolder")
+            .SelectMany(f => (f.GetSpecificFeature2() as IBodyFolder)?.GetBodies() as object[] ?? new object[0]).OfType<IBody2>();
+        var target = folder.FirstOrDefault(b => string.Equals(b.Name, body, StringComparison.Ordinal))
+            ?? SolidBodies().OfType<IBody2>().FirstOrDefault(b => string.Equals(b.Name, body, StringComparison.Ordinal));
         if (target == null) return "no_such_body";
+        Doc.ClearSelection2(true);
+        target.Select2(false, null);
         int result = target.SetMaterialProperty(configuration, databasePath, name);
+        Doc.ClearSelection2(true);
         return result == (int)swBodyMaterialApplicationError_e.swBodyMaterialApplicationError_NoError ? null : ((swBodyMaterialApplicationError_e)result).ToString();
     }
 }
