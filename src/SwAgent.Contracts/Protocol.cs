@@ -27,8 +27,8 @@ public static class Protocol
     /// 23: equations: equation.list, equation.set, equation.delete; dimension.set refuses a dimension an equation drives.
     /// 24: bodies: r1.body references, body.list, body.combine, body.move_copy, body.delete; model.find takes body; feature.extrude, feature.revolve, feature.sweep and feature.loft take bodies (their scope); ModelChange counts surface bodies.
     /// 25: 3DEXPERIENCE export: platform.item, platform.bookmarks, platform.export, platform.bookmark_export, diag.platform_routes.
-    /// 26: sketch extras: sketch.create_3d; converts and offsets in sketch.create and sketch.modify; sketch.read and sketch.modify on 3D sketches (SketchSummary.three_d, start3, end3, center3, at3; at optional); relations along_x, along_y, along_z and on_plane; SketchCreateResult.checks.
-    public const int Version = 26;
+    /// 27: sketch extras: sketch.create_3d; converts and offsets in sketch.create and sketch.modify; sketch.read and sketch.modify on 3D sketches (SketchSummary.three_d, start3, end3, center3, at3; at optional); relations along_x, along_y, along_z and on_plane; SketchCreateResult.checks.
+    public const int Version = 27;
 
     public const string PipeNamePrefix = "solidworks-mcp-";
 
