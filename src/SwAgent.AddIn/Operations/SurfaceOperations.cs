@@ -412,3 +412,69 @@ public sealed class SurfaceLoftOperation : SurfaceOperation<SurfaceLoftRequest>
     protected override void Measure(ISwDocument doc, SurfaceLoftRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made) =>
         SurfaceFacts.Bounded(doc, result, What, made, _ends, "the first and last profiles", "lie");
 }
+
+/// <summary>surface.planar (design 1135, Surfaces): a flat surface in a closed sketch profile or loop of edges, checked by its faces, area and boundary.</summary>
+public sealed class SurfacePlanarOperation : SurfaceOperation<SurfacePlanarRequest>
+{
+    List<ModelCurve> _loop = new List<ModelCurve>();
+    double? _expected;
+    string _why = "";
+
+    public SurfacePlanarOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "planar surface";
+
+    protected override string Type => SurfaceFacts.PlanarType;
+
+    protected override string? DocumentOf(SurfacePlanarRequest request) => request.Document;
+
+    protected override object Make(ISwDocument doc, SurfacePlanarRequest request)
+    {
+        if ((request.Sketch != null) == (request.Edges != null))
+            throw FeatureFacts.Invalid("sketch", "give sketch or edges, one of them: a 2D sketch's closed profile, or the edges of one closed loop in a plane");
+        var references = Services.References;
+        object? sketch = null;
+        var edges = new List<object>();
+        string from;
+        if (request.Sketch != null)
+        {
+            (sketch, _) = references.Resolve(doc, request.Sketch, "sketch", ReferenceKind.Sketch);
+            var contents = CurveFacts.Sketch2d(doc, sketch, "sketch", What);
+            _loop = SurfaceFacts.Drawn(doc, contents);
+            if (!SurfaceAreas.Closed(_loop)) throw FeatureFacts.Invalid("sketch", $"sketch: {contents.Name}'s profile is open; a planar surface fills a closed one");
+            _expected = FeatureFacts.Region(contents)?.AreaMm2;
+            _why = $"the region {contents.Name}'s profile encloses";
+            from = $"from {contents.Name}";
+        }
+        else
+        {
+            if (request.Edges!.Count == 0) throw FeatureFacts.Invalid("edges", "edges names no edge; give the edges of one closed loop");
+            edges = FeatureFacts.Entities(references, doc, request.Edges, "edges", ReferenceKind.Edge);
+            _loop = edges.SelectMany(e => doc.CurvesOf(e)).ToList();
+            if (!SurfaceAreas.Closed(_loop)) throw FeatureFacts.Invalid("edges", "the edges do not close a loop: each edge's ends must meet another edge's");
+            _expected = SurfaceAreas.LoopArea(_loop);
+            _why = $"the region its {edges.Count} edges bound";
+            from = $"from {edges.Count} edges";
+        }
+        return doc.SurfacePlanar(sketch, edges)
+            ?? throw FeatureFacts.NotMade(doc, What, from, "check that the loop is closed, lies in one plane and does not cross itself");
+    }
+
+    /// <summary>Every face a plane, the region's area where it is measured, and the loop on the open edges.</summary>
+    protected override void Measure(ISwDocument doc, SurfacePlanarRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made)
+    {
+        var curved = result.Faces.Where(f => f.Geometry != GeometryType.Plane).ToList();
+        if (curved.Count > 0)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                $"the {What} {result.Feature.Name} made {curved.Count} faces that are not planes ({string.Join(", ", curved.Select(f => WireNames.ForEnum(f.Geometry)))})",
+                new JsonObject { ["check"] = "planar", ["expected"] = "plane", ["measured"] = WireNames.ForEnum(curved[0].Geometry) });
+        }
+        result.Checks.Add("every face it made is a plane");
+        if (_expected is double expected) SurfaceFacts.AreaIs(result, What, expected, made.Sum(b => b.AreaMm2), _why);
+        SurfaceFacts.Bounded(doc, result, What, made, _loop, "its boundary");
+    }
+}

@@ -18,6 +18,8 @@ public abstract class SurfaceTestBase : FeatureTestBase
 
     internal FeatureResult LoftSurface(SurfaceLoftRequest request) => Run(new SurfaceLoftOperation(Services), request);
 
+    internal FeatureResult Planar(SurfacePlanarRequest request) => Run(new SurfacePlanarOperation(Services), request);
+
     /// <summary>An open line from (x0, y0) to (x1, y1), the next sketch.</summary>
     internal SketchCreateResult Line(double x0, double y0, double x1, double y1, string on = "front") =>
         Sketch(new SketchGeometry { Lines = new List<SketchLine> { new SketchLine { Id = "l", Start = P(x0, y0), End = P(x1, y1) } } }, on);
@@ -382,5 +384,87 @@ public class SurfaceLoftTests : SurfaceTestBase
         Assert.Equal("/profiles/1", F(new SurfaceLoftRequest { Profiles = new List<string> { "Sketch2", "Sketch2" } }));
         Assert.Equal("/guides/0", F(new SurfaceLoftRequest { Profiles = new List<string> { "Sketch2", "Sketch3" }, Guides = new List<string> { "Sketch3" } }));
         Assert.Empty(doc.SurfaceLofts);
+    }
+}
+
+public class SurfacePlanarTests : SurfaceTestBase
+{
+    /// <summary>The first <paramref name="count"/> edges of a 40 × 20 loop at z 10 (a block's top face), as model.find would name them.</summary>
+    List<string> TopEdges(FakeDocument doc, int count = 4)
+    {
+        var corners = new[] { new Point3(0, 0, 10), new Point3(40, 0, 10), new Point3(40, 20, 10), new Point3(0, 20, 10) };
+        return Enumerable.Range(0, count).Select(i =>
+        {
+            var a = corners[i];
+            var b = corners[(i + 1) % 4];
+            var edge = doc.Add(ReferenceKind.Edge, new EntityInfo { Geometry = GeometryType.Line, LengthMm = SketchCurves.Distance(a, b), Feature = "Boss-Extrude1" });
+            doc.Curves[edge] = new List<ModelCurve> { ModelCurve.Line(a, b) };
+            return Services.References.Describe(doc, edge).Reference!;
+        }).ToList();
+    }
+
+    [Fact]
+    public void A_rectangle_makes_a_flat_800_mm2_surface_bounded_by_it()
+    {
+        var doc = Part();
+        var made = Planar(new SurfacePlanarRequest { Sketch = "Sketch1" });
+        Assert.Equal("Surface-Plane1", made.Feature.Name);
+        Assert.Contains("every face it made is a plane", made.Checks);
+        Assert.Contains("its area is 800 mm²: the region Sketch1's profile encloses = 800 mm², to 1e-6 relative", made.Checks);
+        Assert.Contains("its boundary lies on its open edges, to 1e-6 mm", made.Checks);
+        Assert.Empty(doc.SurfacePlanars.Single().Edges);
+    }
+
+    [Fact]
+    public void Four_edges_of_a_loop_make_its_800_mm2()
+    {
+        var doc = Part();
+        var made = Planar(new SurfacePlanarRequest { Edges = TopEdges(doc) });
+        Assert.Contains("its area is 800 mm²: the region its 4 edges bound = 800 mm², to 1e-6 relative", made.Checks);
+        Assert.Null(doc.SurfacePlanars.Single().Sketch);
+        Assert.Equal(4, doc.SurfacePlanars.Single().Edges.Count);
+    }
+
+    [Fact]
+    public void A_profile_with_an_arc_is_bounded_but_not_measured()
+    {
+        Part();
+        Sketch(new SketchGeometry
+        {
+            Arcs = new List<SketchArc> { new SketchArc { Id = "a", Center = P(0, 0), Start = P(10, 0), End = P(-10, 0) } },
+            Lines = new List<SketchLine> { new SketchLine { Id = "l", Start = P(-10, 0), End = P(10, 0) } },
+        });
+        var made = Planar(new SurfacePlanarRequest { Sketch = "Sketch2" });
+        Assert.DoesNotContain(made.Checks, c => c.StartsWith("its area is"));
+        Assert.Contains("its boundary lies on its open edges, to 1e-6 mm", made.Checks);
+    }
+
+    [Fact]
+    public void A_planar_surface_that_is_curved_or_of_the_wrong_area_is_rolled_back()
+    {
+        var doc = Part();
+        doc.PlanarFacesCurved = true;
+        Assert.Equal("planar", Check(Fails(() => Planar(new SurfacePlanarRequest { Sketch = "Sketch1" }))));
+        doc.PlanarFacesCurved = false;
+        doc.SurfaceAreaError = 1;
+        Assert.Equal("surface_area", Check(Fails(() => Planar(new SurfacePlanarRequest { Sketch = "Sketch1" }))));
+        Assert.Equal((0, 0.0), doc.SurfaceSummary());
+        Assert.DoesNotContain(doc.Tree, f => f.Type == SurfaceFacts.PlanarType);
+    }
+
+    [Fact]
+    public void Requests_that_cannot_make_a_planar_surface_name_their_field()
+    {
+        var doc = Part();
+        Line(0, 0, 30, 0);
+        var edges = TopEdges(doc);
+        string F(SurfacePlanarRequest r) => Field(Fails(() => Planar(r)));
+        Assert.Equal("sketch", F(new SurfacePlanarRequest()));
+        Assert.Equal("sketch", F(new SurfacePlanarRequest { Sketch = "Sketch1", Edges = edges }));
+        Assert.Equal("sketch", F(new SurfacePlanarRequest { Sketch = "Sketch2" }));
+        Assert.Equal("edges", F(new SurfacePlanarRequest { Edges = new List<string>() }));
+        Assert.Equal("edges", F(new SurfacePlanarRequest { Edges = edges.Take(3).ToList() }));
+        Assert.Equal("/edges/1", F(new SurfacePlanarRequest { Edges = new List<string> { edges[0], edges[0] } }));
+        Assert.Empty(doc.SurfacePlanars);
     }
 }
