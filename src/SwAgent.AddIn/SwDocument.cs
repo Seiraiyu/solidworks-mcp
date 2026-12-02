@@ -132,7 +132,7 @@ public interface ISwDocument
     /// <summary>The box around the solid bodies, in mm: SOLIDWORKS' quick one, or the exact one from extreme points.</summary>
     Box3? BoundingBox(bool precise);
 
-    /// <summary>Every face, edge or vertex of the part's solid bodies.</summary>
+    /// <summary>Every face, edge or vertex of the part's bodies, solid and surface.</summary>
     System.Collections.Generic.IReadOnlyList<object> Topology(TopologyKind kind);
 
     /// <summary>The shortest distance from <paramref name="point"/> to a face, edge or vertex, in mm.</summary>
@@ -390,6 +390,18 @@ public interface ISwDocument
 
     /// <summary>The edges of a body (a <see cref="BodyFacts.Body"/>) that bound only one of its faces: a surface's boundary. <see cref="CurvesOf"/> and <see cref="DistanceMm"/> measure each.</summary>
     System.Collections.Generic.IReadOnlyList<object> OpenEdges(object body);
+
+    /// <summary>An offset surface of faces (design 1135, Surfaces; plan 11.E), a copy at distance 0; the new feature, or null when SOLIDWORKS made none.</summary>
+    object? SurfaceOffset(System.Collections.Generic.IReadOnlyList<object> faces, double distanceMm, bool reverse);
+
+    /// <summary>A knit of surface bodies (each a <see cref="BodyFacts.Body"/>), into a solid when asked; the new feature, or null when SOLIDWORKS made none.</summary>
+    object? SurfaceKnit(System.Collections.Generic.IReadOnlyList<object> bodies, SurfaceKnitSpec spec);
+
+    /// <summary>A filled surface in the closed loop of <paramref name="edges"/>; the new feature, or null when SOLIDWORKS made none.</summary>
+    object? SurfaceFill(System.Collections.Generic.IReadOnlyList<object> edges, SurfaceFillSpec spec);
+
+    /// <summary>A thicken of a surface body (a <see cref="BodyFacts.Body"/>) into solid; the new feature, or null when SOLIDWORKS made none.</summary>
+    object? SurfaceThicken(object body, SurfaceThickenSpec spec);
 
     /// <summary>
     /// Every equation and global variable in the equation manager's order (IEquationMgr), each read in the active

@@ -181,6 +181,16 @@ tools and their parameters.
   back what SOLIDWORKS made. Assembly changes can now tolerate the rebuild errors a request allows.
 - The add-in and swmcp speak protocol 34.
 
+### Surface editing
+
+- `sw_surface_offset`, `sw_surface_knit`, `sw_surface_fill` and `sw_surface_thicken`: faces offset or copied into
+  surfaces, surfaces knitted together (into a solid where they close), patched and thickened into solids. Each is
+  checked by measuring what SOLIDWORKS built (areas, open edges, distances and volumes) and rolled back on failure.
+- Trimming surfaces is not offered yet: on SOLIDWORKS 2027 the API trims only a side it picks itself (#81).
+- `sw_model_find` without `body` searches every body of a part, surface bodies too (it searched the solid bodies
+  only, so a surface's edges could be found only by naming its body).
+- The add-in and swmcp speak protocol 35.
+
 ## 0.5.0 (2026-11-28)
 
 The SOLIDWORKS 2027 release: solidworks-mcp now runs on SOLIDWORKS 2027, on any service pack, and no longer on

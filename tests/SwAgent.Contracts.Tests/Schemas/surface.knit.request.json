@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "description": "Knits surface bodies that meet edge to edge into one surface body, and with form_solid a set that closes into a solid. Checked: the feature exists as a knit, rebuilds without error, and has faces; the surface bodies not named are left as they were, by name with their area and centre (otherwise verification_failed naming the body); without form_solid, exactly one other is left, and its area is the named bodies' together, to 1e-6 relative, with the solid bodies and their volume unchanged; with form_solid, none of the named surfaces is left (otherwise verification_failed naming how many open edges stay open and how long they are), it made exactly one new solid whose area is the named bodies' together, to 1e-6 relative, and the part's solid volume grew by exactly that solid's volume. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "bodies": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The surface bodies to knit: their references or names as body.list gives them; at least two, or one with form_solid."
+    },
+    "form_solid": {
+      "type": "boolean",
+      "description": "Make a solid of the knitted surfaces when they close. Default false."
+    },
+    "gap_tolerance_mm": {
+      "type": "number",
+      "description": "The widest gap between edges the knit may close, mm: more than 0 and at most 1. SOLIDWORKS' own knit tolerance when absent."
+    }
+  },
+  "required": [
+    "bodies"
+  ],
+  "additionalProperties": false
+}
