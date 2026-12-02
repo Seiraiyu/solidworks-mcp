@@ -32,7 +32,7 @@ public class ScreenshotOperationTests : DrawingTestBase
         Assert.Equal((1280, 960), (picture.Width, picture.Height));
         Assert.Equal(5, picture.Display);
         Assert.Equal(1.0, picture.Camera.Scale);
-        Assert.Equal(new[] { "standard view 7", "display 5", "zoom to fit", "bitmap 1280 x 960", "display 2", "set camera" }, _part.GraphicsCalls);
+        Assert.Equal(new[] { "standard view 7", "display 5", "hide tree", "zoom to fit", "bitmap 1280 x 960", "show tree", "display 2", "set camera" }, _part.GraphicsCalls);
         Assert.True(users.Same(_part.View));
         Assert.Equal(2, _part.Display);
         Assert.Equal("isometric", result.Orientation);
@@ -104,6 +104,58 @@ public class ScreenshotOperationTests : DrawingTestBase
         Assert.NotEqual(Color.FromArgb(70, 110, 160).ToArgb(), At(result.Path, 650, 300).ToArgb());
         Assert.Contains(result.Checks, c => c.StartsWith("re-centred: SOLIDWORKS drew the view 150 px right of the middle"));
         Assert.Equal(0.25, result.ContentShare, 2);
+    }
+
+    [Fact]
+    public void A_zoomed_picture_is_taken_with_the_FeatureManager_tree_hidden_and_the_tree_shown_again()
+    {
+        var result = Shoot(new DocumentScreenshotRequest());
+        Assert.False(_part.Pictures.Single().TreeShown);
+        Assert.True(_part.TreeShown);
+        Assert.Contains("the FeatureManager tree (shown)", result.Restored);
+        Assert.Contains(result.Checks, c => c == "the FeatureManager tree is shown again, the graphics area as it was");
+    }
+
+    [Fact]
+    public void Wide_content_zoomed_to_fit_is_not_cut_off_by_the_FeatureManager_strip()
+    {
+        // SaveBMP pictures the strip behind a shown tree too, which pushes wide content off the right edge.
+        _part.Content = FakePictureContent.Wide;
+        _part.TreeStripPx = 200;
+        var result = Shoot(new DocumentScreenshotRequest { WidthPx = 800, HeightPx = 600 });
+        var model = Color.FromArgb(70, 110, 160).ToArgb();
+        Assert.Equal(model, At(result.Path, 41, 300).ToArgb());
+        Assert.Equal(model, At(result.Path, 758, 300).ToArgb());
+        Assert.NotEqual(model, At(result.Path, 799, 300).ToArgb());
+        Assert.NotEqual(model, At(result.Path, 0, 300).ToArgb());
+        Assert.Equal(0.9, result.SpanShare, 2);
+    }
+
+    [Fact]
+    public void A_tree_the_user_had_hidden_stays_hidden()
+    {
+        _part.TreeShown = false;
+        var result = Shoot(new DocumentScreenshotRequest());
+        Assert.DoesNotContain("show tree", _part.GraphicsCalls);
+        Assert.False(_part.TreeShown);
+        Assert.DoesNotContain(result.Restored, r => r.StartsWith("the FeatureManager tree"));
+    }
+
+    [Fact]
+    public void A_picture_of_the_current_view_leaves_the_tree_alone()
+    {
+        Shoot(new DocumentScreenshotRequest { Orientation = "current" });
+        Assert.DoesNotContain("hide tree", _part.GraphicsCalls);
+        Assert.True(_part.Pictures.Single().TreeShown);
+    }
+
+    [Fact]
+    public void A_tree_SOLIDWORKS_does_not_show_again_is_verification_failed()
+    {
+        _part.TreeStaysHidden = true;
+        var e = Assert.Throws<SwAgentException>(() => Shoot(new DocumentScreenshotRequest()));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Equal("tree_restored", e.Error.Details!["check"]);
     }
 
     [Fact]

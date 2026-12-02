@@ -11,7 +11,8 @@ namespace SwAgent.AddIn.Operations;
 /// <summary>
 /// document.screenshot (design 1125, Screenshots): SOLIDWORKS' own picture of a part, an assembly or a drawing sheet
 /// (IModelDoc2.SaveBMP), written as PNG and checked on disk not to be blank. Everything changed for the picture (the
-/// active document, the view's camera and display mode, the sheet shown, the selection) is recorded first and put back
+/// active document, the view's camera and display mode, the sheet shown, the selection, and for a zoomed picture the
+/// FeatureManager tree) is recorded first and put back
 /// afterwards, however the picture ends, and read back to prove it. Nothing is saved.
 /// </summary>
 public sealed class DocumentScreenshotOperation : Operation<DocumentScreenshotRequest, DocumentScreenshotResult>
@@ -120,6 +121,8 @@ public sealed class DocumentScreenshotOperation : Operation<DocumentScreenshotRe
         var checks = new List<string>();
         int selected = 0;
         (int Dx, int Dy) moved = (0, 0);
+        IReadOnlyList<int>? graphicsArea = null;
+        bool treeHidden = false;
         ImageDisplay? display = drawing ? null : current && request.Display == null ? DisplayOf(mode) : request.Display ?? ImageDisplay.ShadedWithEdges;
         string bitmap = Path.Combine(Path.GetTempPath(), "swmcp-screenshot-" + Guid.NewGuid().ToString("N") + ".bmp");
         var started = DateTime.UtcNow;
@@ -137,7 +140,20 @@ public sealed class DocumentScreenshotOperation : Operation<DocumentScreenshotRe
                 else if (!current) doc.Graphics.ShowStandardView(StandardViews[orientation]);
                 if (display is ImageDisplay d && ModeOf(d) != mode) doc.Graphics.SetDisplayMode(ModeOf(d));
             }
-            if (zoom) doc.Graphics.ZoomToFit();
+            if (zoom)
+            {
+                // SaveBMP pictures the document window's whole frame, the strip behind the FeatureManager tree included,
+                // while zoom to fit fits the graphics area beside it, so wide content came out cut off on the right. With
+                // the tree hidden the two agree. HideFeatureManager answers true whatever it did, so whether the tree was
+                // shown is read from the graphics area widening.
+                graphicsArea = doc.Graphics.VisibleBox();
+                if (graphicsArea != null)
+                {
+                    doc.Graphics.HideFeatureManager(true);
+                    treeHidden = !SameBox(graphicsArea, doc.Graphics.VisibleBox());
+                }
+                doc.Graphics.ZoomToFit();
+            }
             for (int i = 0; i < targets.Count; i++) doc.Select(targets[i], append: i > 0);
             selected = targets.Count > 0 ? doc.SelectionCount() : 0;
             bool saved = doc.Graphics.SaveBitmap(bitmap, width, height);
@@ -151,7 +167,7 @@ public sealed class DocumentScreenshotOperation : Operation<DocumentScreenshotRe
         }
         finally
         {
-            Restore(doc, previous, switched, camera, mode, sheets, shown, targets.Count > 0 ? selection : null, restored, context);
+            Restore(doc, previous, switched, camera, mode, sheets, shown, targets.Count > 0 ? selection : null, treeHidden, restored, context);
             if (File.Exists(bitmap)) File.Delete(bitmap);
         }
         if (targets.Count > 0 && selected != targets.Count)
@@ -164,7 +180,7 @@ public sealed class DocumentScreenshotOperation : Operation<DocumentScreenshotRe
         checks.AddRange(facts.Checks);
         if (moved != (0, 0)) checks.Add($"re-centred: {Offset(moved)}, moved to the middle (SaveBMP pictures the whole window frame, the FeatureManager strip included)");
         if (targets.Count > 0) checks.Add($"{selected} {(selected == 1 ? "entity" : "entities")} of highlight selected when the picture was taken");
-        checks.AddRange(Proven(doc, previousInfo, switched, camera, mode, sheets, shown, targets.Count > 0 ? selection.Count : (int?)null, path));
+        checks.AddRange(Proven(doc, previousInfo, switched, camera, mode, sheets, shown, targets.Count > 0 ? selection.Count : (int?)null, treeHidden ? graphicsArea : null, path));
         var after = doc.Info();
         bool markedDirty = !before.Dirty && after.Dirty;
         checks.Add(markedDirty
@@ -219,6 +235,8 @@ public sealed class DocumentScreenshotOperation : Operation<DocumentScreenshotRe
         return folder;
     }
 
+    static bool SameBox(IReadOnlyList<int> a, IReadOnlyList<int>? b) => b != null && a.SequenceEqual(b);
+
     /// <summary>Where SOLIDWORKS drew the view, from how far it was moved back: "SOLIDWORKS drew the view 150 px right of the middle and 10 px above it".</summary>
     static string Offset((int Dx, int Dy) moved)
     {
@@ -244,7 +262,7 @@ public sealed class DocumentScreenshotOperation : Operation<DocumentScreenshotRe
     /// back is listed; a failure is logged, and Proven then reports what is not as it was.
     /// </summary>
     static void Restore(ISwDocument doc, ISwDocument? previous, bool switched, ViewCamera? camera, int mode, ISwDrawing? sheets, string? shown,
-        IReadOnlyList<SelectedObject>? selection, List<string> restored, IOperationContext context)
+        IReadOnlyList<SelectedObject>? selection, bool treeHidden, List<string> restored, IOperationContext context)
     {
         void Put(string what, Action action)
         {
@@ -272,6 +290,7 @@ public sealed class DocumentScreenshotOperation : Operation<DocumentScreenshotRe
                 }
             });
         }
+        if (treeHidden) Put("the FeatureManager tree (shown)", () => doc.Graphics.HideFeatureManager(false));
         if (camera != null)
         {
             Put("the display mode", () => { if (doc.Graphics.DisplayMode() != mode) doc.Graphics.SetDisplayMode(mode); });
@@ -285,13 +304,20 @@ public sealed class DocumentScreenshotOperation : Operation<DocumentScreenshotRe
     }
 
     /// <summary>Reads back what Restore put back; verification_failed naming the first that is not as it was before the picture.</summary>
-    IEnumerable<string> Proven(ISwDocument doc, DocumentInfo? previousInfo, bool switched, ViewCamera? camera, int mode, ISwDrawing? sheets, string? shown, int? selection, string path)
+    IEnumerable<string> Proven(ISwDocument doc, DocumentInfo? previousInfo, bool switched, ViewCamera? camera, int mode, ISwDrawing? sheets, string? shown, int? selection, IReadOnlyList<int>? graphicsArea, string path)
     {
         SwAgentException NotBack(string check, string what, string expected, string measured) =>
             new SwAgentException(ErrorCode.VerificationFailed, $"{what} was not put back after the picture: it was {expected}, and is {measured}. The picture is at {path}",
                 new JsonObject { ["check"] = check, ["expected"] = expected, ["measured"] = measured, ["path"] = path });
 
         var proven = new List<string>();
+        if (graphicsArea != null)
+        {
+            var now = doc.Graphics.VisibleBox();
+            if (!SameBox(graphicsArea, now))
+                throw NotBack("tree_restored", "the FeatureManager tree", $"shown (graphics area {string.Join(" ", graphicsArea)})", $"graphics area {(now == null ? "none" : string.Join(" ", now))}");
+            proven.Add("the FeatureManager tree is shown again, the graphics area as it was");
+        }
         if (camera != null)
         {
             var now = doc.Graphics.Camera();

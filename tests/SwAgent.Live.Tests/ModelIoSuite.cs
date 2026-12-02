@@ -86,6 +86,14 @@ public sealed class ModelIoSuite : IClassFixture<ModelIoSuiteRun>
         Assert.True(File.Exists(result.Path), $"{result.Path} is not there");
         Assert.Equal((result.WidthPx, result.HeightPx), PngSize(result.Path));
         Assert.Equal(new FileInfo(result.Path).Length, result.Bytes);
+        if (result.ZoomedToFit)
+        {
+            // Zoomed to fit, nothing may run off the picture: with the FeatureManager tree shown, SaveBMP cut wide content off on the right.
+            var (width, height, argb) = PngPixels.Read(result.Path);
+            Assert.Equal((result.WidthPx, result.HeightPx), (width, height));
+            var cut = PngPixels.RowsCutAtTheSides(width, height, argb);
+            Assert.True(cut.Count == 0, $"{Path.GetFileName(result.Path)} is cut off at a side in {cut.Count} rows (from row {cut.FirstOrDefault()}), although zoomed to fit");
+        }
         Shares.Add((@case, result.ContentShare, result.SpanShare, result.ZoomedToFit, result.Sheet != null, result.Checks.FirstOrDefault(c => c.StartsWith("re-centred", StringComparison.Ordinal)) ?? ""));
         Assert.Null((await _run.AddinStateAsync()).Dialog);
         return result;

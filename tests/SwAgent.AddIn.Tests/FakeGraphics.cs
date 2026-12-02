@@ -18,6 +18,9 @@ enum FakePictureContent
     /// <summary>A model drawn as a speck, a tenth of the picture across.</summary>
     Speck,
 
+    /// <summary>A wide model, nine tenths of the picture across and half its height.</summary>
+    Wide,
+
     /// <summary>A drawing view's outline in thin black lines, three tenths of the picture across, as on a sheet.</summary>
     LineArt,
 }
@@ -25,7 +28,7 @@ enum FakePictureContent
 /// <summary>One picture SaveBitmap took, and the state the document was in at that moment.</summary>
 sealed class FakePicture
 {
-    public FakePicture(string path, int width, int height, ViewCamera camera, int display, int selected, string? sheet)
+    public FakePicture(string path, int width, int height, ViewCamera camera, int display, int selected, string? sheet, bool treeShown)
     {
         Path = path;
         Width = width;
@@ -34,6 +37,7 @@ sealed class FakePicture
         Display = display;
         Selected = selected;
         Sheet = sheet;
+        TreeShown = treeShown;
     }
 
     public string Path { get; }
@@ -43,6 +47,7 @@ sealed class FakePicture
     public int Display { get; }
     public int Selected { get; }
     public string? Sheet { get; }
+    public bool TreeShown { get; }
 }
 
 /// <summary>
@@ -80,6 +85,9 @@ sealed partial class FakeDocument : ISwGraphics
     /// <summary>How many pixels right of the middle SaveBitmap draws the content, as SaveBMP does when the FeatureManager pane is shown.</summary>
     public int OffsetRight { get; set; }
 
+    /// <summary>How many pixels further right SaveBitmap draws the content while the FeatureManager tree is shown (SaveBMP pictures the strip behind it too).</summary>
+    public int TreeStripPx { get; set; }
+
     /// <summary>When true, SaveBitmap answers false and writes nothing.</summary>
     public bool BitmapFails { get; set; }
 
@@ -91,6 +99,22 @@ sealed partial class FakeDocument : ISwGraphics
 
     /// <summary>When true, SetCamera leaves the camera where it is (SOLIDWORKS not taking it back).</summary>
     public bool CameraIgnored { get; set; }
+
+    /// <summary>Whether the FeatureManager tree is shown beside the graphics area; the user's is shown.</summary>
+    public bool TreeShown { get; set; } = true;
+
+    /// <summary>When true, HideFeatureManager(false) leaves the tree hidden (SOLIDWORKS not showing it again).</summary>
+    public bool TreeStaysHidden { get; set; }
+
+    /// <summary>The graphics area in screen pixels: it starts further right while the FeatureManager tree is shown.</summary>
+    public IReadOnlyList<int>? VisibleBox() => HasView ? new[] { TreeShown ? 800 : 559, 267, 1427, 789 } : null;
+
+    public void HideFeatureManager(bool hide)
+    {
+        GraphicsCalls.Add(hide ? "hide tree" : "show tree");
+        if (hide) TreeShown = false;
+        else if (!TreeStaysHidden) TreeShown = true;
+    }
 
     public ViewCamera? Camera() => HasView ? View : null;
 
@@ -131,7 +155,7 @@ sealed partial class FakeDocument : ISwGraphics
     public bool SaveBitmap(string path, int width, int height)
     {
         GraphicsCalls.Add($"bitmap {width} x {height}");
-        Pictures.Add(new FakePicture(path, width, height, View, Display, Selected.Count, Drw?.Active));
+        Pictures.Add(new FakePicture(path, width, height, View, Display, Selected.Count, Drw?.Active, TreeShown));
         if (BitmapFails) return false;
         if (PictureMarksDirty) Document.Dirty = true;
         if (BitmapWritesNothing) return true;
@@ -149,10 +173,10 @@ sealed partial class FakeDocument : ISwGraphics
             }
             else if (Content != FakePictureContent.Blank)
             {
-                double share = Content == FakePictureContent.Model ? 0.5 : 0.1;
-                int bw = Math.Max(1, (int)(w * share)), bh = Math.Max(1, (int)(h * share));
+                double share = Content == FakePictureContent.Model ? 0.5 : Content == FakePictureContent.Wide ? 0.9 : 0.1;
+                int bw = Math.Max(1, (int)(w * share)), bh = Math.Max(1, (int)(h * (Content == FakePictureContent.Wide ? 0.5 : share)));
                 using var model = new SolidBrush(Color.FromArgb(70, 110, 160));
-                g.FillRectangle(model, (w - bw) / 2 + OffsetRight, (h - bh) / 2, bw, bh);
+                g.FillRectangle(model, (w - bw) / 2 + OffsetRight + (TreeShown ? TreeStripPx : 0), (h - bh) / 2, bw, bh);
             }
         }
         bitmap.Save(path, ImageFormat.Bmp);

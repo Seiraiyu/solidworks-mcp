@@ -49,4 +49,9 @@ internal sealed partial class SolidWorksDocument : ISwGraphics
     public void ZoomToFit() => Doc.ViewZoomtofit2();
 
     public bool SaveBitmap(string path, int width, int height) => Doc.SaveBMP(path, width, height);
+
+    public IReadOnlyList<int>? VisibleBox() =>
+        View?.GetVisibleBox() is int[] box && box.Length == 4 ? box.ToList() : null;
+
+    public void HideFeatureManager(bool hide) => Doc.Extension.HideFeatureManager(hide);
 }
