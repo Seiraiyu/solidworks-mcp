@@ -20,7 +20,7 @@ public sealed class AdvancedModellingSuiteRun : LiveRun
 
 /// <summary>
 /// The advanced-modelling live suite (design 1135, Testing; plan 11.A covers bodies, cases 1 to 12 without 8 (body.split, deferred), and the closing case
-/// 100; plan 11.B 3D sketches, converts and offsets, cases 13 to 19; plan 11.C curves and cosmetic threads, cases 20 to 28 without 25 (curve.split_line, out: #73); plans 11.D to 11.F add theirs between them). Every case drives seiraiyu2's SOLIDWORKS through
+/// 100; plan 11.B 3D sketches, converts and offsets, cases 13 to 19; plan 11.C curves and cosmetic threads, cases 20 to 28 without 25 (curve.split_line, out: #73); plan 11.D surfaces from sketches, cases 29 to 36; plans 11.E and 11.F add theirs between them). Every case drives seiraiyu2's SOLIDWORKS through
 /// SwAgent.Client exactly as swmcp serve does, in [Step] order, and checks values exactly. Its part has two 20 mm cubes
 /// overlapping by 10 mm: A from x 0 to 20 (the scratch block), B from x 10 to 30. Every change a case makes is deleted
 /// again before the next, so each starts from the two cubes. Skipped unless SWMCP_LIVE=1.
@@ -586,6 +586,178 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
         Assert.All(new[] { helix, apart, one }, e => Assert.Equal(ErrorCode.InvalidArgument, e.Code));
         Assert.Equal(features, await TreeCount());
         return $"refused: {helix.Message} | {apart.Message} | {one.Message}";
+    });
+
+    /// <summary>The part for the surface cases (29 on): a 40 × 20 × 10 block; every surface is drawn clear of it, at x 60 and beyond.</summary>
+    static string? _surfaces;
+
+    /// <summary>SurfaceFacts.AreaTolerance (Task 10 keeps the two the same).</summary>
+    const double AreaTolerance = 1e-6;
+
+    Task<SketchCreateResult> SketchOn(string on, string name, SketchGeometry g) => Call<SketchCreateRequest, SketchCreateResult>(new SketchCreateRequest
+    {
+        Document = _surfaces, On = on, Name = name, Lines = g.Lines, CenterLines = g.CenterLines, Arcs = g.Arcs, Rectangles = g.Rectangles,
+    });
+
+    static SketchGeometry OneLine(double x0, double y0, double x1, double y1) =>
+        new SketchGeometry { Lines = new List<SketchLine> { new SketchLine { Id = "l", Start = new Point2(x0, y0), End = new Point2(x1, y1) } } };
+
+    /// <summary>The surface made exactly one surface body and left the solid alone; the part's surface area after it (its own: each case deletes its surface again).</summary>
+    static double OneSurface(FeatureResult made)
+    {
+        Assert.Equal(1, made.Change.SurfaceBodiesAfter - made.Change.SurfaceBodiesBefore);
+        Assert.Equal(made.Change.BodiesBefore, made.Change.BodiesAfter);
+        Near(made.Change.VolumeBeforeMm3, made.Change.VolumeAfterMm3, "the solid's volume", 1e-9);
+        return made.Change.SurfaceAreaAfterMm2;
+    }
+
+    /// <summary>Deletes a surface (and the sketches it absorbed) and checks no surface body is left.</summary>
+    async Task Drop(params string[] features)
+    {
+        await Call<FeatureDeleteRequest, FeatureDeleteResult>(new FeatureDeleteRequest { Document = _surfaces, Features = features.ToList() });
+        var left = await Call<BodyListRequest, BodyListResult>(new BodyListRequest { Document = _surfaces, Kind = BodyKind.Surface });
+        Assert.Empty(left.Bodies);
+    }
+
+    async Task<int> SurfaceFeatures() => (await Call<ModelTreeRequest, ModelTreeResult>(new ModelTreeRequest { Document = _surfaces })).Features.Count;
+
+    [SkippableFact, Step(29)]
+    public Task An_open_line_extruded_is_its_length_times_the_depth() => _run.CaseAsync(29, "an open 30 mm line extruded 20 mm: a surface of 600 mm² bounded by the line", async () =>
+    {
+        await _run.RequireOnlyOwnDocumentsAsync();
+        var block = await Call<DiagScratchBlockRequest, DocumentInfo>(new DiagScratchBlockRequest { Path = New("surfaces", ".SLDPRT"), XMm = 40, YMm = 20, ZMm = 10 });
+        _surfaces = block.Path!;
+        var fence = await SketchOn("front", "fence", OneLine(60, 0, 90, 0));
+        var made = await Call<SurfaceExtrudeRequest, FeatureResult>(new SurfaceExtrudeRequest { Document = _surfaces, Sketch = fence.Sketch.Name, DepthMm = 20 });
+        Near(600, OneSurface(made), "the surface's area", AreaTolerance);
+        Assert.Contains("the profile lies on its open edges, to 1e-6 mm", made.Checks);
+        await Drop(made.Feature.Name!);
+        return $"{made.Feature.Name}: {string.Join("; ", made.Checks)}";
+    });
+
+    [SkippableFact, Step(30)]
+    public Task A_half_circle_extruded_is_200_pi() => _run.CaseAsync(30, "a half circle of radius 10 mm extruded 20 mm: 200π mm²", async () =>
+    {
+        Skip.If(_surfaces == null, "case 29 made no part");
+        var arch = await SketchOn("front", "arch", new SketchGeometry
+        {
+            Arcs = new List<SketchArc> { new SketchArc { Id = "a", Center = new Point2(130, 40), Start = new Point2(140, 40), End = new Point2(120, 40) } },
+        });
+        var made = await Call<SurfaceExtrudeRequest, FeatureResult>(new SurfaceExtrudeRequest { Document = _surfaces, Sketch = arch.Sketch.Name, DepthMm = 20 });
+        Near(200 * Math.PI, OneSurface(made), "the surface's area", AreaTolerance);
+        await Drop(made.Feature.Name!);
+        return string.Join("; ", made.Checks);
+    });
+
+    [SkippableFact, Step(31)]
+    public Task A_capped_rectangle_is_closed() => _run.CaseAsync(31, "a 40 × 20 rectangle extruded 10 mm with capped ends: 2800 mm², closed", async () =>
+    {
+        Skip.If(_surfaces == null, "case 29 made no part");
+        var box = await SketchOn("front", "box", new SketchGeometry
+        {
+            Rectangles = new List<SketchRectangle> { new SketchRectangle { Id = "r", Corner1 = new Point2(60, 30), Corner2 = new Point2(100, 50) } },
+        });
+        var made = await Call<SurfaceExtrudeRequest, FeatureResult>(new SurfaceExtrudeRequest { Document = _surfaces, Sketch = box.Sketch.Name, DepthMm = 10, CapEnds = true });
+        Near(2800, OneSurface(made), "the surface's area", AreaTolerance);
+        Assert.Contains("it is closed: no open edges", made.Checks);
+        await Drop(made.Feature.Name!);
+        return string.Join("; ", made.Checks);
+    });
+
+    [SkippableFact, Step(32)]
+    public Task A_line_revolved_is_Pappus_area() => _run.CaseAsync(32, "a 10 mm line 20 mm from the axis revolved 360°: 400π mm²; a quarter turn: 100π mm², bounded by the line", async () =>
+    {
+        Skip.If(_surfaces == null, "case 29 made no part");
+        SketchGeometry Wall() => new SketchGeometry
+        {
+            Lines = new List<SketchLine> { new SketchLine { Id = "l", Start = new Point2(220, 0), End = new Point2(220, 10) } },
+            CenterLines = new List<SketchCenterLine> { new SketchCenterLine { Id = "axis", Start = new Point2(200, 0), End = new Point2(200, 40) } },
+        };
+        var whole = await SketchOn("front", "wall", Wall());
+        var full = await Call<SurfaceRevolveRequest, FeatureResult>(new SurfaceRevolveRequest
+        {
+            Document = _surfaces, Sketch = whole.Sketch.Name, Axis = whole.Ids.Single(i => i.Id == "axis").References[0],
+        });
+        Near(400 * Math.PI, OneSurface(full), "the full turn's area", AreaTolerance);
+        await Drop(full.Feature.Name!);
+        var part = await SketchOn("front", "wall_quarter", Wall());
+        var quarter = await Call<SurfaceRevolveRequest, FeatureResult>(new SurfaceRevolveRequest
+        {
+            Document = _surfaces, Sketch = part.Sketch.Name, Axis = part.Ids.Single(i => i.Id == "axis").References[0], AngleDeg = 90,
+        });
+        Near(100 * Math.PI, OneSurface(quarter), "the quarter turn's area", AreaTolerance);
+        Assert.Contains("the profile lies on its open edges, to 1e-6 mm", quarter.Checks);
+        await Drop(quarter.Feature.Name!);
+        return $"{string.Join("; ", full.Checks)} | {string.Join("; ", quarter.Checks)}";
+    });
+
+    [SkippableFact, Step(33)]
+    public Task A_line_swept_along_its_normal_is_its_length_times_the_path() => _run.CaseAsync(33, "a 10 mm line swept 50 mm along its normal: 500 mm², bounded by the line", async () =>
+    {
+        Skip.If(_surfaces == null, "case 29 made no part");
+        var rung = await SketchOn("front", "rung", OneLine(100, 0, 110, 0));
+        // On top, the sketch's y runs along -z: (100, -50) is (100, 0, 50) in the part.
+        var rail = await SketchOn("top", "rail", OneLine(100, 0, 100, -50));
+        var made = await Call<SurfaceSweepRequest, FeatureResult>(new SurfaceSweepRequest { Document = _surfaces, Profile = rung.Sketch.Name, Path = rail.Sketch.Name });
+        Near(500, OneSurface(made), "the surface's area", AreaTolerance);
+        Assert.Contains("the profile lies on its open edges, to 1e-6 mm", made.Checks);
+        await Drop(made.Feature.Name!);
+        return string.Join("; ", made.Checks);
+    });
+
+    [SkippableFact, Step(34)]
+    public Task A_loft_between_two_lines_is_bounded_by_both() => _run.CaseAsync(34, "a loft between two 30 mm lines 30 mm apart: bounded by both", async () =>
+    {
+        Skip.If(_surfaces == null, "case 29 made no part");
+        var plane = await Call<RefgeomPlaneRequest, FeatureResult>(new RefgeomPlaneRequest { Document = _surfaces, Mode = PlaneMode.Offset, From = "front", DistanceMm = 30 });
+        var low = await SketchOn("front", "low", OneLine(120, 0, 150, 0));
+        var high = await SketchOn(plane.Feature.Name!, "high", OneLine(120, 10, 150, 10));
+        var made = await Call<SurfaceLoftRequest, FeatureResult>(new SurfaceLoftRequest { Document = _surfaces, Profiles = new List<string> { low.Sketch.Name, high.Sketch.Name } });
+        double area = OneSurface(made);
+        Assert.Contains("the first and last profiles lie on its open edges, to 1e-6 mm", made.Checks);
+        await Drop(made.Feature.Name!);
+        await Call<FeatureDeleteRequest, FeatureDeleteResult>(new FeatureDeleteRequest { Document = _surfaces, Features = new List<string> { plane.Feature.Name! } });
+        // Two parallel 30 mm lines 10 mm apart sideways and 30 mm apart in depth loft to a parallelogram of 30 × √1000 mm²; reported, not checked.
+        return FormattableString.Invariant($"{area:0.######} mm² (30 × √1000 = {30 * Math.Sqrt(1000):0.######}); {string.Join("; ", made.Checks)}");
+    });
+
+    [SkippableFact, Step(35)]
+    public Task Planar_surfaces_fill_their_loops() => _run.CaseAsync(35, "a 40 × 40 sketch made a planar surface: 1600 mm²; the block's four top edges: 800 mm²", async () =>
+    {
+        Skip.If(_surfaces == null, "case 29 made no part");
+        var pad = await SketchOn("front", "pad", new SketchGeometry
+        {
+            Rectangles = new List<SketchRectangle> { new SketchRectangle { Id = "r", Corner1 = new Point2(60, 60), Corner2 = new Point2(100, 100) } },
+        });
+        var square = await Call<SurfacePlanarRequest, FeatureResult>(new SurfacePlanarRequest { Document = _surfaces, Sketch = pad.Sketch.Name });
+        Near(1600, OneSurface(square), "the square's area", AreaTolerance);
+        Assert.Contains("every face it made is a plane", square.Checks);
+        await Drop(square.Feature.Name!);
+        var edges = new List<string>();
+        foreach (var near in new[] { Q(20, 0, 10), Q(40, 10, 10), Q(20, 20, 10), Q(0, 10, 10) })
+        {
+            var found = await Call<ModelFindRequest, ModelFindResult>(new ModelFindRequest { Document = _surfaces, Kind = TopologyKind.Edge, Near = near, MaxDistanceMm = 0.01, Limit = 1 });
+            edges.Add(found.Entities.Single().Reference!);
+        }
+        var lid = await Call<SurfacePlanarRequest, FeatureResult>(new SurfacePlanarRequest { Document = _surfaces, Edges = edges });
+        Near(800, OneSurface(lid), "the lid's area", AreaTolerance);
+        Assert.Contains("its boundary lies on its open edges, to 1e-6 mm", lid.Checks);
+        await Drop(lid.Feature.Name!);
+        return $"{string.Join("; ", square.Checks)} | {string.Join("; ", lid.Checks)}";
+    });
+
+    [SkippableFact, Step(36)]
+    public Task Wrong_surface_requests_change_nothing() => _run.CaseAsync(36, "refusals: a through_all surface extrude, cap_ends on an open line, a planar surface in an open sketch; nothing made", async () =>
+    {
+        Skip.If(_surfaces == null, "case 29 made no part");
+        var open = await SketchOn("front", "open", OneLine(60, 120, 90, 120));
+        int features = await SurfaceFeatures();
+        var through = await Refused(() => Call<SurfaceExtrudeRequest, FeatureResult>(new SurfaceExtrudeRequest { Document = _surfaces, Sketch = open.Sketch.Name, End = ExtrudeEnd.ThroughAll }));
+        var capped = await Refused(() => Call<SurfaceExtrudeRequest, FeatureResult>(new SurfaceExtrudeRequest { Document = _surfaces, Sketch = open.Sketch.Name, DepthMm = 10, CapEnds = true }));
+        var flat = await Refused(() => Call<SurfacePlanarRequest, FeatureResult>(new SurfacePlanarRequest { Document = _surfaces, Sketch = open.Sketch.Name }));
+        Assert.All(new[] { through, capped, flat }, e => Assert.Equal(ErrorCode.InvalidArgument, e.Code));
+        Assert.Equal(features, await SurfaceFeatures());
+        return $"refused: {through.Message} | {capped.Message} | {flat.Message}";
     });
 
     [SkippableFact, Step(100)]
