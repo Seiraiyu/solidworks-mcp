@@ -330,6 +330,10 @@
           ],
           "description": "fully_defined, under_defined (allowed), over_defined, no_solution or unknown."
         },
+        "three_d": {
+          "type": "boolean",
+          "description": "True for a 3D sketch: its coordinates are the part's own (start3, end3, center3, at3), and its origin and axes are the part's. Absent for a 2D sketch."
+        },
         "origin": {
           "type": "object",
           "properties": {
@@ -453,7 +457,7 @@
             "items": {
               "type": "string"
             },
-            "description": "One reference for a line, centerline, arc, circle, spline or point; four for a rectangle (bottom, right, top, left); one per side for a polygon, side1 first; four for a slot. References are opaque: pass one back exactly as it was given, and never build or change one."
+            "description": "One reference for a line, centerline, arc, circle, spline or point; four for a rectangle (bottom, right, top, left); one per side for a polygon, side1 first; four for a slot. For a convert or offset, one per segment it made, in SOLIDWORKS' order (id.1 first). References are opaque: pass one back exactly as it was given, and never build or change one."
           }
         },
         "required": [
@@ -504,6 +508,13 @@
         "additionalProperties": false
       },
       "description": "The dimensions the request added, in its order."
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What was checked beyond the sketch itself: each convert's length and each offset's distance. Absent when the request had neither."
     }
   },
   "required": [

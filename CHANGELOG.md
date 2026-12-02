@@ -97,14 +97,24 @@ tools and their parameters.
   references, and keeps the other items' outcomes. Until now the whole call failed.
 - The README's new **3DEXPERIENCE** section says what works on R2027x (awareness, guards, open by PLM id, export) and
   what does not (whole-bookmark download, revisions, maturity and bookmarks: #58), with the backup workflow.
-- The add-in and swmcp speak protocol 27.
+
+### 3D sketches, convert and offset
+
+- `sw_sketch_create_3d`: 3D sketches of lines, centerlines, splines and points, with along-x/y/z and on-plane
+  relations and dimensions, checked point by point. `sw_sketch_read` and `sw_sketch_modify` read and change them, and
+  sweeps and lofts take them as paths and guides.
+- `converts` and `offsets` in sketches: the part's edges, faces' loops and other sketches' entities brought into a
+  sketch, as they are or offset by a distance, checked by length and distance and rolled back on failure.
+- The add-in and swmcp speak protocol 28.
 
 ### Appearances
 
 - `sw_appearance_list`, `sw_appearance_set` and `sw_appearance_clear`: the colour and transparency of a part or
   assembly, and of a body, feature, face or component, per configuration (a body's in the active configuration).
   Each change is read back within 1/255 and rolled back on failure.
-- The add-in and swmcp speak protocol 28.
+- A known limit on SOLIDWORKS 2027: once a part has its own colour in one configuration, the others show their
+  material's colour as their own (README, **Appearances**).
+- The add-in and swmcp speak protocol 29.
 
 ## 0.5.0 (2026-11-28)
 

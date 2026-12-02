@@ -470,10 +470,12 @@ public static class FeatureFacts
     /// <summary>Whether the tree reads the feature named as suppressed (false when it is not in the tree).</summary>
     public static bool IsSuppressed(ISwDocument doc, string name) => doc.Features().FirstOrDefault(f => f.Name == name)?.Suppressed ?? false;
 
-    /// <summary>The sketch's contents, which must hold something that is not construction geometry.</summary>
+    /// <summary>The sketch's contents, which must be a 2D sketch holding something that is not construction geometry.</summary>
     public static SketchContents Profile(ISwDocument doc, object sketch, string field, string what)
     {
         var contents = doc.ReadSketch(sketch);
+        if (contents.ThreeD)
+            throw Invalid(field, $"{field}: {contents.Name} is a 3D sketch; a {what} needs a profile in a 2D sketch on a plane (sketch.create). A 3D sketch can be a sweep's path or guide");
         if (!contents.Segments.Any(s => !s.Construction))
             throw Invalid(field, $"{field}: {contents.Name} has nothing a {what} can use; draw a closed profile in it (sketch.create)");
         return contents;
@@ -549,11 +551,20 @@ public static class FeatureFacts
             new JsonObject { ["check"] = "body", ["expected"] = "at least 1", ["measured"] = bodies });
     }
 
-    /// <summary>The model-space vector from start to end of the sketch's one drawn segment, when that is a line; null otherwise.</summary>
+    /// <summary>The model-space vector from start to end of the sketch's one drawn segment, when that is a line (in a 2D or 3D sketch); null otherwise.</summary>
     public static (Vector3 Direction, double LengthMm)? OnlyLine(SketchContents c)
     {
         var drawn = c.Segments.Where(s => !s.Construction).ToList();
-        if (drawn.Count != 1 || drawn[0].Kind != SketchSegmentKind.Line || drawn[0].Start == null || drawn[0].End == null) return null;
+        if (drawn.Count != 1 || drawn[0].Kind != SketchSegmentKind.Line) return null;
+        if (c.ThreeD)
+        {
+            if (drawn[0].Start3 == null || drawn[0].End3 == null) return null;
+            var a = drawn[0].Start3!;
+            var b = drawn[0].End3!;
+            var v = new Vector3(b.X - a.X, b.Y - a.Y, b.Z - a.Z);
+            return (v, Math.Sqrt(Dot(v, v)));
+        }
+        if (drawn[0].Start == null || drawn[0].End == null) return null;
         double dx = drawn[0].End!.X - drawn[0].Start!.X, dy = drawn[0].End!.Y - drawn[0].Start!.Y;
         var d = new Vector3(dx * c.XAxis.X + dy * c.YAxis.X, dx * c.XAxis.Y + dy * c.YAxis.Y, dx * c.XAxis.Z + dy * c.YAxis.Z);
         return (d, Math.Sqrt(dx * dx + dy * dy));

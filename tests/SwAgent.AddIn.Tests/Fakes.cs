@@ -261,7 +261,7 @@ sealed partial class FakeDocument : ISwDocument
 
     public ISketchEditor NewSketch(object planeOrFace)
     {
-        var feature = AddFeature("Sketch" + (Sketches.Count + 1), "ProfileFeature", ReferenceKind.Sketch);
+        var feature = AddFeature("Sketch" + (Sketches.Count(s => !s.ThreeD) + 1), "ProfileFeature", ReferenceKind.Sketch);
         var sketch = new FakeSketch(this, feature, planeOrFace);
         Sketches.Add(sketch);
         var editor = new FakeSketchEditor(sketch);

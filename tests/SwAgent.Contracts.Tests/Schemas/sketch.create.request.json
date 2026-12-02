@@ -1,6 +1,6 @@
 {
   "type": "object",
-  "description": "Draws a whole sketch in one call on a plane or a planar face: its lines, centerlines, arcs, circles, rectangles, polygons, slots, splines and points, then its relations, then its named driving dimensions; then closes it and checks it. Coordinates are mm in the sketch's own plane; the result gives the sketch's origin and axes in the part. SOLIDWORKS is never left editing the sketch. Checked: the sketch holds what was asked, every dimension reads back at its value, and it is not over defined; otherwise nothing is left of it (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "description": "Draws a whole sketch in one call on a plane or a planar face: its lines, centerlines, arcs, circles, rectangles, polygons, slots, splines and points, the part's edges, faces' loops and other sketches' entities converted into it (projected onto its plane), and entities offset by a distance; then its relations, then its named driving dimensions; then closes it and checks it. Coordinates are mm in the sketch's own plane; the result gives the sketch's origin and axes in the part. SOLIDWORKS is never left editing the sketch. Checked: the sketch holds what was asked, every dimension reads back at its value, it is not over defined, each convert's segments are as long as what it converted projected onto the plane, and each offset's segments lie at its distance from what it offset; otherwise nothing is left of it (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
   "properties": {
     "document": {
       "type": "string",
@@ -531,6 +531,75 @@
       },
       "description": "Sketch points."
     },
+    "converts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "The part's edges, faces' outer loops and other sketches' entities brought into this sketch as they are (SOLIDWORKS' Convert Entities), kept on them by on-edge relations. In a 2D sketch they are projected onto its plane.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Your own short name for it, unique in the request. Relations and dimensions name what it made: the id alone when it made one segment, or id.1, id.2 … in SOLIDWORKS' order, which is the order of its references in the result."
+          },
+          "entities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What to convert, by reference exactly as a result gave it: the part's edges, faces (their outer loop), or another sketch's entities."
+          }
+        },
+        "required": [
+          "id",
+          "entities"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The part's edges, faces' loops or other sketches' entities converted into the sketch (projected onto its plane), after everything is drawn."
+    },
+    "offsets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "Entities offset by a distance in a 2D sketch (SOLIDWORKS' Offset Entities): chained by default, no end caps, nothing made construction, no dimension added.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Your own short name for it, unique in the request. Relations and dimensions name what it made: the id alone when it made one segment, or id.1, id.2 … in SOLIDWORKS' order, which is the order of its references in the result."
+          },
+          "entities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What to offset: references to the part's edges, faces (their outer loop) or sketch entities, exactly as a result gave them, or ids drawn earlier in this request (a rectangle's id offsets its four sides)."
+          },
+          "distance_mm": {
+            "type": "number",
+            "description": "How far, mm; more than 0."
+          },
+          "reverse": {
+            "type": "boolean",
+            "description": "Offset to the other side than SOLIDWORKS' own (the README says which side that is for a closed chain). Default false."
+          },
+          "both_directions": {
+            "type": "boolean",
+            "description": "Offset to both sides. Default false."
+          },
+          "chain": {
+            "type": "boolean",
+            "description": "Offset the whole chain each entity is in. Default true."
+          }
+        },
+        "required": [
+          "id",
+          "entities",
+          "distance_mm"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Entities offset by a distance, after the converts: the part's edges and faces' loops, other sketches' entities, or ids drawn earlier in this request."
+    },
     "relations": {
       "type": "array",
       "items": {
@@ -551,9 +620,13 @@
               "midpoint",
               "collinear",
               "symmetric",
-              "fix"
+              "fix",
+              "along_x",
+              "along_y",
+              "along_z",
+              "on_plane"
             ],
-            "description": "horizontal or vertical (one line, or two points), coincident, tangent, concentric, perpendicular (two), parallel, equal, collinear (two or more), midpoint (a point, then a line), symmetric (two entities, then a centerline), fix (one or more)."
+            "description": "horizontal or vertical (one line, or two points), coincident, tangent, concentric, perpendicular (two), parallel, equal, collinear (two or more), midpoint (a point, then a line), symmetric (two entities, then a centerline), fix (one or more); in a 3D sketch also along_x, along_y, along_z (one line, or two points, along the part's axis) and on_plane (an entity, then a plane or planar face by reference), and not horizontal, vertical, concentric or symmetric."
           },
           "entities": {
             "type": "array",

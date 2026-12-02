@@ -18,7 +18,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Guide curves the loft follows between its profiles: sketches, by name or reference, each touching every profile."
+      "description": "Guide curves the loft follows between its profiles: sketches, 2D or 3D, by name or reference, each touching every profile."
     },
     "mode": {
       "type": "string",
