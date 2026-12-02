@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using SwAgent.AddIn.Core;
 using SwAgent.AddIn.Operations;
 using SwAgent.Contracts;
 using Xunit;
@@ -189,4 +190,52 @@ public class MateCamTests : MechanicalMateTestBase
 
     [Fact]
     public void An_edge_is_no_follower() => Assert.Equal(ErrorCode.InvalidArgument, Fails(() => CamMate(RackEdge)).Code);
+}
+
+public class MateHingeTests : MechanicalMateTestBase
+{
+    AdvancedMateResult Hinge(double? min = null, double? max = null, bool angle = false) =>
+        Run(new MateHingeOperation(Services), new MateHingeRequest
+        {
+            Document = "stand.SLDASM",
+            Concentric = { Side(Ref(PinSide)), Side(Ref(PlateHole)) },
+            Coincident = { Side(Ref(PinBottom)), Side(Ref(PlateTop)) },
+            Angle = angle ? new System.Collections.Generic.List<MateEntity> { Side(Ref(BlockFront)), Side(Ref(PlateFront)) } : null,
+            MinDeg = min, MaxDeg = max,
+        });
+
+    [Fact]
+    public void The_pin_stands_in_the_hole_on_the_plate()
+    {
+        Asm.OnMate = (_, m) => { if (m.Facts.Kind == MateKind.Hinge) Move(Pin, -40, 10, 10); };
+        var r = Hinge();
+        Assert.Equal(MateKind.Hinge, r.Mate.Kind);
+        Assert.Contains(r.Measured, m => m.Condition == "axis_offset_mm");
+        Assert.Contains(r.Measured, m => m.Condition == "distance_mm");
+        Assert.Null(MateGeometry.Failing(r.Measured));
+        Assert.StartsWith("not driven: a hinge", r.Drive);
+    }
+
+    [Fact]
+    public void Limits_read_back()
+    {
+        Asm.OnMate = (_, m) => { if (m.Facts.Kind == MateKind.Hinge) Move(Pin, -40, 10, 10); };
+        var r = Hinge(0, 90, angle: true);
+        Assert.Equal((0.0, 90.0), (r.Mate.MinDeg!.Value, r.Mate.MaxDeg!.Value));
+    }
+
+    [Fact]
+    public void A_pin_off_the_hole_fails() 
+    {
+        Asm.OnMate = (_, m) => { if (m.Facts.Kind == MateKind.Hinge) Move(Pin, -39, 10, 10); };
+        Assert.Equal("axis_offset_mm", Fails(() => Hinge()).Error.Details!["check"]);
+    }
+
+    [Fact]
+    public void Limits_need_the_angle_pair_and_an_order()
+    {
+        Assert.Equal("/angle", Fails(() => Hinge(0, 90)).Error.Details!["field"]);
+        Assert.Equal("/min_deg", Fails(() => Hinge(90, 10, angle: true)).Error.Details!["field"]);
+        Assert.Equal("/angle", Fails(() => Hinge(angle: true)).Error.Details!["field"]);
+    }
 }

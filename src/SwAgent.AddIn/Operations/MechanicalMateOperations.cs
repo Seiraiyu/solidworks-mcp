@@ -231,3 +231,53 @@ public sealed class MateCamOperation : MechanicalMateOperation<MateCamRequest>
             (_, _) => Array.Empty<MateMeasurement>(), measured, i => new[] { Mm(Step("touching_mm_driven", i), 0, Touching()) });
     }
 }
+
+/// <summary>mate.hinge (design 1142, Mechanical mates): concentric and coincident measured as mate.add measures them; limits read back.</summary>
+public sealed class MateHingeOperation : MechanicalMateOperation<MateHingeRequest>
+{
+    public MateHingeOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override MateKind Kind => MateKind.Hinge;
+
+    protected override string? DocumentOf(MateHingeRequest request) => request.Document;
+
+    protected override string? NameOf(MateHingeRequest request) => request.Name;
+
+    protected override IReadOnlyList<IReadOnlyList<PlacedSide>> Sides(ISwDocument doc, ISwAssembly asm, MateHingeRequest request)
+    {
+        if (request.Concentric.Count != 2) throw MateRequests.Invalid("/concentric", $"concentric is a pair; {request.Concentric.Count} were given");
+        if (request.Coincident.Count != 2) throw MateRequests.Invalid("/coincident", $"coincident is a pair; {request.Coincident.Count} were given");
+        MateRequests.ValidateLimits(MateType.Angle, null, null, null, null, request.MinDeg, request.MaxDeg);
+        bool limited = request.MinDeg != null;
+        if (limited && request.Angle == null) throw MateRequests.Invalid("/angle", "limits need angle: the two planar faces or planes whose angle they limit");
+        if (!limited && request.Angle != null) throw MateRequests.Invalid("/angle", "angle is for limits: give min_deg and max_deg with it");
+        if (request.Angle != null && request.Angle.Count != 2) throw MateRequests.Invalid("/angle", $"angle is a pair; {request.Angle.Count} were given");
+        var groups = new List<IReadOnlyList<PlacedSide>>
+        {
+            new[] { Place(doc, asm, request.Concentric[0], "/concentric/0"), Place(doc, asm, request.Concentric[1], "/concentric/1") },
+            new[] { Place(doc, asm, request.Coincident[0], "/coincident/0"), Place(doc, asm, request.Coincident[1], "/coincident/1") },
+        };
+        if (request.Angle != null) groups.Add(new[] { Place(doc, asm, request.Angle[0], "/angle/0"), Place(doc, asm, request.Angle[1], "/angle/1") });
+        return groups;
+    }
+
+    protected override string? Refusal(MateHingeRequest request, IReadOnlyList<IReadOnlyList<EntityInfo>> groups) =>
+        MechanicalMateGeometry.HingeRefusal(groups[0][0], groups[0][1], groups[1][0], groups[1][1], groups.Count > 2 ? groups[2][0] : null, groups.Count > 2 ? groups[2][1] : null);
+
+    protected override AdvancedMateSpec Spec(MateHingeRequest request) => new AdvancedMateSpec { MinDeg = request.MinDeg, MaxDeg = request.MaxDeg };
+
+    protected override IEnumerable<MateMeasurement> Measure(MateHingeRequest request, IReadOnlyList<IReadOnlyList<EntityInfo>> groups) => Array.Empty<MateMeasurement>();
+
+    protected override void CheckValues(MateHingeRequest request, MateFacts facts) =>
+        MateChecks.RequireLimits(facts, null, null, request.MinDeg, request.MaxDeg);
+
+    protected override string? Drive(ISwDocument doc, ISwAssembly asm, MateHingeRequest request, IReadOnlyList<IReadOnlyList<PlacedSide>> sides, List<MateMeasurement> measured)
+    {
+        measured.AddRange(MateChecks.Measure(doc, MateType.Concentric, Now(doc, sides[0][0]), Now(doc, sides[0][1]), null, null));
+        measured.AddRange(MateChecks.Measure(doc, MateType.Coincident, Now(doc, sides[1][0]), Now(doc, sides[1][1]), null, null));
+        return "not driven: a hinge couples no motion; its concentric and coincident conditions are measured and its limits read back";
+    }
+}
