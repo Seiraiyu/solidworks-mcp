@@ -145,6 +145,21 @@ static class Imports
         doc.QuickBox = new Box3 { Min = new Point3(0, 0, 0), Max = new Point3(60 * components, 40, 20) };
         return doc;
     }
+
+    /// <summary>
+    /// An assembly of <paramref name="components"/> components that all use one imported part with one body, as
+    /// SOLIDWORKS 2027 imports a STEP whose occurrences share one product (10.B live run: the pair of blocks).
+    /// </summary>
+    public static FakeDocument AssemblyOfOnePart(string title, int components)
+    {
+        var doc = FakeDocument.NewAssembly(title);
+        doc.Document.Dirty = true;
+        var part = Part($"{title}_part", solids: 1);
+        for (int i = 1; i <= components; i++) doc.Asm!.AddComponent($"{title}_part-{i}", "").Model = part;
+        doc.MassProperties = new ModelMassResult { VolumeMm3 = 48000 * components };
+        doc.QuickBox = new Box3 { Min = new Point3(0, 0, 0), Max = new Point3(60 * components, 40, 20) };
+        return doc;
+    }
 }
 
 /// <summary>ASCII DXF text for the tests: a header with $INSUNITS (left out when null) and the entities given.</summary>

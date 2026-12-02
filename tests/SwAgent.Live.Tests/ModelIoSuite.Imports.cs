@@ -170,7 +170,7 @@ public sealed partial class ModelIoSuite
     }));
 
     [SkippableFact, Step(13)]
-    public Task The_assemblys_STEP_comes_back_as_an_assembly_of_two() => _run.CaseAsync(13, "export.assembly of the pair to STEP, file.import of it: an assembly of 2 components, each with a body, 2 solids in all; document.save_as of it refused naming its never-saved parts; closed, discarded, its parts unloaded", () => ClosingImports(async () =>
+    public Task The_assemblys_STEP_comes_back_as_an_assembly_of_two() => _run.CaseAsync(13, "export.assembly of the pair to STEP, file.import of it: an assembly of 2 components, each with a body, the file's one solid counted once (both components use one part, as the file places one B-rep twice); document.save_as of it refused naming its never-saved parts; closed, discarded, its parts unloaded", () => ClosingImports(async () =>
     {
         await _run.RequireOnlyOwnDocumentsAsync();
         string step = Scratch("pair-export.step");
@@ -179,7 +179,8 @@ public sealed partial class ModelIoSuite
         Assert.Equal(DocumentType.Assembly, result.Document.Type);
         Assert.Equal(2, result.File.Occurrences);
         Assert.Equal(2, result.Components);
-        Assert.Equal(2, result.SolidBodies);
+        Assert.Equal(1, result.File.Solids);
+        Assert.Equal(1, result.SolidBodies);
         Assert.Contains("document.save_as", result.Advice);
         var refused = await Refused(() => Call<DocumentSaveAsRequest, DocumentSaveResult>(new DocumentSaveAsRequest { Document = result.Document.Title, Path = Scratch("never.SLDASM") }));
         Assert.Equal(ErrorCode.InvalidArgument, refused.Code);

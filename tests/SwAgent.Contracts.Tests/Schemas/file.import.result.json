@@ -112,7 +112,7 @@
     },
     "solid_bodies": {
       "type": "integer",
-      "description": "Solid bodies in the new part, or in all of an assembly's components."
+      "description": "Solid bodies in the new part, or in an assembly's parts, each part once however many components use it (as the file holds them)."
     },
     "surface_bodies": {
       "type": "integer",

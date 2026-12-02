@@ -256,6 +256,9 @@ public sealed class FileImportOperation : Operation<FileImportRequest, FileImpor
             result.Components = components.Count;
             if (components.Count != expected.Facts.Occurrences)
                 throw Failed("components", $"{info.Title} has {components.Count} components, nested ones included, where the file places {expected.Facts.Occurrences}", expected.Facts.Occurrences.ToString(), components.Count.ToString());
+            // Each part's bodies count once, however many components use it: a STEP file holds a product's B-reps once and
+            // places them by each occurrence (10.B live run, SOLIDWORKS 2027 SP0: the pair's two blocks, one B-rep, one part).
+            var counted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var c in components)
             {
                 var read = asm.Read(c);
@@ -263,7 +266,8 @@ public sealed class FileImportOperation : Operation<FileImportRequest, FileImpor
                 var model = asm.ModelOf(c) ?? throw Failed("component_bodies", $"the component {read.Name} has no part loaded", "a part with a body", "nothing loaded");
                 var own = model.BodyChecks();
                 if (own.Count == 0) throw Failed("component_bodies", $"the component {read.Name} has no body", "at least one body", "none");
-                bodies.AddRange(own.Select(b => (read.Name, b)));
+                var part = model.Info();
+                if (counted.Add(part.Path ?? part.Title)) bodies.AddRange(own.Select(b => (part.Title, b)));
             }
             result.Checks.Add($"{components.Count} components, nested ones included, as the file's {expected.Facts.Occurrences} NEXT_ASSEMBLY_USAGE_OCCURRENCE; each part has a body");
         }
@@ -286,7 +290,7 @@ public sealed class FileImportOperation : Operation<FileImportRequest, FileImpor
                     $"{info.Title} has {result.SolidBodies} solid bodies where the file holds {expected.Facts.Solids}{(surfaces.Count == 0 ? "" : $"; SOLIDWORKS left {string.Join(", ", surfaces)} as surfaces")}",
                     expected.Facts.Solids.ToString(), result.SolidBodies.ToString());
             }
-            result.Checks.Add($"{result.SolidBodies} solid bodies, as the file's {expected.Facts.Solids} solid B-reps; {result.SurfaceBodies} surface bodies");
+            result.Checks.Add($"{result.SolidBodies} solid bodies{(expected.Type == DocumentType.Assembly ? ", each part once" : "")}, as the file's {expected.Facts.Solids} solid B-reps; {result.SurfaceBodies} surface bodies");
         }
         else
         {

@@ -170,6 +170,25 @@ public class FileImportOperationTests : DocumentTestBase
     }
 
     [Fact]
+    public void Components_sharing_one_part_count_its_bodies_once_as_the_file_does()
+    {
+        // 10.B live run: the pair's STEP holds one MANIFOLD_SOLID_BREP placed by two NEXT_ASSEMBLY_USAGE_OCCURRENCEs.
+        Sw.ImportWith = _ => new OpenOutcome(Imports.AssemblyOfOnePart("pair", components: 2), 0, 0);
+        var result = Import(new FileImportRequest { Path = Step("pair.step", solids: 1, occurrences: 2) });
+        Assert.Equal(2, result.Components);
+        Assert.Equal(1, result.SolidBodies);
+        Assert.Contains(result.Checks, c => c.Contains("1 solid bodies") && c.Contains("each part once"));
+    }
+
+    [Fact]
+    public void A_shared_part_with_fewer_bodies_than_the_file_still_fails()
+    {
+        Sw.ImportWith = _ => new OpenOutcome(Imports.AssemblyOfOnePart("pair", components: 2), 0, 0);
+        var e = Fails(() => Import(new FileImportRequest { Path = Step("pair.step", solids: 2, occurrences: 2) }));
+        Assert.Equal("solid_bodies", e.Error.Details!["check"]);
+    }
+
+    [Fact]
     public void An_assembly_missing_a_component_fails()
     {
         Sw.ImportWith = _ => new OpenOutcome(Imports.Assembly("pair", components: 1), 0, 0);

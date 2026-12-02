@@ -86,7 +86,7 @@ public sealed class FileImportResult
     [Description("What the file holds, as read before importing it.")]
     public ImportFileFacts File { get; set; } = new ImportFileFacts();
 
-    [Description("Solid bodies in the new part, or in all of an assembly's components.")]
+    [Description("Solid bodies in the new part, or in an assembly's parts, each part once however many components use it (as the file holds them).")]
     public int SolidBodies { get; set; }
 
     [Description("Surface bodies, likewise; reported, not compared.")]
