@@ -62,7 +62,10 @@ sealed partial class FakeDocument : ISwDocument
         return e;
     }
 
-    public DocumentInfo Info() => new DocumentInfo { Title = Document.Title, Path = Document.Path, Type = Document.Type, Dirty = Document.Dirty, Visible = Document.Visible, Platform = Document.Platform };
+    /// <summary>When true, Info throws, as for a document closed meanwhile.</summary>
+    public bool InfoFails { get; set; }
+
+    public DocumentInfo Info() => InfoFails ? throw new InvalidOperationException($"{Document.Title} is gone") : new DocumentInfo { Title = Document.Title, Path = Document.Path, Type = Document.Type, Dirty = Document.Dirty, Visible = Document.Visible, Platform = Document.Platform };
 
     /// <summary>The full paths UsedFiles reports: an assembly's components, nested ones included.</summary>
     public List<string> Uses { get; } = new List<string>();

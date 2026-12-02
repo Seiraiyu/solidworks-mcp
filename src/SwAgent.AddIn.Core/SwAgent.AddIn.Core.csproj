@@ -4,6 +4,7 @@
     <RootNamespace>SwAgent.AddIn.Core</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />
   </ItemGroup>
   <ItemGroup>
