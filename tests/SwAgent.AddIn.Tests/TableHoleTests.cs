@@ -59,6 +59,7 @@ public class TableHoleTests : TablesTestBase
         var v = Drw.AddView("Sheet1", asm, "front", new SheetPoint(220, 60));
         var e = Fails(() => Run(new TableHoleOperation(Services), new TableHoleRequest { View = v.Facts.Name, Origin = new ViewEntity { View = v.Facts.Name, Entity = "Origin" }, Face = new ViewEntity { View = v.Facts.Name, Entity = "Front Plane" } }));
         Assert.Equal("/view", e.Error.Details!["field"]);
+        Assert.Contains("#98", e.Message);
     }
 
     [Fact]

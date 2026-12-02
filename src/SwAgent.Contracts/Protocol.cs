@@ -41,7 +41,10 @@ public static class Protocol
     /// 37: document.pack_and_go (a saved document and what it uses copied into a folder, every copy and reference checked on disk, a failed check deletes the copies; marked_dirty; flatten false refused); diag.pack_and_go; ISwDocument.PackAndGo takes a spec, shared with platform.export.
     /// 38: weldments: weldment.profiles, weldment.structural_member, weldment.trim_extend, weldment.end_cap, weldment.gusset, weldment.cut_list; cut_list_item in property.*.
     /// 39: auxiliary, break and crop views: view.auxiliary, view.break, view.crop; view.set broken: false and cropped: false; ViewType auxiliary; ViewInfo broken and cropped; diag.view_extras. On SOLIDWORKS 2027 SP0 view.crop and cropped: false are refused (#94), as are view.auxiliary's label (#91) and flip (#92) and view.break's gap_mm (#93); a break is checked by its read-back line, since a broken view's drawing does not read.
-    public const int Version = 39;
+    /// 40: revision and hole tables: table.revision, table.add_revision, table.hole; TableKind revision and hole, TableInfo
+    /// current_revision; diag.tables. On SOLIDWORKS 2027 SP0 the Revision property is not updated by a revision table (#97),
+    /// so table.add_revision checks the rows it reads back.
+    public const int Version = 40;
 
     public const string PipeNamePrefix = "solidworks-mcp-";
 

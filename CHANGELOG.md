@@ -5,6 +5,20 @@ tools and their parameters.
 
 ## Unreleased
 
+### Revision and hole tables
+
+- `sw_table_revision` puts a revision table on a sheet (one per sheet). `sw_table_add_revision` adds a revision (the next letter or number when none is given) with its description, date and approval, each read back from its new row. A failed row is deleted with its symbols.
+- `sw_table_hole` makes a hole table of a view of a part from an origin vertex and its holes or a face. Each row's X, Y and size is checked against the model as numbers in the drawing's unit, to the precision the cell shows. Same-size holes are not combined.
+- `sw_table_read` and `sw_table_delete` read and delete revision and hole tables (`kind: revision`, `kind: hole`; a revision table's `current_revision`).
+- Any command SOLIDWORKS leaves open after a table call is ended, and the call fails if one stays open.
+- On SOLIDWORKS 2027 SP0 a revision table does not update the drawing's Revision property, and its current revision lags after a row is deleted (#97): `sw_table_add_revision` reports the property but does not check it.
+- `sw_table_hole` refuses a view of an assembly (#98).
+- The add-in and swmcp speak protocol 40.
+
+### Assembly and drawing extras: what SOLIDWORKS 2027 SP0 cannot do
+
+Stage 12 (design 1142) ends with these stated gaps, each refused naming its issue: width mates (#61); driving limit mates (#60) and gears (#70); rack and pinion (#69), hinge (#68) and cam (#67) mates; a slot mate's percent (#72); mirroring components, copies (#76) and opposite hand (#77); an auxiliary view's label (#91) and flip (#92); a break's gap (#93) and a second break (#95); crops (#94); and, from 12.F, the Revision property a revision table should drive (#97, reported, not checked) and hole tables of assembly views (#98). Pack and Go's `flatten: false` is refused without an issue (SOLIDWORKS offers no strings-only way to do it).
+
 ### Auxiliary, break and crop views
 
 - `sw_view_auxiliary` makes an auxiliary view square to a straight edge a view shows, aligned on its projection line or placed freely; checked by its facing (square to the edge, in its parent's view plane, 0.01°), its place, what it draws and no command left open (SOLIDWORKS 2027 leaves its Auxiliary View command open; the add-in ends it). On SOLIDWORKS 2027 SP0 `label` (#91) and `flip` (#92) do not read back and are refused.

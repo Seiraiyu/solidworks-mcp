@@ -202,7 +202,7 @@ public sealed class TableHoleOperation : DrawingChangeOperation<TableHoleRequest
         _sheet = facts.Sheet;
         var model = drawing.ModelOf(view) ?? throw ViewRequests.Invalid("/view", $"/view: {view} shows no model that is loaded");
         if (model.Assembly() != null)
-            throw ViewRequests.Invalid("/view", $"/view: {view} shows {model.Info().Title}, an assembly; a hole table here lists a part's holes: make a view of the part and give that");
+            throw ViewRequests.Invalid("/view", $"/view: {view} shows {model.Info().Title}, an assembly; a hole table here lists a part's holes: make a view of the part and give that (hole tables of assembly views: #98)");
         bool byHoles = request.Holes != null && request.Holes.Count > 0;
         if (byHoles == (request.Face != null)) throw ViewRequests.Invalid("/holes", "/holes: give holes (the holes' circular edges or cylindrical faces) or face (a planar face whose holes are listed), one of them");
         if (byHoles && TableRecipes.OptionGap("holes") is string holesGap) throw ViewRequests.Invalid("/holes", $"/holes: {holesGap}; give face");
