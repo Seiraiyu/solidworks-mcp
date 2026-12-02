@@ -25,9 +25,11 @@
           "type": "string",
           "enum": [
             "bom",
-            "other"
+            "other",
+            "revision",
+            "hole"
           ],
-          "description": "bom or other."
+          "description": "bom, revision, hole or other."
         },
         "bom_kind": {
           "type": "string",
@@ -45,6 +47,10 @@
         "feature": {
           "type": "string",
           "description": "A bill of materials' feature name (Bill of Materials1)."
+        },
+        "current_revision": {
+          "type": "string",
+          "description": "A revision table's current revision, as SOLIDWORKS holds it (IRevisionTableAnnotation.CurrentRevision); absent for other tables."
         },
         "position": {
           "type": "object",

@@ -38,7 +38,7 @@ It offers these tools:
 - `sw_assembly_interference` lists each pair of components that overlap, with the volume (mm³) and box of the overlap; touching faces count only when asked. SOLIDWORKS' interference session is always closed. The check changes nothing in the model, but on SOLIDWORKS (2026 SP4 and 2027 SP0) the session can mark a saved assembly as having unsaved changes, and the API cannot clear that flag: the result then says `marked_dirty: true`, and the assembly is not saved behind you. Since the flag then no longer shows a change, the add-in compares where every component is and the mate count before and after, and fails `document_unchanged` if any moved. Save it with `sw_document_save`, or close it with `discard: true`, if you want it clean. An assembly that already had unsaved changes keeps them and is not marked.
 - Exploded views: `sw_explode_create` makes a whole exploded view in one call, each step checked where it moved its components; `sw_explode_list`, `sw_explode_show` (explode or collapse) and `sw_explode_delete` (which empties a view: see **Assemblies** for what SOLIDWORKS allows).
 - `sw_export_assembly` writes a copy of an assembly as STEP, Parasolid, STL (one file) or 3MF.
-- Drawings: `sw_drawing_read` reads a drawing as a drafter does; `sw_sheet_add`, `sw_sheet_set`, `sw_sheet_activate` and `sw_sheet_delete` manage its sheets; `sw_view_create`, `sw_view_project`, `sw_view_section`, `sw_view_detail`, `sw_view_flat_pattern`, `sw_view_set` and `sw_view_delete` place and change views, and `sw_view_entities` lists what a view shows; `sw_annotation_import`, `sw_annotation_dimension`, `sw_annotation_note`, `sw_annotation_centre_marks`, `sw_annotation_centre_lines`, `sw_annotation_datum`, `sw_annotation_gtol`, `sw_annotation_balloons`, `sw_annotation_list`, `sw_annotation_set` and `sw_annotation_delete` annotate it; `sw_table_bom`, `sw_table_read` and `sw_table_delete` make and read bills of materials; `sw_property_set` fills the title block through the drawing's custom properties (`sw_drawing_properties` still does, and is deprecated); and `sw_export_drawing` writes its sheets as PDF, DXF or DWG. See **Drawings**.
+- Drawings: `sw_drawing_read` reads a drawing as a drafter does; `sw_sheet_add`, `sw_sheet_set`, `sw_sheet_activate` and `sw_sheet_delete` manage its sheets; `sw_view_create`, `sw_view_project`, `sw_view_section`, `sw_view_detail`, `sw_view_flat_pattern`, `sw_view_set` and `sw_view_delete` place and change views, and `sw_view_entities` lists what a view shows; `sw_annotation_import`, `sw_annotation_dimension`, `sw_annotation_note`, `sw_annotation_centre_marks`, `sw_annotation_centre_lines`, `sw_annotation_datum`, `sw_annotation_gtol`, `sw_annotation_balloons`, `sw_annotation_list`, `sw_annotation_set` and `sw_annotation_delete` annotate it; `sw_table_bom`, `sw_table_revision`, `sw_table_add_revision`, `sw_table_hole`, `sw_table_read` and `sw_table_delete` make and read bills of materials, revision tables and hole tables; `sw_property_set` fills the title block through the drawing's custom properties (`sw_drawing_properties` still does, and is deprecated); and `sw_export_drawing` writes its sheets as PDF, DXF or DWG. See **Drawings**.
 - `sw_document_screenshot` takes a PNG picture of a part, an assembly or a drawing sheet and returns it to the agent as an image, so it can see what it built. See **Screenshots**.
 - `sw_file_import` imports a STEP or IGES file as a new part or assembly, and `sw_sketch_import_dxf` brings a DXF profile into a sketch; each is checked against what the file holds. See **Import**.
 - `sw_file_references` lists the files a document or a file on disk uses, each found, substituted or missing, and `sw_file_where_used` finds the assemblies, drawings and parts in given folders that use a file. Both only read. See **References and where-used**.
@@ -176,6 +176,7 @@ What each change is checked against, by measuring what SOLIDWORKS drew rather th
 - **Dimensions**: an imported one must be one of the model's with the model's value (0.001 mm); a reference dimension must equal the same quantity measured on the model between its entities (0.001 mm, 0.01°).
 - **Notes, centre marks and lines, datums and tolerance frames**: each must read back attached to the entity it was given, and a tolerance frame its symbol, tolerance, datums and material condition. A tolerance frame's datums must already be on the drawing.
 - **Bills of materials**: one row per component file and configuration, with the quantity `sw_assembly_components` counts; a bill with no rows is refused. **Balloons**: one per item, each numbered as the view's bill numbers its row.
+- **Revision and hole tables**: a revision table (`sw_table_revision`, one per sheet) must read back as the sheet's revision table. Each revision `sw_table_add_revision` adds (the next letter or number when none is given) must read back in one new row, with its description, date and approval as written. On SOLIDWORKS 2027 SP0 a revision table does not update the drawing's Revision custom property (#97), so the property is reported but not checked, and the table's current revision is not relied on. A hole table (`sw_table_hole`, of a view of a part) must have one row per hole asked, from an origin vertex and either the holes or a face: tags unique, each row's X and Y the hole centre's offset from the origin along the view's right and up, and its size the hole's diameter, all worked out from the model and compared as numbers in the drawing's unit to the precision each cell shows. SOLIDWORKS can leave a command open after a table call; the add-in ends it, and the check fails, rolling back, if one stays open.
 - **Exploded views**: each component's drawn image must lie inside its exploded box projected through the view.
 - **Auxiliary and broken views**: an auxiliary view (`sw_view_auxiliary`) must face square to its edge and lie in its parent's view plane within 0.01°, on the side it went on, sharing its parent's projection line when aligned (or centred where asked when not), and draw within its model's box projected through its transform. SOLIDWORKS 2027 SP0 leaves its Auxiliary View command open after making one; the add-in ends it (the selection cleared and the sheet activated again) and the check fails, deleting the view, if a command stays open. A break (`sw_view_break`, one per view) must read broken, with one break line whose two positions read back as the band asked within 0.01 mm and in the style asked; every dimension in the view must keep its value. `sw_view_set` with `broken: false` takes a break out and checks the view draws its whole box again.
 
@@ -190,7 +191,9 @@ Drawing changes (sheets, views, annotations, `sw_drawing_properties`) are guarde
 - A view takes one break (take it out with `sw_view_set` `broken: false` and break once across the wider band; #95). A broken view is not cropped, nor a cropped view broken. On SOLIDWORKS 2027 SP0 a broken view's drawn edges do not read (neither its polylines nor its outline show the band left out), so a break is checked by its read-back line and the view's dimensions, and its drawn length is the one it should draw, not a measured one. Its gap's unit cannot be measured either, so `gap_mm` is refused and the view keeps its own gap (#93).
 - On SOLIDWORKS 2027 SP0 an auxiliary view's arrow label does not read back as asked, so `label` is refused and SOLIDWORKS' own next label is used (#91); a flipped view does turn, but `FlipView` does not read back, so `flip` is refused (#92).
 - On SOLIDWORKS 2027 SP0 nothing takes a crop off again (deleting its profile and undo leave it cropped, and cropping with nothing selected opens the interactive Crop View command), so a failed crop could not be rolled back: `sw_view_crop` and `sw_view_set` `cropped: false` are refused with `operation_failed` (#94).
-- Sheet formats and title-block geometry, automatic dimensioning, broken-out, half and aligned sections, hole, revision and weldment tables, and surface-finish and weld symbols are not offered; `sw_api_call` reaches them.
+- On SOLIDWORKS 2027 SP0 adding a revision does not update the drawing's Revision custom property, and a revision table's current revision lags after a row is deleted (#97): `sw_table_add_revision` checks the rows it reads back and reports the property without checking it.
+- A hole table is made for a view of a part, not of an assembly (#98). Editing or deleting a revision row, revision clouds, hole callouts and general, bend and weldment cut-list tables are not offered.
+- Sheet formats and title-block geometry, automatic dimensioning, broken-out, half and aligned sections, weldment tables, and surface-finish and weld symbols are not offered; `sw_api_call` reaches them.
 
 ### Custom properties
 
@@ -585,7 +588,7 @@ In your running SOLIDWORKS, an agent can:
 - read the feature tree, dimensions, mass properties, bounding box and rebuild errors, and measure;
 - export parts and assemblies as STEP, Parasolid, STL and 3MF, and find interference between components;
 - make sheet-metal parts with flanges, hems and bends, change their thickness, radius and allowance, flatten them, cut across bends, and write their flat patterns as DXF or DWG checked against the flat size;
-- make drawings of parts and assemblies: sheets, model, projected, section, detail, auxiliary and flat-pattern views, broken views, exploded assembly views, dimensions, notes, centre marks and lines, datums and tolerance frames, bills of materials and balloons, and the drawing's custom properties (see **Drawings**);
+- make drawings of parts and assemblies: sheets, model, projected, section, detail, auxiliary and flat-pattern views, broken views, exploded assembly views, dimensions, notes, centre marks and lines, datums and tolerance frames, bills of materials, revision and hole tables, and balloons, and the drawing's custom properties (see **Drawings**);
 - export drawings as PDF, DXF and DWG, each file checked on disk;
 - see a part, an assembly or a drawing sheet as a picture, with chosen entities highlighted (`sw_document_screenshot`);
 - import STEP and IGES files as native parts and assemblies, and DXF profiles into sketches, each checked against the file (see **Import**);
@@ -599,7 +602,7 @@ In this release it cannot:
 - mirror components (SOLIDWORKS 2027 SP0 makes no mirror through its API, #76 and #77), edit a component in the assembly's context, or use the mates listed under Known gaps (see **Assemblies**);
 - make teardrop or rolled hems: `sw_sheetmetal_hem` makes closed and open hems and refuses the other two kinds (SOLIDWORKS 2027 makes a rolled hem through its API, and a later release adds it, #42);
 - make sheet-metal corners, jogs, lofted bends, cross breaks, rips, gussets, tabs and slots, vents or forming tools, use bend or gauge tables, or put more than one sheet-metal body in a part;
-- edit sheet formats or title blocks' geometry, dimension a drawing automatically, or make broken-out, half or aligned sections, cropped views (SOLIDWORKS 2027 SP0 gives no way to take a crop off again, #94), or hole, revision or weldment tables (see **Drawings**); a DWG's contents are not checked;
+- edit sheet formats or title blocks' geometry, dimension a drawing automatically, or make broken-out, half or aligned sections, cropped views (SOLIDWORKS 2027 SP0 gives no way to take a crop off again, #94), or weldment tables (see **Drawings**); a DWG's contents are not checked;
 - set materials, appearances, equations, design tables or custom properties, except through `sw_api_call`;
 - make variable-radius fillets or chamfers other than distance-angle and distance-distance, or do surface, multibody, weldment or direct-editing work;
 - set a custom STL or 3MF mesh resolution, or write STEP AP242 on a seat without SOLIDWORKS MBD (see **Export**);
@@ -741,7 +744,7 @@ dotnet test tests/SwAgent.Live.Tests -c Release --filter "FullyQualifiedName~SwA
 Remove-Item env:SWMCP_LIVE
 ```
 
-For 12.D it packs the mechanisms with their drawing into a new folder, refuses unsaved changes, `flatten: false` and an existing target, and opens the copies with the originals closed. For 12.E it builds a chamfered block and a bar, makes an auxiliary view of the inclined face and measures it at true size, breaks the bar's view with a dimension across the break and takes the break out again, and checks that crops, `label`, `flip` and `gap_mm` are refused naming their issues.
+For 12.D it packs the mechanisms with their drawing into a new folder, refuses unsaved changes, `flatten: false` and an existing target, and opens the copies with the originals closed. For 12.E it builds a chamfered block and a bar, makes an auxiliary view of the inclined face and measures it at true size, breaks the bar's view with a dimension across the break and takes the break out again, and checks that crops, `label`, `flip` and `gap_mm` are refused naming their issues. For 12.F it puts a revision table on a sheet, adds revisions A and B and checks each row reads back (the Revision property is reported, not checked: #97), makes hole tables of a plate with four Ø6 holes by its face and by two named holes, each row checked against the model, and deletes the tables.
 
 Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-assembly-drawing-extras-suite\report.md`.
 
@@ -774,6 +777,14 @@ Remove-Item env:SWMCP_LIVE
 ```powershell
 $env:SWMCP_LIVE = "1"
 dotnet test tests/SwAgent.Live.Tests -c Release --filter "FullyQualifiedName~SwAgent.Live.Tests.ViewExtrasDiagnostics"
+Remove-Item env:SWMCP_LIVE
+```
+
+`TableDiagnostics` (needs diagnostics on) asks `diag.tables` for revision tables, revisions and hole tables one recipe at a time; it is how 12.F's findings were measured:
+
+```powershell
+$env:SWMCP_LIVE = "1"
+dotnet test tests/SwAgent.Live.Tests -c Release --filter "FullyQualifiedName~SwAgent.Live.Tests.TableDiagnostics"
 Remove-Item env:SWMCP_LIVE
 ```
 

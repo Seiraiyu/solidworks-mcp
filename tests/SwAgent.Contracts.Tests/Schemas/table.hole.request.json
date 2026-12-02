@@ -1,0 +1,130 @@
+{
+  "type": "object",
+  "description": "Puts a hole table on a drawing for a view of a part (IView.InsertHoleTable2, SOLIDWORKS' standard hole template, tags from A): origin is a vertex the view shows (the X and Y datum), selected through the view with its mark first; then either holes (their circular edges or cylindrical faces, each a hole the view sees end on) or face (a planar face: every hole whose circle the view shows on it). Same-size holes and tags are not combined, so each row is one hole. at (sheet mm) puts its anchor corner there. A view of an assembly is refused (draw the part). Checked by reading the cells back, never by SOLIDWORKS' answer: one row per hole asked, tags unique, each row's X and Y the hole centre's offset from origin along the view's right and up, and its size the hole's diameter, all worked out from the model and compared as numbers in the drawing's unit to the precision each cell shows (a size of Ø6 is ±0.5 of the unit); no command is left open. Otherwise the table is deleted again (rolled back). SOLIDWORKS making no table, or none with rows, is operation_failed. The models are unchanged. Waits, changing nothing (busy, user_editing), while the user edits a view's sketch or the sheet format (sheet_format: true) or has a command open. After the user exits a view's sketch, SOLIDWORKS keeps that view activated and changes keep waiting until the user lets go of it: ask them to double-click the sheet outside every view.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The drawing: its title, its full path, or its file name with the extension. The active document when absent."
+    },
+    "view": {
+      "type": "string",
+      "description": "The view of the part: a reference (r1.view.…) or its name (Drawing View1)."
+    },
+    "origin": {
+      "type": "object",
+      "properties": {
+        "view": {
+          "type": "string",
+          "description": "The view: a reference (r1.view.…) or its name (Drawing View1)."
+        },
+        "reference": {
+          "type": "string",
+          "description": "A reference issued in the view's model (model.find, view.entities), alone. One of reference or entity."
+        },
+        "component": {
+          "type": "string",
+          "description": "With entity in an assembly view: the component, by reference or name; entity is then a reference issued in the component's own part, or a name there."
+        },
+        "entity": {
+          "type": "string",
+          "description": "A name in the view's model (Boss-Extrude1, front, Axis1@pin-1), or with component an entity of that component. One of reference or entity."
+        }
+      },
+      "required": [
+        "view"
+      ],
+      "additionalProperties": false,
+      "description": "The origin: a vertex the view shows, a ViewEntity of view."
+    },
+    "holes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "An entity of a model as one drawing view shows it: the view, and the entity in exactly one of the forms the model tools take (a reference issued in the view's model, a {component, entity} pair, or a name such as Boss-Extrude1 or Axis1@pin-1). It is resolved in the view's model and selected through that view.",
+        "properties": {
+          "view": {
+            "type": "string",
+            "description": "The view: a reference (r1.view.…) or its name (Drawing View1)."
+          },
+          "reference": {
+            "type": "string",
+            "description": "A reference issued in the view's model (model.find, view.entities), alone. One of reference or entity."
+          },
+          "component": {
+            "type": "string",
+            "description": "With entity in an assembly view: the component, by reference or name; entity is then a reference issued in the component's own part, or a name there."
+          },
+          "entity": {
+            "type": "string",
+            "description": "A name in the view's model (Boss-Extrude1, front, Axis1@pin-1), or with component an entity of that component. One of reference or entity."
+          }
+        },
+        "required": [
+          "view"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The holes, each a circular edge or a cylindrical face the view shows (ViewEntity of view). Give holes or face, not both."
+    },
+    "face": {
+      "type": "object",
+      "properties": {
+        "view": {
+          "type": "string",
+          "description": "The view: a reference (r1.view.…) or its name (Drawing View1)."
+        },
+        "reference": {
+          "type": "string",
+          "description": "A reference issued in the view's model (model.find, view.entities), alone. One of reference or entity."
+        },
+        "component": {
+          "type": "string",
+          "description": "With entity in an assembly view: the component, by reference or name; entity is then a reference issued in the component's own part, or a name there."
+        },
+        "entity": {
+          "type": "string",
+          "description": "A name in the view's model (Boss-Extrude1, front, Axis1@pin-1), or with component an entity of that component. One of reference or entity."
+        }
+      },
+      "required": [
+        "view"
+      ],
+      "additionalProperties": false,
+      "description": "A planar face the view shows: every hole ending in it is listed. Give holes or face, not both."
+    },
+    "at": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "description": "Mm to the right of the sheet's lower-left corner."
+        },
+        "y": {
+          "type": "number",
+          "description": "Mm above the sheet's lower-left corner."
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "additionalProperties": false,
+      "description": "Where the table's anchor corner goes, sheet mm. The sheet format's hole table anchor when absent."
+    },
+    "anchor": {
+      "type": "string",
+      "enum": [
+        "top_left",
+        "top_right",
+        "bottom_left",
+        "bottom_right"
+      ],
+      "description": "Which corner of the table is at at; top_left when absent."
+    }
+  },
+  "required": [
+    "view",
+    "origin"
+  ],
+  "additionalProperties": false
+}

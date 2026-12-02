@@ -160,6 +160,12 @@ internal sealed partial class SolidWorksDrawing
         int rows = table.RowCount, columns = table.ColumnCount, header = table.GetHeaderCount();
         bool headerBelow = table.GetHeaderStyle() == (int)swTableHeaderPosition_e.swTableHeader_Bottom;
         for (int c = 0; c < columns; c++) facts.Columns.Add(table.GetColumnTitle2(c, false) ?? "");
+        for (int c = 0; c < columns; c++) facts.ColumnTypes.Add(table.GetColumnType2(c, false));
+        facts.Revision = table.Type == (int)swTableAnnotationType_e.swTableAnnotation_RevisionBlock;
+        facts.Hole = table.Type == (int)swTableAnnotationType_e.swTableAnnotation_HoleChart;
+        if (facts.Revision && table is IRevisionTableAnnotation revision) facts.CurrentRevision = revision.CurrentRevision;
+        if (facts.Hole && (table as IHoleTableAnnotation)?.HoleTable is IHoleTable holes && !holes.GetHoleLocationUseDocPrecision())
+            facts.HolePrecision = holes.GetHoleLocationPrecision();
         var bom = table.Type == (int)swTableAnnotationType_e.swTableAnnotation_BillOfMaterials ? table as IBomTableAnnotation : null;
         int quantity = -1, item = -1;
         if (bom != null)
@@ -196,6 +202,7 @@ internal sealed partial class SolidWorksDrawing
                 row.Configuration = configurations.Count == 1 ? configurations[0] : null;
             }
             facts.Rows.Add(row);
+            if (facts.Revision && table is IRevisionTableAnnotation rt) facts.RevisionIds.Add(rt.GetIdForRowNumber(r));
         }
         return facts;
     }
@@ -227,15 +234,16 @@ internal sealed partial class SolidWorksDrawing
     };
 
     /// <summary>
-    /// SOLIDWORKS' standard bill of materials template (bom-standard.sldbomtbt) in the first of the user's BOM template
-    /// folders (Tools > Options > File Locations) that has it; empty, for SOLIDWORKS' own default, when none does.
+    /// The template <paramref name="file"/> in the first of the user's template folders for that table
+    /// (<paramref name="folders"/>, a swUserPreferenceStringValue_e; Tools > Options > File Locations) that has it; empty,
+    /// for SOLIDWORKS' own default, when none does.
     /// </summary>
-    string BomTemplate()
+    string TableTemplate(int folders, string file)
     {
-        string folders = _sw.GetUserPreferenceStringValue((int)swUserPreferenceStringValue_e.swFileLocationsBOMTemplates) ?? "";
-        foreach (var folder in folders.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+        string list = _sw.GetUserPreferenceStringValue(folders) ?? "";
+        foreach (var folder in list.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
         {
-            string path = Path.Combine(folder.Trim(), "bom-standard.sldbomtbt");
+            string path = Path.Combine(folder.Trim(), file);
             if (File.Exists(path)) return path;
         }
         return "";
@@ -249,7 +257,7 @@ internal sealed partial class SolidWorksDrawing
         try
         {
             int numbering = kind == BomKind.Indented ? (int)swNumberingType_e.swNumberingType_Detailed : (int)swNumberingType_e.swNumberingType_None;
-            var made = v.InsertBomTable4(at == null, (at?.X ?? 0) / Mm, (at?.Y ?? 0) / Mm, AnchorType(anchor), BomType(kind), configuration, BomTemplate(), false, numbering, false);
+            var made = v.InsertBomTable4(at == null, (at?.X ?? 0) / Mm, (at?.Y ?? 0) / Mm, AnchorType(anchor), BomType(kind), configuration, TableTemplate((int)swUserPreferenceStringValue_e.swFileLocationsBOMTemplates, "bom-standard.sldbomtbt"), false, numbering, false);
             return (made as ITableAnnotation)?.GetAnnotation()?.GetName();
         }
         finally
@@ -270,9 +278,13 @@ internal sealed partial class SolidWorksDrawing
                 _doc.ClearSelection2(true);
                 if (found.Table.GetAnnotation() is IAnnotation a && a.Select3(false, null)) _doc.Extension.DeleteSelection2(0);
                 if (!TablesOf(sheet).Any(t => string.Equals(t.Name, name, StringComparison.Ordinal))) continue;
-                // A bill of materials is a feature of the drawing: deleted by selecting it when its annotation's selection leaves it.
+                // A bill of materials, a revision table and a hole table are features of the drawing: deleted by selecting
+                // the feature when the annotation's selection leaves it.
                 _doc.ClearSelection2(true);
-                if ((found.Table as IBomTableAnnotation)?.BomFeature?.GetFeature() is IFeature feature && feature.Select2(false, 0)) _doc.Extension.DeleteSelection2(0);
+                var feature = (found.Table as IBomTableAnnotation)?.BomFeature?.GetFeature() as IFeature
+                    ?? (found.Table as IRevisionTableAnnotation)?.RevisionTableFeature?.GetFeature() as IFeature
+                    ?? (found.Table as IHoleTableAnnotation)?.HoleTable?.GetFeature() as IFeature;
+                if (feature != null && feature.Select2(false, 0)) _doc.Extension.DeleteSelection2(0);
                 if (TablesOf(sheet).Any(t => string.Equals(t.Name, name, StringComparison.Ordinal))) return false;
             }
             return true;

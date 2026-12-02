@@ -9,8 +9,14 @@ public enum TableKind
     [Description("A bill of materials (table.bom makes them).")]
     Bom,
 
-    [Description("Any other table (general, hole, revision, weld, title block): read and deleted, never made here.")]
+    [Description("Any other table (general, weld, bend, title block): read and deleted, never made here.")]
     Other,
+
+    [Description("A revision table (table.revision makes one per sheet; table.add_revision adds its rows).")]
+    Revision,
+
+    [Description("A hole table of a view (table.hole makes them).")]
+    Hole,
 }
 
 [Description("Which bill of materials: what its rows count.")]
@@ -98,7 +104,7 @@ public sealed class TableInfo
     [Description("The view it is anchored to (a bill of materials' view); absent for one on the sheet itself.")]
     public string? View { get; set; }
 
-    [Description("bom or other.")]
+    [Description("bom, revision, hole or other.")]
     public TableKind Kind { get; set; }
 
     [Description("A bill of materials' kind: top_level, parts_only or indented.")]
@@ -109,6 +115,9 @@ public sealed class TableInfo
 
     [Description("A bill of materials' feature name (Bill of Materials1).")]
     public string? Feature { get; set; }
+
+    [Description("A revision table's current revision, as SOLIDWORKS holds it (IRevisionTableAnnotation.CurrentRevision); absent for other tables.")]
+    public string? CurrentRevision { get; set; }
 
     [Description("Where SOLIDWORKS says the table is, sheet mm (its annotation's position); read back, not checked.")]
     public SheetPoint? Position { get; set; }
@@ -160,7 +169,7 @@ public sealed class TableResult : IDrawingChangeResult
 }
 
 [Operation("table.read", typeof(TableReadResult), ReadOnly = true)]
-[Description("Reads a drawing's tables (IView.GetTableAnnotations): the one named, every one on a sheet, or every one of the drawing. Each with its reference, sheet, the view it is anchored to, its column titles and its rows' cells as shown, and for a bill of materials its kind and configuration and each row's item number, quantity (its quantity cell), component file and configuration, and components (IBomTableAnnotation.GetComponents2, read only). Changes nothing.")]
+[Description("Reads a drawing's tables (IView.GetTableAnnotations): the one named, every one on a sheet, or every one of the drawing. Each with its reference, sheet, the view it is anchored to, its column titles and its rows' cells as shown, and its kind (bom, revision, hole or other), for a revision table its current revision, for a bill of materials its kind and configuration and each row's item number, quantity (its quantity cell), component file and configuration, and components (IBomTableAnnotation.GetComponents2, read only). Changes nothing.")]
 public sealed class TableReadRequest
 {
     [Description("The drawing: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]

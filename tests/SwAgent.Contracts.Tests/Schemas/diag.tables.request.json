@@ -1,0 +1,171 @@
+{
+  "type": "object",
+  "description": "Live testing only (plan 12.F's diagnostic pass): one revision table, revision row or hole table with one recipe (the add-in's TableRecipes), logged before SOLIDWORKS is asked so that a crash names it. What it made is read back raw: the table's name, kind, columns and their types, its rows' cells as shown, a revision table's current revision and row ids, the drawing's revision property before, after, and after the drawing is rebuilt, the command SOLIDWORKS left open and whether the add-in's end-command recipe ended it, the drawing's length unit and decimals, and the table's notes (template, precision, combine flags, datum origin). For a hole table, also the rows the add-in works out from the model. Then it is undone unless keep: a table deleted, a revision row deleted and the property put back. A recipe that crashed SOLIDWORKS before is refused. Refused unless diagnostics are on.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The drawing: its title, its full path, or its file name with the extension. The active document when absent."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "revision_table",
+        "revision",
+        "hole_table"
+      ],
+      "description": "revision_table, revision or hole_table."
+    },
+    "recipe": {
+      "type": "integer",
+      "description": "The recipe's index (TableRecipes)."
+    },
+    "sheet": {
+      "type": "string",
+      "description": "revision_table: the sheet; the active sheet when absent."
+    },
+    "at": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "description": "Mm to the right of the sheet's lower-left corner."
+        },
+        "y": {
+          "type": "number",
+          "description": "Mm above the sheet's lower-left corner."
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "additionalProperties": false,
+      "description": "revision_table and hole_table: where the anchor corner goes, sheet mm; the format's anchor when absent."
+    },
+    "anchor": {
+      "type": "string",
+      "enum": [
+        "top_left",
+        "top_right",
+        "bottom_left",
+        "bottom_right"
+      ],
+      "description": "revision_table and hole_table: which corner is at at."
+    },
+    "table": {
+      "type": "string",
+      "description": "revision: the revision table, a reference or a name."
+    },
+    "revision": {
+      "type": "string",
+      "description": "revision: the revision; the next after the table's last when absent."
+    },
+    "description": {
+      "type": "string",
+      "description": "revision: the description cell."
+    },
+    "date": {
+      "type": "string",
+      "description": "revision: the date cell."
+    },
+    "approved": {
+      "type": "string",
+      "description": "revision: the approved cell."
+    },
+    "view": {
+      "type": "string",
+      "description": "hole_table: the view, a reference or a name."
+    },
+    "origin": {
+      "type": "object",
+      "properties": {
+        "view": {
+          "type": "string",
+          "description": "The view: a reference (r1.view.…) or its name (Drawing View1)."
+        },
+        "reference": {
+          "type": "string",
+          "description": "A reference issued in the view's model (model.find, view.entities), alone. One of reference or entity."
+        },
+        "component": {
+          "type": "string",
+          "description": "With entity in an assembly view: the component, by reference or name; entity is then a reference issued in the component's own part, or a name there."
+        },
+        "entity": {
+          "type": "string",
+          "description": "A name in the view's model (Boss-Extrude1, front, Axis1@pin-1), or with component an entity of that component. One of reference or entity."
+        }
+      },
+      "required": [
+        "view"
+      ],
+      "additionalProperties": false,
+      "description": "hole_table: the origin vertex, shown by view."
+    },
+    "holes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "An entity of a model as one drawing view shows it: the view, and the entity in exactly one of the forms the model tools take (a reference issued in the view's model, a {component, entity} pair, or a name such as Boss-Extrude1 or Axis1@pin-1). It is resolved in the view's model and selected through that view.",
+        "properties": {
+          "view": {
+            "type": "string",
+            "description": "The view: a reference (r1.view.…) or its name (Drawing View1)."
+          },
+          "reference": {
+            "type": "string",
+            "description": "A reference issued in the view's model (model.find, view.entities), alone. One of reference or entity."
+          },
+          "component": {
+            "type": "string",
+            "description": "With entity in an assembly view: the component, by reference or name; entity is then a reference issued in the component's own part, or a name there."
+          },
+          "entity": {
+            "type": "string",
+            "description": "A name in the view's model (Boss-Extrude1, front, Axis1@pin-1), or with component an entity of that component. One of reference or entity."
+          }
+        },
+        "required": [
+          "view"
+        ],
+        "additionalProperties": false
+      },
+      "description": "hole_table: the holes, circular edges or cylindrical faces shown by view."
+    },
+    "face": {
+      "type": "object",
+      "properties": {
+        "view": {
+          "type": "string",
+          "description": "The view: a reference (r1.view.…) or its name (Drawing View1)."
+        },
+        "reference": {
+          "type": "string",
+          "description": "A reference issued in the view's model (model.find, view.entities), alone. One of reference or entity."
+        },
+        "component": {
+          "type": "string",
+          "description": "With entity in an assembly view: the component, by reference or name; entity is then a reference issued in the component's own part, or a name there."
+        },
+        "entity": {
+          "type": "string",
+          "description": "A name in the view's model (Boss-Extrude1, front, Axis1@pin-1), or with component an entity of that component. One of reference or entity."
+        }
+      },
+      "required": [
+        "view"
+      ],
+      "additionalProperties": false,
+      "description": "hole_table: a planar face whose holes are listed."
+    },
+    "keep": {
+      "type": "boolean",
+      "description": "True to keep what was made."
+    }
+  },
+  "required": [
+    "kind",
+    "recipe"
+  ],
+  "additionalProperties": false
+}

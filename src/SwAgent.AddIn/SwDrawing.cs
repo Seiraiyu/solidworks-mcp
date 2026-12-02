@@ -135,6 +135,54 @@ public interface ISwDrawing
     /// </summary>
     bool DeleteTables(string sheet, IReadOnlyList<string> names);
 
+    /// <summary>The name of <paramref name="sheet"/>'s revision table (ISheet.RevisionTable; SOLIDWORKS takes one per sheet), or null when it has none.</summary>
+    string? RevisionTableOf(string sheet);
+
+    /// <summary>
+    /// A revision table on <paramref name="sheet"/> (ISheet.InsertRevisionTable2, as revision_table recipe
+    /// <paramref name="recipe"/> says: TableRecipes), its <paramref name="anchor"/> corner at <paramref name="at"/> (sheet mm)
+    /// or at the sheet format's revision anchor when null, circle symbols: its name, or null when SOLIDWORKS made none.
+    /// </summary>
+    string? InsertRevisionTable(string sheet, SheetPoint? at, TableAnchor anchor, int recipe);
+
+    /// <summary>
+    /// Adds a row to a revision table (IRevisionTableAnnotation.AddRevision(<paramref name="revision"/>), as revision recipe
+    /// <paramref name="recipe"/> says): its id, or null when SOLIDWORKS added none. Nothing else is written, so the caller
+    /// records the row for rollback before its cells are (<see cref="WriteRevision"/>), and applies any user preference the
+    /// recipe needs (TableRecipes.SymbolPreferenceOff) around the call.
+    /// </summary>
+    int? AddRevision(string sheet, string table, string revision, int recipe);
+
+    /// <summary>
+    /// Writes each of description, date and approved given into the cell of that column type on revision <paramref name="id"/>'s
+    /// row (IRevisionTableAnnotation.GetRowNumberForId, ITableAnnotation.set_Text): false when SOLIDWORKS gives no row for
+    /// the id. The caller reads it back.
+    /// </summary>
+    bool WriteRevision(string sheet, string table, int id, string? description, string? date, string? approved);
+
+    /// <summary>Deletes a revision table's row by its id, with its symbols (DeleteRevision(id, true)); false when SOLIDWORKS refused.</summary>
+    bool DeleteRevision(string sheet, string table, int id);
+
+    /// <summary>The drawing custom property a revision table drives (swDrawingCustomPropertyUsedAsRevision, the drawing's, else SOLIDWORKS'); Revision when neither gives one.</summary>
+    string RevisionProperty();
+
+    /// <summary>For diag.tables: swDrawingCustomPropertyUsedAsRevision as the drawing and as SOLIDWORKS hold it, raw.</summary>
+    string RevisionPropertySources();
+
+    /// <summary>
+    /// A hole table of <paramref name="view"/>: <paramref name="origin"/> (a vertex) and each of <paramref name="holes"/>
+    /// (circular edges, cylindrical faces, or one planar face) selected through the view with the marks hole recipe
+    /// <paramref name="recipe"/> says, then IView.InsertHoleTable2 with tags from A and the standard hole template; then
+    /// CombineSameSize and CombineTags turned off, so each row is one hole. Its name, or null when SOLIDWORKS made none.
+    /// </summary>
+    string? InsertHoleTable(string view, object origin, IReadOnlyList<object> holes, SheetPoint? at, TableAnchor anchor, int recipe);
+
+    /// <summary>The drawing's length unit (swUnitsLinear, a swLengthUnit_e) and its decimal places, as its tables show numbers.</summary>
+    (int Unit, int Decimals) LengthUnits();
+
+    /// <summary>What a revision or hole table holds beyond its cells, in words, for diag.tables: template, precision, combine flags, tag style, its datum origin's axis points (sheet mm).</summary>
+    string TableNotes(string sheet, string table);
+
     /// <summary>
     /// Balloons the components of an assembly view (IDrawingDoc.AutoBalloon5 with the view selected by name): one balloon
     /// per item (ignore multiple instances), item numbers as the bill of materials has them (do not change item numbers),
@@ -592,6 +640,24 @@ public sealed class TableFacts
     /// <summary>True for a bill of materials (swTableAnnotation_BillOfMaterials).</summary>
     public bool Bom { get; set; }
 
+    /// <summary>True for a revision table (swTableAnnotation_RevisionBlock).</summary>
+    public bool Revision { get; set; }
+
+    /// <summary>True for a hole table (swTableAnnotation_HoleChart).</summary>
+    public bool Hole { get; set; }
+
+    /// <summary>Each column's type (ITableAnnotation.GetColumnType2, swTableColumnTypes_e), left to right.</summary>
+    public List<int> ColumnTypes { get; set; } = new List<int>();
+
+    /// <summary>A revision table's current revision (IRevisionTableAnnotation.CurrentRevision).</summary>
+    public string? CurrentRevision { get; set; }
+
+    /// <summary>A revision table's row ids (GetIdForRowNumber), by row below the header.</summary>
+    public List<int> RevisionIds { get; set; } = new List<int>();
+
+    /// <summary>A hole table's location decimals (IHoleTable.GetHoleLocationPrecision); null when it uses the drawing's.</summary>
+    public int? HolePrecision { get; set; }
+
     /// <summary>A bill of materials' model (IBomFeature.GetReferencedModelName), full path; null when SOLIDWORKS gives none.</summary>
     public string? Model { get; set; }
 
@@ -612,7 +678,8 @@ public sealed class TableFacts
 
     public TableFacts Copy() => new TableFacts
     {
-        Name = Name, Sheet = Sheet, View = View, Model = Model, Bom = Bom, BomKind = BomKind, Configuration = Configuration, Feature = Feature,
+        Name = Name, Sheet = Sheet, View = View, Model = Model, Bom = Bom, Revision = Revision, Hole = Hole, BomKind = BomKind, Configuration = Configuration, Feature = Feature,
+        CurrentRevision = CurrentRevision, HolePrecision = HolePrecision, ColumnTypes = new List<int>(ColumnTypes), RevisionIds = new List<int>(RevisionIds),
         Position = Position == null ? null : new SheetPoint(Position.X, Position.Y), Columns = new List<string>(Columns),
         Rows = Rows.Select(r => new TableRow { Cells = new List<string>(r.Cells), ItemNumber = r.ItemNumber, Quantity = r.Quantity, Path = r.Path, Configuration = r.Configuration, Components = new List<string>(r.Components) }).ToList(),
     };
