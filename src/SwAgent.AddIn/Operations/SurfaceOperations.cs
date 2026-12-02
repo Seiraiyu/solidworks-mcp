@@ -567,7 +567,7 @@ public sealed class SurfaceKnitOperation : SurfaceOperation<SurfaceKnitRequest>
     public const double MaxGapMm = 1;
 
     List<BodyFacts> _bodies = new List<BodyFacts>();
-    HashSet<string> _others = new HashSet<string>(StringComparer.Ordinal);
+    List<BodyFacts> _others = new List<BodyFacts>();
     HashSet<string> _solidsBefore = new HashSet<string>(StringComparer.Ordinal);
     double _area;
 
@@ -594,7 +594,7 @@ public sealed class SurfaceKnitOperation : SurfaceOperation<SurfaceKnitRequest>
             throw FeatureFacts.Invalid("gap_tolerance_mm", FormattableString.Invariant($"gap_tolerance_mm must be more than 0 and at most {MaxGapMm} mm, not {gap}"));
         var all = doc.ListBodies();
         var named = new HashSet<string>(_bodies.Select(b => b.Name), StringComparer.Ordinal);
-        _others = new HashSet<string>(all.Where(b => b.Kind == BodyKind.Surface && !named.Contains(b.Name)).Select(b => b.Name), StringComparer.Ordinal);
+        _others = all.Where(b => b.Kind == BodyKind.Surface && !named.Contains(b.Name)).ToList();
         _solidsBefore = new HashSet<string>(all.Where(b => b.Kind == BodyKind.Solid).Select(b => b.Name), StringComparer.Ordinal);
         _area = _bodies.Sum(b => b.AreaMm2);
         var spec = new SurfaceKnitSpec { FormSolid = solid, GapToleranceMm = request.GapToleranceMm };
@@ -602,12 +602,18 @@ public sealed class SurfaceKnitOperation : SurfaceOperation<SurfaceKnitRequest>
             ?? throw FeatureFacts.NotMade(doc, What, $"of {string.Join(", ", named)}", "check that the bodies meet edge to edge, within gap_tolerance_mm when it is given");
     }
 
-    /// <summary>One surface of their area; or, with form_solid, none of them left and one new solid of their area that is all the volume the part gained.</summary>
+    /// <summary>
+    /// The surface bodies not named still there by name with their area and centre; then one surface of the named
+    /// bodies' area, or, with form_solid, none of them left and one new solid of their area that is all the volume the
+    /// part gained.
+    /// </summary>
     protected override void Measure(ISwDocument doc, SurfaceKnitRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made)
     {
         const string why = "the area of the bodies it knitted";
         var now = doc.ListBodies();
-        var left = now.Where(b => b.Kind == BodyKind.Surface && !_others.Contains(b.Name)).ToList();
+        Untouched(now, result);
+        var others = new HashSet<string>(_others.Select(b => b.Name), StringComparer.Ordinal);
+        var left = now.Where(b => b.Kind == BodyKind.Surface && !others.Contains(b.Name)).ToList();
         if (request.FormSolid != true)
         {
             if (left.Count != 1)
@@ -645,6 +651,22 @@ public sealed class SurfaceKnitOperation : SurfaceOperation<SurfaceKnitRequest>
                 new JsonObject { ["check"] = "solids", ["expected"] = VolumeBefore + solid.VolumeMm3, ["measured"] = after });
         }
         result.Checks.Add(FormattableString.Invariant($"the part's solid volume grew by exactly its volume: {VolumeBefore:0.###} -> {after:0.###} mm³"));
+    }
+
+    /// <summary>Each surface body it was not given is still there by name with its area and centre, as BodyChanges.Untouched holds solids.</summary>
+    void Untouched(IReadOnlyList<BodyFacts> now, FeatureResult result)
+    {
+        foreach (var b in _others)
+        {
+            var same = now.FirstOrDefault(n => n.Name == b.Name && n.Kind == b.Kind);
+            if (same == null || BodyChecks.Match(new[] { b.Signature }, new[] { same.Signature }).Missing.Count > 0)
+            {
+                string found = same == null ? "it is gone" : FormattableString.Invariant($"its area went {b.AreaMm2:0.######} -> {same.AreaMm2:0.######} mm²");
+                throw new SwAgentException(ErrorCode.VerificationFailed, $"the knit {result.Feature.Name} changed {b.Name}, which it was not given: {found}",
+                    new JsonObject { ["check"] = "untouched", ["body"] = b.Name, ["expected"] = b.AreaMm2, ["measured"] = same?.AreaMm2 });
+            }
+        }
+        if (_others.Count > 0) result.Checks.Add($"the surface bodies not named ({string.Join(", ", _others.Select(b => b.Name))}) are as they were");
     }
 }
 
@@ -733,6 +755,7 @@ public sealed class SurfaceThickenOperation : SurfaceOperation<SurfaceThickenReq
     BodyFacts? _body;
     bool _enclosed;
     bool _predicted;
+    string _unpredicted = "";
     double _low;
     double _high;
     string _why = "";
@@ -776,11 +799,19 @@ public sealed class SurfaceThickenOperation : SurfaceOperation<SurfaceThickenReq
             ?? throw FeatureFacts.NotMade(doc, What, $"of {body.Name}", "check that the thickness is less than the surface's smallest radius on the side it grows to");
     }
 
-    /// <summary>Planes: area × thickness; planes and cylinders: Steiner's bound; any other face: not predicted.</summary>
+    /// <summary>
+    /// One plane: area × thickness; one cylinder: Steiner's bound; anything else is not predicted. Two or more faces are
+    /// not, whatever they are: where faces meet at a sharp edge the thickened solid overlaps itself inside the corner
+    /// (about t² × L less for a right angle along L) or fills the corner outside it (about t² × L more), and the add-in
+    /// does not read whether the edges between faces are tangent.
+    /// </summary>
     void Predict(ISwDocument doc, BodyFacts body, SurfaceThickenSpec spec)
     {
         var faces = doc.TopologyOf(body.Body, TopologyKind.Face).Select(doc.Describe).ToList();
-        _predicted = faces.Count > 0 && faces.All(f => f.Geometry == GeometryType.Plane || (f.Geometry == GeometryType.Cylinder && f.RadiusMm > 0));
+        _unpredicted = faces.Count != 1
+            ? $"{body.Name} has {faces.Count} faces, and where faces meet at a sharp edge the solid overlaps itself or fills the corner"
+            : $"{body.Name}'s face is a {WireNames.ForEnum(faces[0].Geometry)}, not a plane or a cylinder";
+        _predicted = faces.Count == 1 && (faces[0].Geometry == GeometryType.Plane || (faces[0].Geometry == GeometryType.Cylinder && faces[0].RadiusMm > 0));
         if (!_predicted) return;
         double t = spec.ThicknessMm * (spec.Side == ThickenSide.Both ? BothSidesFactor : 1);
         var radii = faces.Where(f => f.Geometry == GeometryType.Cylinder).Select(f => f.RadiusMm!.Value).ToList();
@@ -813,7 +844,7 @@ public sealed class SurfaceThickenOperation : SurfaceOperation<SurfaceThickenReq
         }
         if (!_predicted)
         {
-            result.Checks.Add($"its volume is not predicted: {body.Name}'s faces are not all planes and cylinders");
+            result.Checks.Add($"its volume is not predicted: {_unpredicted}");
             return;
         }
         if (!SurfaceEdits.Within(grew, _low, _high, SurfaceFacts.AreaTolerance))

@@ -150,6 +150,30 @@ public class SurfaceKnitTests : SurfaceEditTestBase
         Assert.Equal(3, doc.ListBodies().Count);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_knit_that_changes_or_takes_a_body_it_was_not_given_is_rolled_back(bool takes)
+    {
+        var doc = Part();
+        Cube(doc);
+        if (takes) doc.KnitTakesOther = true;
+        else doc.KnitShrinksOther = true;
+        var e = Assert.Throws<SwAgentException>(() => Knit(Of("walls", "floor")));
+        Assert.Equal((ErrorCode.VerificationFailed, "untouched"), (e.Code, Check(e)));
+        Assert.Contains("lid, which it was not given", e.Message);
+        Assert.Equal(new[] { ("floor", 400.0), ("lid", 400.0), ("walls", 1600.0) }, doc.ListBodies().Select(b => (b.Name, b.AreaMm2)).OrderBy(b => b.Name));
+    }
+
+    [Fact]
+    public void A_knit_reports_the_bodies_it_left_alone()
+    {
+        var doc = Part();
+        Cube(doc);
+        var made = Knit(Of("walls", "floor"));
+        Assert.Contains("the surface bodies not named (lid) are as they were", made.Checks);
+    }
+
     [Fact]
     public void Wrong_knits_are_refused()
     {
@@ -257,7 +281,21 @@ public class SurfaceThickenTests : SurfaceEditTestBase
         var dome = doc.AddSurface("dome", 300);
         dome.Faces.ForEach(f => f.Info.Geometry = GeometryType.Sphere);
         var made = Thicken(new SurfaceThickenRequest { Body = "dome", ThicknessMm = 1 });
-        Assert.Contains("its volume is not predicted: dome's faces are not all planes and cylinders", made.Checks);
+        Assert.Contains("its volume is not predicted: dome's face is a sphere, not a plane or a cylinder", made.Checks);
+    }
+
+    /// <summary>Two 20 × 20 planes meeting at a right angle along a 20 mm edge: thickened 2 mm to the inside of the corner, the slabs overlap by t² × L.</summary>
+    [Fact]
+    public void Planes_meeting_at_a_sharp_edge_are_measured_not_predicted()
+    {
+        var doc = Part();
+        var ell = doc.AddSurface("ell", 800, FakeDocument.Square(0, 0, 20));
+        ell.Faces.Add(doc.Add(ReferenceKind.Face, new EntityInfo { Feature = "ell", Geometry = GeometryType.Plane, AreaMm2 = 400 }));
+        ell.Faces[0].Info.AreaMm2 = 400;
+        doc.ThickenVolumeError = -2 * 2 * 20;
+        var made = Thicken(new SurfaceThickenRequest { Body = "ell", ThicknessMm = 2 });
+        Assert.Contains("it grew a new solid (Thicken1) by 1520 mm³", made.Checks);
+        Assert.Contains("its volume is not predicted: ell has 2 faces, and where faces meet at a sharp edge the solid overlaps itself or fills the corner", made.Checks);
     }
 
     [Fact]

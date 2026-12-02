@@ -10,7 +10,7 @@ public static class SurfaceEdits
 {
     /// <summary>
     /// The volume a surface of <paramref name="areaMm2"/> thickened by <paramref name="thicknessMm"/> fills, as a range:
-    /// exactly area × thickness for planes (<paramref name="minRadiusMm"/> null); for planes and cylinders, Steiner's
+    /// exactly area × thickness for one plane (<paramref name="minRadiusMm"/> null); for one cylinder, Steiner's
     /// formula for a cylinder of radius r thickened to one side, area × thickness × (1 ± thickness / (2r)), bounds it with
     /// the smallest radius (both sides give area × thickness exactly, inside the range).
     /// </summary>

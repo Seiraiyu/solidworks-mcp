@@ -25,6 +25,12 @@ sealed partial class FakeDocument
     /// <summary>A knit leaves two surface bodies, each half the area (the surfaces not meeting).</summary>
     public bool KnitLeavesApart { get; set; }
 
+    /// <summary>A knit also takes the first surface it was not given (as if it knitted it in).</summary>
+    public bool KnitTakesOther { get; set; }
+
+    /// <summary>A knit also halves the area of the first surface it was not given.</summary>
+    public bool KnitShrinksOther { get; set; }
+
     /// <summary>The volume of the solid a closing knit makes, mm³.</summary>
     public double KnitSolidVolumeMm3 { get; set; } = 8000;
 
@@ -48,10 +54,12 @@ sealed partial class FakeDocument
 
     public static ModelCurve[] Square(double x, double y, double side, double z = 0) => Rectangle(x, y, side, side, z);
 
-    /// <summary>A surface body of <paramref name="areaMm2"/> whose faces lie under every point asked (DistanceMm 0), and whose open edges are <paramref name="boundary"/>.</summary>
+    /// <summary>A surface body of <paramref name="areaMm2"/>, one face of that area unless a test adds more, whose faces lie under every point asked (DistanceMm 0), and whose open edges are <paramref name="boundary"/>.</summary>
     public FakeBodyShape AddSurface(string name, double areaMm2, params ModelCurve[] boundary)
     {
         var shape = AddBody(name, BodyKind.Surface, 0, new Point3(0, 0, 0), null, areaMm2);
+        shape.Faces.RemoveRange(1, shape.Faces.Count - 1);
+        shape.Faces[0].Info.AreaMm2 = areaMm2;
         shape.Faces.ForEach(f => f.Info.DistanceMm = 0);
         _openEdges[shape.Entity] = boundary.Select(c => OpenEdge(name, c, 0)).ToList();
         return shape;
@@ -107,6 +115,9 @@ sealed partial class FakeDocument
         return Replacing("Surface-Knit", SurfaceFacts.KnitType, 1, name =>
         {
             var kept = Shapes.Where(s => !used.Contains(s)).ToList();
+            var other = kept.FirstOrDefault(s => s.Kind == BodyKind.Surface);
+            if (other != null && KnitTakesOther) kept.Remove(other);
+            if (other != null && KnitShrinksOther) kept[kept.IndexOf(other)] = Shape(other.Name, other.Kind, 0, other.Centroid, other.Box, other.AreaMm2 / 2);
             if (spec.FormSolid && !KnitStaysOpen) return kept.Concat(new[] { Shape(name, BodyKind.Solid, KnitSolidVolumeMm3, origin, null, area) }).ToList();
             if (KnitLeavesApart) return kept.Concat(new[] { Shape(name, BodyKind.Surface, 0, origin, null, area / 2), Shape(name + "[2]", BodyKind.Surface, 0, origin, null, area / 2) }).ToList();
             var knitted = Shape(name, BodyKind.Surface, 0, origin, null, area);
