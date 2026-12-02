@@ -105,7 +105,7 @@ public sealed class PlatformExportOperation : Operation<PlatformExportRequest, P
             folder = Path.Combine(target, PlatformExportRules.Subfolder(info.Title, folders));
             Directory.CreateDirectory(folder);
             outcome.Folder = folder;
-            var packed = doc.PackAndGo(folder, drawings);
+            var packed = doc.PackAndGo(new PackAndGoSpec { Folder = folder, IncludeDrawings = drawings, IncludeToolbox = true });
             foreach (var f in packed.Files.Where(f => f.Status == PackAndGoStatus.Succeed && File.Exists(f.SavedTo)))
             {
                 files.Add(new PlatformExportFile

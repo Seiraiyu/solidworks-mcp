@@ -151,7 +151,7 @@ public sealed class DiagPlatformProbeOperation : Operation<DiagPlatformProbeRequ
     string Packed(ISwDocument doc, string dir)
     {
         var before = doc.Info();
-        var packed = doc.PackAndGo(dir, includeDrawings: true);
+        var packed = doc.PackAndGo(new PackAndGoSpec { Folder = dir, IncludeDrawings = true, IncludeToolbox = true });
         var after = doc.Info();
         var copies = Directory.GetFiles(dir, "*", SearchOption.AllDirectories);
         int carry = copies.Count(f => _services.SolidWorks.FilePlmId(f) != null);

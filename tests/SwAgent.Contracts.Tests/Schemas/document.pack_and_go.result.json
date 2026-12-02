@@ -1,0 +1,163 @@
+{
+  "type": "object",
+  "description": "What Pack and Go copied, and how the copies were checked.",
+  "properties": {
+    "document": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The document's title as SOLIDWORKS shows it."
+        },
+        "path": {
+          "type": "string",
+          "description": "The full path, absent while the document has never been saved."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "part",
+            "assembly",
+            "drawing"
+          ],
+          "description": "Part, assembly or drawing."
+        },
+        "dirty": {
+          "type": "boolean",
+          "description": "True when the document has unsaved changes."
+        },
+        "visible": {
+          "type": "boolean",
+          "description": "False for a document SOLIDWORKS loaded only because an open assembly uses it: it has no window of its own."
+        },
+        "platform": {
+          "type": "object",
+          "properties": {
+            "plm_id": {
+              "type": "string",
+              "description": "Its PLM id (physical id) on the platform."
+            },
+            "model_type": {
+              "type": "string",
+              "enum": [
+                "standard",
+                "part_supply",
+                "three_d_experience",
+                "xcad",
+                "unknown"
+              ],
+              "description": "What SOLIDWORKS says it is: standard, part_supply, three_d_experience, xcad, or unknown."
+            }
+          },
+          "required": [
+            "plm_id",
+            "model_type"
+          ],
+          "additionalProperties": false,
+          "description": "Where the document lives on the 3DEXPERIENCE platform; absent for a local document. swmcp never saves a platform document."
+        }
+      },
+      "required": [
+        "title",
+        "type",
+        "dirty",
+        "visible"
+      ],
+      "additionalProperties": false,
+      "description": "The document packed, which keeps its own file."
+    },
+    "folder": {
+      "type": "string",
+      "description": "The folder the copies are in."
+    },
+    "copies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A document and its copy.",
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "The original file."
+          },
+          "copy": {
+            "type": "string",
+            "description": "The copy."
+          },
+          "bytes": {
+            "type": "integer",
+            "description": "The copy's size in bytes."
+          }
+        },
+        "required": [
+          "source",
+          "copy",
+          "bytes"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Each document copied, with its copy."
+    },
+    "kept_outside": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Documents Pack and Go did not copy (Toolbox parts): the copies still use these originals."
+    },
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A reference a copy stores, and where it is found.",
+        "properties": {
+          "copy": {
+            "type": "string",
+            "description": "The copy that stores it."
+          },
+          "reference": {
+            "type": "string",
+            "description": "The path the copy stores."
+          },
+          "found_at": {
+            "type": "string",
+            "description": "The file SOLIDWORKS opens for it: a copy in the folder, or the original when it is kept outside."
+          },
+          "kept_outside": {
+            "type": "boolean",
+            "description": "True when it is a document Pack and Go did not copy."
+          }
+        },
+        "required": [
+          "copy",
+          "reference",
+          "found_at",
+          "kept_outside"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Every reference the copies store, and the file it is found at."
+    },
+    "marked_dirty": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Open documents SOLIDWORKS marked as having unsaved changes while packing, though nothing changed."
+    },
+    "seconds": {
+      "type": "number",
+      "description": "Seconds Pack and Go took."
+    }
+  },
+  "required": [
+    "document",
+    "folder",
+    "copies",
+    "kept_outside",
+    "references",
+    "marked_dirty",
+    "seconds"
+  ],
+  "additionalProperties": false
+}
