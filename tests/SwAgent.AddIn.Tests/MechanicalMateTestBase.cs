@@ -72,13 +72,15 @@ public abstract class MechanicalMateTestBase : MateTestBase
     /// <summary>
     /// The solver for the drive's temporary angle mate: each time it is made or edited, <paramref name="driver"/> turns
     /// by the change in its angle about <paramref name="pivot"/>, then <paramref name="follow"/> moves the rest by that change.
+    /// After <paramref name="turns"/> solves, its other mates hold it: nothing moves.
     /// </summary>
-    internal void Solve(FakeComponent driver, Action<double> follow, Point3? pivot = null)
+    internal void Solve(FakeComponent driver, Action<double> follow, Point3? pivot = null, int turns = int.MaxValue)
     {
         double angle = 0;
+        int solves = 0;
         Asm.OnMate = (_, m) =>
         {
-            if (m.Facts.Type != MateType.Angle) return;
+            if (m.Facts.Type != MateType.Angle || solves++ >= turns) return;
             double delta = m.Facts.AngleDeg!.Value - angle;
             angle = m.Facts.AngleDeg.Value;
             Turn(driver, delta, pivot);

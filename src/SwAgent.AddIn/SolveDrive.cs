@@ -55,7 +55,9 @@ public sealed class DriveOutcome
 /// containing the turn axis, solved by rebuilding: first StepDeg past the current angle, then BackDeg back, each step
 /// measured from the components' transforms. Afterwards the temporary mate is deleted and every watched component put
 /// back where the solve left it, read back to 0.001 mm and 1e-6 (Placement). A driver that is fixed, has no such
-/// plane, gets no angle mate, or does not turn, is not driven, and the note says why.
+/// plane, gets no angle mate, or does not turn on the first step, is not driven, and the note says why. A driver that
+/// turns on the first step but is held on the second is driven by the first alone: that step is kept and measured,
+/// so a wrong coupling it shows still fails, and the note says why the second step was not measured.
 /// </summary>
 public static class SolveDrive
 {
@@ -105,6 +107,7 @@ public static class SolveDrive
         double first = up ? phi + StepDeg : phi - StepDeg;
         double second = up ? first - BackDeg : first + BackDeg;
         object? temp = null;
+        string? held = null;
 
         string? Steps()
         {
@@ -118,13 +121,21 @@ public static class SolveDrive
                 if (i == 1)
                 {
                     if (!asm.EditMate(temp, new MateSpec { Type = MateType.Angle, AngleDeg = target }))
-                        return $"SOLIDWORKS refused to set the driving angle mate to {target.ToString("0.###", CultureInfo.InvariantCulture)} degrees";
+                    {
+                        held = $"the second step was not taken (SOLIDWORKS refused to set the driving angle mate to {target.ToString("0.###", CultureInfo.InvariantCulture)} degrees)";
+                        break;
+                    }
                     asm.Rebuild();
                 }
                 var after = Where();
                 var step = new DriveStep(target, MateDrive.TurnDeg(before[driver], after[driver], axis), before, after);
                 if (Math.Abs(step.DriverTurnDeg) < 1)
-                    return $"{driver} turned {step.DriverTurnDeg.ToString("0.###", CultureInfo.InvariantCulture)} degrees when the angle mate asked {(i == 0 ? StepDeg : BackDeg)}: its other mates hold it";
+                {
+                    string reason = $"{driver} turned {step.DriverTurnDeg.ToString("0.###", CultureInfo.InvariantCulture)} degrees when the angle mate asked {(i == 0 ? StepDeg : BackDeg)}: its other mates hold it";
+                    if (i == 0) return reason;
+                    held = $"the second step was held ({reason})";
+                    break;
+                }
                 outcome.Steps.Add(step);
                 if (atStep != null) outcome.AtSteps.AddRange(atStep(i));
                 before = after;
@@ -158,10 +169,11 @@ public static class SolveDrive
             return outcome;
         }
         outcome.Driven = true;
-        outcome.Note = $"driven: {driver} turned {outcome.Steps[0].DriverTurnDeg.ToString("0.###", CultureInfo.InvariantCulture)} then "
-            + $"{outcome.Steps[1].DriverTurnDeg.ToString("0.###", CultureInfo.InvariantCulture)} degrees about ({Say(axis)}) by a temporary angle mate "
+        outcome.Note = $"driven: {driver} turned {string.Join(" then ", outcome.Steps.Select(st => st.DriverTurnDeg.ToString("0.###", CultureInfo.InvariantCulture)))} "
+            + $"degrees about ({Say(axis)}) by a temporary angle mate "
             + $"between its {own.Info.Name ?? "plane"} and the assembly's {still.Info.Name ?? "plane"}, solved by rebuilding "
-            + "(IDragOperator ignores mates on SOLIDWORKS 2027, #60), then put back";
+            + "(IDragOperator ignores mates on SOLIDWORKS 2027, #60), then put back"
+            + (held == null ? "" : $"; {held}, so the first step alone is measured");
         return outcome;
     }
 

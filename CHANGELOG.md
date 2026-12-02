@@ -134,7 +134,9 @@ tools and their parameters.
   and their conditions measured. A value SOLIDWORKS does not hold fails the check, and the mate is deleted with the
   components put back. A screw is driven through the mate solver: a temporary angle mate turns the driver 10° and then
   5° back, solved by rebuilding, with the advance measured at each step. `IDragOperator` ignores mates on SOLIDWORKS
-  2027 (#60). The result's `drive` says how each mate was checked.
+  2027 (#60). The result's `drive` says how each mate was checked. If the driver turns on the first step but is held
+  on the second, the first step is still measured, so a wrong advance fails. A driver that does not turn at all is
+  checked statically, and `drive` says why.
 - A gear's ratio reads as SOLIDWORKS holds it, `ratio_b / ratio_a`. A gear is checked statically (#70).
 - A screw's advance is set through the mate's own dimension: its definition's setter does not take it on 2027 SP0.
 - `sw_mate_rack_pinion` (#69), `sw_mate_hinge` (#68) and `sw_mate_cam` (#67), and a slot's `option: percent` (#72),

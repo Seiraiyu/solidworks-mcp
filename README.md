@@ -150,7 +150,7 @@ Every change puts back what the user had selected (SOLIDWORKS 2027 clears the se
   - A screw's advance is taken only through the mate's own dimension (`IDimension.SetSystemValue3`); its definition's setter returns true and changes nothing.
   - A slot's percentage is held at 0 whatever is set, so `option: percent` is refused (#72); free, centred and distance work.
   - Rack and pinion (#69) and hinge (#68): SOLIDWORKS refused `AddMate5` for every selection tried. Cam (#67): SOLIDWORKS crashed making one, twice. All three operations refuse before anything is selected.
-  - The sense of a screw's coupled motion is not checked, only its size and that both steps agree; `reverse` is read back. Where along a slot a pin sits is not measured from one face.
+  - The sense of a screw's coupled motion is not checked, only its size and, when both steps turn the driver, that they agree; `reverse` is read back. Where along a slot a pin sits is not measured from one face.
 - Mirroring components, forming or dissolving subassemblies, replacing a component's file and Pack and Go are not offered; `sw_api_call` reaches them.
 
 ### Drawings

@@ -52,6 +52,33 @@ public class SolveDriveTests : MechanicalMateTestBase
     }
 
     [Fact]
+    public void A_first_step_that_turned_is_kept_when_the_second_is_held()
+    {
+        Solve(Gear1, d => Turn(Gear2, -d / 2), turns: 1);
+        var o = SolveDrive.Run(Asm, "gear-1", Z, new[] { "gear-2" }, PlaneOf, i => new[] { new MateMeasurement { Condition = $"step{i}" } });
+        Assert.True(o.Driven, o.Note);
+        Assert.Equal(new[] { 10.0 }, o.Steps.Select(s => Math.Round(s.DriverTurnDeg, 6)));
+        Assert.Equal(new[] { -5.0 }, o.Steps.Select(s => Math.Round(s.TurnDeg("gear-2", Z), 6)));
+        Assert.Equal(new[] { "step0" }, o.AtSteps.Select(m => m.Condition));
+        Assert.StartsWith("driven: gear-1 turned 10 degrees", o.Note);
+        Assert.Contains("the second step was held", o.Note);
+        Assert.DoesNotContain(Asm.MateItems, m => m.Facts.Type == MateType.Angle);
+        Assert.False(Placement.Rotated(new Transform(), Gear1.Info.Transform));
+    }
+
+    [Fact]
+    public void A_first_step_that_turned_is_kept_when_SOLIDWORKS_refuses_the_second()
+    {
+        Solve(Gear1, d => Turn(Gear2, -d / 2));
+        Asm.EditMateRefused = true;
+        var o = Drive("gear-1", Z, "gear-2");
+        Assert.True(o.Driven, o.Note);
+        Assert.Equal(new[] { 10.0 }, o.Steps.Select(s => Math.Round(s.DriverTurnDeg, 6)));
+        Assert.Contains("the second step was not taken", o.Note);
+        Assert.Contains("refused", o.Note);
+    }
+
+    [Fact]
     public void No_standard_plane_containing_the_axis_is_not_driven()
     {
         var o = Drive("gear-1", new Vector3(1, 1, 1), "gear-2");

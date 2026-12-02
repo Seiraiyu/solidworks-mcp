@@ -120,6 +120,41 @@ public class MateScrewTests : MechanicalMateTestBase
     }
 
     [Fact]
+    public void A_nut_that_advances_twice_as_far_on_the_first_step_fails_when_the_second_is_held()
+    {
+        Solve(Nut, d => Move(Nut, 0, 0, d * 3.0 / 360), BoltAxis, turns: 1);
+        var e = Fails(() => Screw());
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Equal("screw_slide_mm", e.Error.Details!["check"]);
+        Assert.Empty(Asm.MateItems);
+    }
+
+    [Fact]
+    public void A_nut_that_advances_right_on_the_first_step_passes_on_it_when_the_second_is_held()
+    {
+        Solve(Nut, d => Move(Nut, 0, 0, d * 1.5 / 360), BoltAxis, turns: 1);
+        var r = Screw();
+        Assert.Equal(1.5 * 10 / 360, r.Measured.Single(m => m.Condition == "screw_slide_mm").Measured, 9);
+        Assert.DoesNotContain(r.Measured, m => m.Condition == "screw_slide_mm_back");
+        Assert.StartsWith("driven: nut-1", r.Drive);
+        Assert.Contains("the second step was held", r.Drive);
+    }
+
+    [Fact]
+    public void A_nut_its_other_mates_hold_is_kept_and_checked_statically()
+    {
+        var r = Screw();
+        Assert.Contains(Asm.MateItems, m => m.Facts.Kind == MateKind.Screw);
+        Assert.DoesNotContain(Asm.Calls, c => c.StartsWith("delete Screw", StringComparison.Ordinal));
+        Assert.Equal(1.5, r.Mate.DistancePerTurnMm);
+        Assert.Contains(r.Measured, m => m.Condition == "axis_offset_mm" && m.Measured < 1e-9);
+        Assert.DoesNotContain(r.Measured, m => m.Condition.StartsWith("screw_slide_mm", StringComparison.Ordinal));
+        Assert.StartsWith("not driven:", r.Drive);
+        Assert.Contains("its other mates hold it", r.Drive);
+        Assert.Contains("checked statically", r.Drive);
+    }
+
+    [Fact]
     public void Both_fixed_is_refused()
     {
         var e = Fails(() => Screw(a: PlateHole, b: BoltSide));
