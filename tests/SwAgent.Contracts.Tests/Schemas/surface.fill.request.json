@@ -1,0 +1,34 @@
+{
+  "type": "object",
+  "description": "Fills the hole a closed loop of edges bounds with a new surface patch, meeting the faces along the loop with contact, tangent or curvature continuity, and optionally merged (knitted) into the surfaces around it. Checked: the feature exists as a filled surface, rebuilds without error, has faces, and left the solid bodies and their volume unchanged; unmerged, it made a new surface body, the edges lie on its open edges, to 1e-6 mm, and its open edges are no longer than the edges, to 1e-6 relative; merged, the surfaces' open edges are shorter by exactly the edges' length, to 1e-6 relative. Its area is reported. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The edges of one closed loop around the hole: their references (model.find kind edge), usually a surface's open edges."
+    },
+    "continuity": {
+      "type": "string",
+      "enum": [
+        "contact",
+        "tangent",
+        "curvature"
+      ],
+      "description": "contact (the default), tangent or curvature: how the patch meets the faces along every edge; tangent and curvature need each edge to bound a face."
+    },
+    "merge": {
+      "type": "boolean",
+      "description": "Knit the patch into the surfaces around it. Default false."
+    }
+  },
+  "required": [
+    "edges"
+  ],
+  "additionalProperties": false
+}
