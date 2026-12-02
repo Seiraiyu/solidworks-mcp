@@ -180,7 +180,7 @@ public sealed class DocumentCloseResult
 }
 
 [Operation("document.rebuild", typeof(RebuildResult))]
-[Description("Rebuilds a part or an assembly (only what changed; everything with force) and reports its rebuild errors and warnings by feature; an assembly's include its mates' errors, each named by the mate. After changing a component's part, rebuild the assembly that uses it.")]
+[Description("Rebuilds a part or an assembly (only what changed; everything with force) and reports its rebuild errors and warnings by feature; an assembly's include its mates' errors, each named by the mate. After changing a component's part, rebuild the assembly that uses it. The user's selection is put back after the rebuild (SOLIDWORKS 2027 clears it); selection_lost names anything that could not be.")]
 public sealed class DocumentRebuildRequest
 {
     [Description("The document: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]

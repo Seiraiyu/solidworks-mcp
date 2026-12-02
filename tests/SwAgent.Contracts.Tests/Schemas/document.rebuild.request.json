@@ -1,6 +1,6 @@
 {
   "type": "object",
-  "description": "Rebuilds a part or an assembly (only what changed; everything with force) and reports its rebuild errors and warnings by feature; an assembly's include its mates' errors, each named by the mate. After changing a component's part, rebuild the assembly that uses it.",
+  "description": "Rebuilds a part or an assembly (only what changed; everything with force) and reports its rebuild errors and warnings by feature; an assembly's include its mates' errors, each named by the mate. After changing a component's part, rebuild the assembly that uses it. The user's selection is put back after the rebuild (SOLIDWORKS 2027 clears it); selection_lost names anything that could not be.",
   "properties": {
     "document": {
       "type": "string",
