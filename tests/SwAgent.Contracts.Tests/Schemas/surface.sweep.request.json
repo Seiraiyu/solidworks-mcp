@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "description": "Sweeps a sketch's profile, open or closed, along a path into a surface, optionally following guide curves. The profile keeps its angle to the path as it goes. Checked: the feature exists as a surface sweep, rebuilds without error, made a new surface body with faces, and left the solid bodies and their volume unchanged; unless the path is closed, the profile lies on its open edges, to 1e-6 mm; along one straight sketch line parallel to the profile's normal, without guides, its area is the profile's length × the line's, to 1e-6 relative. Otherwise the feature is deleted and the part is as it was (rolled back); the sketches stay. Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "profile": {
+      "type": "string",
+      "description": "The 2D sketch to sweep: its name (Sketch2) or reference. Everything drawn in it is the profile, open or closed."
+    },
+    "path": {
+      "type": "string",
+      "description": "What the profile follows: a sketch, 2D or 3D (sketch.create_3d), by name or reference, whose segments run end to end; a curve (curve.helix, curve.through_points, curve.projected, curve.composite) by name or reference; or an edge's reference exactly as a result gave it. It meets the profile's plane where the profile is."
+    },
+    "guides": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Guide curves the profile follows as it sweeps: sketches, 2D or 3D, or curves (curve.*), by name or reference, each touching the profile."
+    }
+  },
+  "required": [
+    "profile",
+    "path"
+  ],
+  "additionalProperties": false
+}

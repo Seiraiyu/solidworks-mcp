@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "description": "Revolves a sketch's profile, open or closed, about an axis into a surface. Angles in degrees. The axis is a line or centerline in the sketch (which is not revolved itself), a reference axis or a straight edge. Checked: the feature exists as a surface revolve, rebuilds without error, made a new surface body with faces, and left the solid bodies and their volume unchanged; when the profile is lines, arcs and circles all on one side of the axis, its area is Pappus' (the angle × each piece's length × its centroid's distance from the axis), to 1e-6 relative; less than a full turn, the profile lies on its open edges, to 1e-6 mm. Otherwise the feature is deleted and the part is as it was (rolled back); the sketch stays. Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "sketch": {
+      "type": "string",
+      "description": "The 2D sketch to revolve: its name or reference. Everything drawn in it (construction geometry and the axis aside) is the profile, open or closed, on one side of the axis."
+    },
+    "axis": {
+      "type": "string",
+      "description": "The axis: the reference of a line or centerline in the sketch (sketch.create gave it), or a reference axis's name or reference, or a straight edge's reference."
+    },
+    "angle_deg": {
+      "type": "number",
+      "description": "How far it turns, degrees: more than 0 and at most 360. Default 360."
+    },
+    "reverse": {
+      "type": "boolean",
+      "description": "Turn the other way. Default false."
+    }
+  },
+  "required": [
+    "sketch",
+    "axis"
+  ],
+  "additionalProperties": false
+}

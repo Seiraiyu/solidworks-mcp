@@ -34,7 +34,8 @@ public static class Protocol
     /// 30: imports: the file family, file.import, sketch.import_dxf.
     /// 31: mechanical mates: mate.gear, mate.screw and mate.slot, made and checked (screw driven through the mate solver by a temporary angle mate; gear and slot statically); mate.rack_pinion, mate.cam and mate.hinge, and slot option percent, refused as SOLIDWORKS 2027 SP0 gaps; AdvancedMateResult.drive; MateInfo pinion_diameter_mm and reverse.
     /// 32: curves and cosmetic threads: curve.helix, curve.through_points, curve.projected, curve.composite, feature.cosmetic_thread; feature.sweep and feature.loft take curves as paths and guides.
-    public const int Version = 32;
+    /// 33: surfaces from sketches: the surface family, surface.extrude, surface.revolve, surface.sweep, surface.loft, surface.planar.
+    public const int Version = 33;
 
     public const string PipeNamePrefix = "solidworks-mcp-";
 
