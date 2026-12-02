@@ -75,6 +75,16 @@ public class ComponentReplaceTests : MirrorTestBase
     }
 
     [Fact]
+    public void Allowed_broken_mates_tolerate_the_mates_folder_only_while_one_is_broken()
+    {
+        // The mates folder in error with no mate broken is a new rebuild error like any other, allow_broken_mates or not.
+        Asm.OnSolve = a => Doc.Problems.Add(new RebuildItem { Feature = "Mates", Code = "swFeatureErrorUnknown" });
+        var e = Fails(() => Replace(PathOf("longpin.SLDPRT"), allowBroken: true));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Contains("Mates", e.Message);
+    }
+
+    [Fact]
     public void All_instances_replaces_every_top_level_instance_of_the_file()
     {
         Asm.AddComponent("pin-2", PathOf("pin.SLDPRT"), new Point3(50, 300, 0));
