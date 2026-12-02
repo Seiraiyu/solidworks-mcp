@@ -8,7 +8,7 @@ using Xunit;
 
 namespace SwAgent.AddIn.Tests;
 
-sealed class FakeSolidWorks : ISolidWorksApplication
+sealed partial class FakeSolidWorks : ISolidWorksApplication
 {
     public string RevisionNumber { get; set; } = "34.4.0";
     public int ProcessId { get; set; } = 4242;

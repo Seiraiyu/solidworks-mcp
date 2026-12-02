@@ -1103,6 +1103,7 @@ abstract class DelegatingSolidWorks : ISolidWorksApplication
     public string? FilePlmId(string path) => Inner.FilePlmId(path);
     public OpenOutcome OpenByPlmId(string plmId, bool readOnly) => Inner.OpenByPlmId(plmId, readOnly);
     public virtual void Close(ISwDocument document) => Inner.Close(document);
+    public virtual OpenOutcome Import(string path) => Inner.Import(path);
     public System.Collections.Generic.IReadOnlyList<string> StoredReferences(string path) => Inner.StoredReferences(path);
 
     public System.Collections.Generic.IReadOnlyList<string> ResolvedReferences(string path) => Inner.ResolvedReferences(path);

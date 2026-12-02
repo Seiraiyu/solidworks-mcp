@@ -108,3 +108,36 @@ public sealed class OwnedDocuments
         get { lock (_gate) return _keys.Count; }
     }
 }
+
+/// <summary>
+/// The parts file.import made for an imported assembly, by title, until the agent saves each with document.save_as.
+/// Their path is not to be trusted: SOLIDWORKS 2027 SP0 gave an imported, never-saved "block" the path of an unrelated
+/// block.SLDPRT elsewhere on disk (10.B live run), so a part counts as never saved while it is here, whatever its path.
+/// </summary>
+public sealed class ImportedParts
+{
+    readonly object _gate = new object();
+    readonly HashSet<string> _titles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+    public void Add(string title)
+    {
+        lock (_gate) _titles.Add(title);
+    }
+
+    public bool Contains(string title)
+    {
+        lock (_gate) return _titles.Contains(title);
+    }
+
+    public void Remove(string title)
+    {
+        lock (_gate) _titles.Remove(title);
+    }
+
+    /// <summary>Forgets every title not among <paramref name="open"/>: a part no longer loaded is no longer the import's.</summary>
+    public void KeepOnly(IEnumerable<string> open)
+    {
+        var still = new HashSet<string>(open, StringComparer.OrdinalIgnoreCase);
+        lock (_gate) _titles.RemoveWhere(t => !still.Contains(t));
+    }
+}

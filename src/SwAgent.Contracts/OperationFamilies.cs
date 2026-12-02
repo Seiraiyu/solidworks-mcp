@@ -43,6 +43,7 @@ public static class OperationFamilies
         ["body"] = TimeSpan.FromSeconds(60),
         ["equation"] = TimeSpan.FromSeconds(60),
         ["appearance"] = TimeSpan.FromSeconds(30),
+        ["file"] = TimeSpan.FromSeconds(120),
         ["curve"] = TimeSpan.FromSeconds(60),
     };
 

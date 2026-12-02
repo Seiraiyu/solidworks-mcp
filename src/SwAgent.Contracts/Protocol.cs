@@ -31,8 +31,9 @@ public static class Protocol
     /// 27: 3DEXPERIENCE open: document.open takes plm_id (always read-only); its path is optional, one or the other.
     /// 28: sketch extras: sketch.create_3d; converts and offsets in sketch.create and sketch.modify; sketch.read and sketch.modify on 3D sketches (SketchSummary.three_d, start3, end3, center3, at3; at optional); relations along_x, along_y, along_z and on_plane; SketchCreateResult.checks.
     /// 29: appearances: appearance.list, appearance.set, appearance.clear.
-    /// 30: curves and cosmetic threads: curve.helix, curve.through_points, curve.projected, curve.composite, feature.cosmetic_thread; feature.sweep and feature.loft take curves as paths and guides.
-    public const int Version = 30;
+    /// 30: imports: the file family, file.import, sketch.import_dxf.
+    /// 31: curves and cosmetic threads: curve.helix, curve.through_points, curve.projected, curve.composite, feature.cosmetic_thread; feature.sweep and feature.loft take curves as paths and guides.
+    public const int Version = 31;
 
     public const string PipeNamePrefix = "solidworks-mcp-";
 

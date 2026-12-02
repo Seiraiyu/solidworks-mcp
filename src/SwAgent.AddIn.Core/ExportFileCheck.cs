@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
 using SwAgent.Contracts;
 using SwAgent.Contracts.Serialization;
 
@@ -43,19 +42,8 @@ public static class ExportFileCheck
 
     public const string ThreeMfModel = "3D/3dmodel.model";
 
-    static readonly Regex Occurrence = new Regex(@"=\s*NEXT_ASSEMBLY_USAGE_OCCURRENCE\s*\(", RegexOptions.CultureInvariant);
-
-    /// <summary>How many NEXT_ASSEMBLY_USAGE_OCCURRENCE entities a STEP file holds: one per component placed in an assembly.</summary>
-    public static int StepOccurrences(string path)
-    {
-        int count = 0;
-        foreach (var line in File.ReadLines(path)) count += Occurrence.Matches(line).Count;
-        return count;
-    }
-
-    static readonly Regex FileSchema = new Regex(@"FILE_SCHEMA\s*\(\s*\(\s*'([^']*)'", RegexOptions.CultureInvariant);
-
-    static readonly Regex FileDescription = new Regex(@"FILE_DESCRIPTION\s*\(\s*\(\s*'([^']*)'", RegexOptions.CultureInvariant);
+    /// <summary>How many NEXT_ASSEMBLY_USAGE_OCCURRENCE entities a STEP file holds: one per component placed in an assembly (<see cref="StepFile"/>).</summary>
+    public static int StepOccurrences(string path) => StepFile.Read(path).Occurrences;
 
     public static ExportFile Check(string path, ExportFormat format, DateTime startedUtc, StepSchema stepSchema, int bodies)
     {
@@ -94,17 +82,15 @@ public static class ExportFileCheck
     static void Step(string path, StepSchema schema, ExportFile file)
     {
         string head = Head(path, 65536);
-        if (!head.TrimStart().StartsWith("ISO-10303-21;", StringComparison.Ordinal))
+        if (!head.TrimStart().StartsWith(StepFile.Signature, StringComparison.Ordinal))
             throw Failed("file_header", path, "ISO-10303-21;", Snippet(head), $"{path} is not a STEP file: it does not start ISO-10303-21;");
         file.Header = "ISO-10303-21;";
-        var m = FileSchema.Match(head);
-        string found = m.Success ? m.Groups[1].Value : "";
+        string found = StepFile.SchemaIn(head);
         string wanted = schema == StepSchema.Ap242 ? "AP242" : "AUTOMOTIVE_DESIGN";
         if (found.IndexOf(wanted, StringComparison.OrdinalIgnoreCase) < 0)
         {
             // What SOLIDWORKS says it wrote, so a schema it did not take is reported, not guessed (3.E live run).
-            var d = FileDescription.Match(head);
-            string description = d.Success ? d.Groups[1].Value : "";
+            string description = StepFile.DescriptionIn(head);
             var e = Failed("step_schema", path, wanted, found.Length == 0 ? "no FILE_SCHEMA" : found,
                 $"{path} was asked as {WireNames.ForEnum(schema)} ({wanted}) but its FILE_SCHEMA is {(found.Length == 0 ? "missing" : found)}" +
                 $" and its FILE_DESCRIPTION is {(description.Length == 0 ? "missing" : description)}");

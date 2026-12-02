@@ -131,7 +131,7 @@ sealed partial class FakeDocument
         var next = copy ? Shapes.ToList() : Shapes.Where(s => !moved.Contains(s)).ToList();
         foreach (var s in moved)
         {
-            var c = BodyChecks.Moved(s.Centroid, translateMm, rotate);
+            var c = SwAgent.AddIn.Core.BodyChecks.Moved(s.Centroid, translateMm, rotate);
             Box3? box = s.Box == null || translateMm == null ? s.Box : BoxOf(s.Box.Min.X + translateMm.X, s.Box.Min.Y + translateMm.Y, s.Box.Min.Z + translateMm.Z,
                 s.Box.Max.X + translateMm.X, s.Box.Max.Y + translateMm.Y, s.Box.Max.Z + translateMm.Z);
             next.Add(Shape(copy ? s.Name + "[copy]" : s.Name, s.Kind, s.VolumeMm3, new Point3(c.X + MoveErrorMm, c.Y, c.Z), box, s.AreaMm2));

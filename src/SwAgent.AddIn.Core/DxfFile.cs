@@ -33,9 +33,12 @@ public readonly struct DxfBox
 /// What an ASCII DXF holds, as export.flat_pattern checks it (design 454, Flat-pattern export): the drawing extents
 /// from the header's $EXTMIN and $EXTMAX, the extents of the entities themselves, the units ($INSUNITS), how
 /// many entities lie on each layer and linetype, and the bend lines, found by their geometry. Only the ENTITIES
-/// section is measured: blocks and what INSERT, TEXT and other annotation entities place are counted, not measured.
+/// section is measured: blocks and what INSERT, TEXT and other annotation entities place are counted, not measured,
+/// unless the file is read with INSERTs expanded (sketch.import_dxf, design 1125): then each INSERT's block is measured
+/// through the INSERT's transform, as SOLIDWORKS brings it in. Lines, arcs, circles, splines and ellipses are counted
+/// by kind, a polyline as its segments, for sketch.import_dxf to compare with the sketch.
 /// </summary>
-public sealed class DxfFile
+public sealed partial class DxfFile
 {
     /// <summary>
     /// An entity whose layer or linetype name holds this (case-insensitive) is counted in <see cref="NamedBendLines"/>.
@@ -140,6 +143,25 @@ public sealed class DxfFile
     /// <summary>How many of them are splines, whose extents are taken from their control points (a bound, not exact).</summary>
     public int Splines { get; private set; }
 
+    /// <summary>Lines, a polyline's straight segments included (zero-length ones left out).</summary>
+    public int Lines { get; private set; }
+
+    /// <summary>Arcs, a polyline's bulges included.</summary>
+    public int Arcs { get; private set; }
+
+    public int Circles { get; private set; }
+
+    /// <summary>Ellipses and elliptical arcs.</summary>
+    public int Ellipses { get; private set; }
+
+    /// <summary>The extents of the lines, arcs, circles and polylines alone (splines and ellipses left out), or null when there are none.</summary>
+    public DxfBox? CurveExtents => _curveMinX <= _curveMaxX ? new DxfBox(_curveMinX, _curveMinY, _curveMaxX, _curveMaxY) : (DxfBox?)null;
+
+    double _curveMinX = double.PositiveInfinity, _curveMinY = double.PositiveInfinity, _curveMaxX = double.NegativeInfinity, _curveMaxY = double.NegativeInfinity;
+
+    /// <summary>Millimetres per drawing unit by $INSUNITS; null when it is unitless, absent or not read here.</summary>
+    public double? MmPerUnit => Units is int u && TryMmPer(u, out double mm) ? mm : (double?)null;
+
     /// <summary>How many measured entities lie on a layer or linetype named for bends (<see cref="BendMarker"/>).</summary>
     public int NamedBendLines { get; private set; }
 
@@ -162,10 +184,13 @@ public sealed class DxfFile
     /// <summary>Entities counted but not measured, by type (TEXT, MTEXT, INSERT, POINT, DIMENSION and the like).</summary>
     public SortedDictionary<string, int> Skipped { get; } = new SortedDictionary<string, int>(StringComparer.Ordinal);
 
-    public static DxfFile Read(string path) => Parse(File.ReadAllText(path));
+    public static DxfFile Read(string path, bool expandInserts = false) => Parse(File.ReadAllText(path), expandInserts);
 
-    /// <summary>Reads an ASCII DXF; FormatException saying what is wrong when it is not one that can be read.</summary>
-    public static DxfFile Parse(string text)
+    /// <summary>
+    /// Reads an ASCII DXF; FormatException saying what is wrong when it is not one that can be read. With
+    /// <paramref name="expandInserts"/>, each INSERT in ENTITIES is measured as its block's entities placed by it.
+    /// </summary>
+    public static DxfFile Parse(string text, bool expandInserts = false)
     {
         if (text.StartsWith("AutoCAD Binary DXF", StringComparison.Ordinal))
             throw new FormatException("it is a binary DXF, which is not read; SOLIDWORKS writes ASCII DXF");
@@ -193,10 +218,16 @@ public sealed class DxfFile
             {
                 dxf.Header(value, Group(pairs, i, stopAtNine: true));
             }
+            else if (section == "BLOCKS" && code == 0 && value == "BLOCK" && expandInserts)
+            {
+                i = dxf.Block(pairs, i);
+            }
             else if (section == "ENTITIES" && code == 0)
             {
                 if (value == "POLYLINE")
                     i = dxf.Polyline(pairs, i);
+                else if (value == "INSERT" && expandInserts)
+                    dxf.Insert(Group(pairs, i, stopAtNine: false), Placement.Identity, 0);
                 else
                     dxf.Entity(value, Group(pairs, i, stopAtNine: false));
             }
@@ -384,6 +415,7 @@ public sealed class DxfFile
                 Add(x1, y1);
                 Add(x2, y2);
                 AddSegment(true, x1, y1, x2, y2);
+                Lines++;
                 break;
             }
             case "CIRCLE":
@@ -392,6 +424,7 @@ public sealed class DxfFile
                 Add(cx - r, cy - r);
                 Add(cx + r, cy + r);
                 AddCurve(cx, cy, r, 0, 360, ends: false);
+                Circles++;
                 break;
             }
             case "ARC":
@@ -400,6 +433,7 @@ public sealed class DxfFile
                 Arc(cx, cy, r, from, to);
                 double sweep = Normal(to - from);
                 AddCurve(cx, cy, r, from, sweep == 0 ? 360 : sweep, ends: true);
+                Arcs++;
                 break;
             }
             case "LWPOLYLINE":
@@ -428,13 +462,27 @@ public sealed class DxfFile
             }
             case "ELLIPSE":
                 Ellipse(type, group);
+                Ellipses++;
                 break;
             default:
-                Skipped[type] = (Skipped.TryGetValue(type, out int s) ? s : 0) + 1;
+                Skip(type);
                 return;
         }
+        if (type != "SPLINE" && type != "ELLIPSE") CurveBox();
         Measured();
         if (bend) NamedBendLines++;
+    }
+
+    void Skip(string what) => Skipped[what] = (Skipped.TryGetValue(what, out int s) ? s : 0) + 1;
+
+    /// <summary>Adds the entity being measured to the extents of the lines, arcs and circles.</summary>
+    void CurveBox()
+    {
+        if (_eMinX > _eMaxX) return;
+        _curveMinX = Math.Min(_curveMinX, _eMinX);
+        _curveMinY = Math.Min(_curveMinY, _eMinY);
+        _curveMaxX = Math.Max(_curveMaxX, _eMaxX);
+        _curveMaxY = Math.Max(_curveMaxY, _eMaxY);
     }
 
     /// <summary>A POLYLINE and its VERTEX entities up to SEQEND, measured as one entity; the index of its last pair.</summary>
@@ -456,6 +504,7 @@ public sealed class DxfFile
         if (i < pairs.Count && pairs[i].Code == 0 && pairs[i].Value == "SEQEND") i += Group(pairs, i, stopAtNine: false).Count;
         else i--;
         Polyline(type, vertices, closed);
+        CurveBox();
         Measured();
         if (bend) NamedBendLines++;
         return i;
@@ -471,8 +520,17 @@ public sealed class DxfFile
             bool last = k == vertices.Count - 1;
             if (last && !closed) break;
             var q = vertices[last ? 0 : k + 1];
-            if (p.Bulge != 0) Bulge(p.X, p.Y, q.X, q.Y, p.Bulge);
-            else AddSegment(false, p.X, p.Y, q.X, q.Y);
+            bool length = p.X != q.X || p.Y != q.Y;
+            if (p.Bulge != 0)
+            {
+                Bulge(p.X, p.Y, q.X, q.Y, p.Bulge);
+                if (length) Arcs++;
+            }
+            else
+            {
+                AddSegment(false, p.X, p.Y, q.X, q.Y);
+                if (length) Lines++;
+            }
         }
     }
 
