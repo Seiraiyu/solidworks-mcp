@@ -1,0 +1,198 @@
+{
+  "type": "object",
+  "description": "The files a document uses, checked against the disk.",
+  "properties": {
+    "document": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The document's title as SOLIDWORKS shows it."
+        },
+        "path": {
+          "type": "string",
+          "description": "The full path, absent while the document has never been saved."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "part",
+            "assembly",
+            "drawing"
+          ],
+          "description": "Part, assembly or drawing."
+        },
+        "dirty": {
+          "type": "boolean",
+          "description": "True when the document has unsaved changes."
+        },
+        "visible": {
+          "type": "boolean",
+          "description": "False for a document SOLIDWORKS loaded only because an open assembly uses it: it has no window of its own."
+        },
+        "platform": {
+          "type": "object",
+          "properties": {
+            "plm_id": {
+              "type": "string",
+              "description": "Its PLM id (physical id) on the platform."
+            },
+            "model_type": {
+              "type": "string",
+              "enum": [
+                "standard",
+                "part_supply",
+                "three_d_experience",
+                "xcad",
+                "unknown"
+              ],
+              "description": "What SOLIDWORKS says it is: standard, part_supply, three_d_experience, xcad, or unknown."
+            }
+          },
+          "required": [
+            "plm_id",
+            "model_type"
+          ],
+          "additionalProperties": false,
+          "description": "Where the document lives on the 3DEXPERIENCE platform; absent for a local document. swmcp never saves a platform document."
+        }
+      },
+      "required": [
+        "title",
+        "type",
+        "dirty",
+        "visible"
+      ],
+      "additionalProperties": false,
+      "description": "The open document read; absent for a file read from disk."
+    },
+    "path": {
+      "type": "string",
+      "description": "The document's file; absent for a document never saved."
+    },
+    "open": {
+      "type": "boolean",
+      "description": "True when the open document was read (in memory), false for a file read from disk without opening it."
+    },
+    "nested": {
+      "type": "boolean",
+      "description": "Whether references of references were followed."
+    },
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A file a document uses.",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "component",
+              "drawing_model",
+              "external"
+            ],
+            "description": "component, drawing_model or external."
+          },
+          "stored": {
+            "type": "string",
+            "description": "The full path the document stores for it; for an unsaved document, its title."
+          },
+          "resolved": {
+            "type": "string",
+            "description": "Where SOLIDWORKS finds it now: the stored path (found), another file of the same name (substituted); absent when missing or unsaved."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "found",
+              "substituted",
+              "missing",
+              "unsaved"
+            ],
+            "description": "found, substituted, missing or unsaved."
+          },
+          "level": {
+            "type": "integer",
+            "description": "1 for a reference of the document itself, 2 for a reference of one of those, and so on."
+          },
+          "used_by": {
+            "type": "string",
+            "description": "The file (or, never saved, the title) that uses it."
+          },
+          "loaded": {
+            "type": "boolean",
+            "description": "True when it is open in this session."
+          },
+          "dirty": {
+            "type": "boolean",
+            "description": "When loaded: true when it has unsaved changes."
+          },
+          "read_only": {
+            "type": "boolean",
+            "description": "When loaded: true when it is open read-only."
+          },
+          "feature": {
+            "type": "string",
+            "description": "An external reference of an open document: the feature that holds it."
+          },
+          "status": {
+            "type": "string",
+            "description": "An external reference of an open document: in_context, out_of_context, locked, broken or dangling."
+          },
+          "configuration": {
+            "type": "string",
+            "description": "An external reference of an open document: the configuration of the referenced file it uses, when it names one."
+          }
+        },
+        "required": [
+          "kind",
+          "stored",
+          "state",
+          "level",
+          "used_by",
+          "loaded"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Every reference, level 1 first in the order SOLIDWORKS gives them, each followed by its own when nested."
+    },
+    "found": {
+      "type": "integer",
+      "description": "References found at their stored path."
+    },
+    "substituted": {
+      "type": "integer",
+      "description": "References SOLIDWORKS loads from another file of the same name."
+    },
+    "missing": {
+      "type": "integer",
+      "description": "References SOLIDWORKS finds nowhere."
+    },
+    "unsaved": {
+      "type": "integer",
+      "description": "References to documents never saved."
+    },
+    "external_note": {
+      "type": "string",
+      "description": "Said when the external references' features, statuses and configurations were not read: a file on disk gives them only once it is open."
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Each check made and what it found."
+    }
+  },
+  "required": [
+    "open",
+    "nested",
+    "references",
+    "found",
+    "substituted",
+    "missing",
+    "unsaved",
+    "checks"
+  ],
+  "additionalProperties": false
+}

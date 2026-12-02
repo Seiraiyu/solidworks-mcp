@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "description": "Finds the assemblies, drawings and parts (derived and base parts) under the given folders that use the file at path. Open documents in those folders are read first, in memory (their unsaved changes count); then every .SLDASM, .SLDDRW and .SLDPRT in the folders (assemblies first, then drawings, then parts), each read without opening it. Each user gives its file, the path it stores, match stored_path (it stores exactly this path) or same_name (another path with this file name, which SOLIDWORKS would load this file for if that path were missing), and direct or through another scanned file, with the chain down to the file. It never times out: the scan stops at 80% of the deadline or at max_files, whichever comes first, and returns what it found with complete false, how many files it read and how many it did not reach; reading the users again (the check) stops at 95% of the deadline, and users it had no time to read again stay listed with complete false, stopped_by deadline, and checks saying how many were read again. A file SOLIDWORKS cannot read (damaged, locked, not a SOLIDWORKS file) is listed under unreadable with the reason, and the scan goes on. Measured on SOLIDWORKS 2027 SP0: about 4 ms per file read (10.C live run: 2.69 to 3.04 ms over 1000 files, rounded up), so the default deadline of 120 s covers max_files at its largest; a slower disk or larger files take longer, and ms_per_file gives the scan's own figure. Changes nothing. Checked: the file exists, and every user listed, read again (while time allows), still names the next file of its chain.",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "Full path of the .SLDPRT, .SLDASM or .SLDDRW to find the users of."
+    },
+    "folders": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Existing folders to look in. Default: the file's own folder."
+    },
+    "recursive": {
+      "type": "boolean",
+      "description": "Look in the folders' subfolders too. Default false."
+    },
+    "max_files": {
+      "type": "integer",
+      "description": "The most files to read, 1 to 10000. Default 1000."
+    }
+  },
+  "required": [
+    "path"
+  ],
+  "additionalProperties": false
+}

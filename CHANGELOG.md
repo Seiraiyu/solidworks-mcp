@@ -191,6 +191,18 @@ tools and their parameters.
   only, so a surface's edges could be found only by naming its body).
 - The add-in and swmcp speak protocol 35.
 
+### References and where-used
+
+- `sw_file_references`: the files an open document or a file on disk uses (components, drawing models, external
+  references), each with the path it stores, where SOLIDWORKS finds it, and found, substituted, missing or unsaved;
+  nested by level; an open document's external references with their feature, status and configuration. Checked
+  against the disk, `sw_assembly_components` and `sw_drawing_read`. A file on disk is read without opening it.
+- `sw_file_where_used`: the assemblies, drawings and parts in given folders that use a file, directly or through
+  another, by stored path or by file name. Stops at `max_files` or 80% of the deadline with `complete: false`
+  instead of timing out, and reading the users again stops at 95%; unreadable files are listed and skipped.
+- The README's upgrade note no longer names a protocol version; each release's entry here does.
+- The add-in and swmcp speak protocol 36.
+
 ## 0.5.0 (2026-11-28)
 
 The SOLIDWORKS 2027 release: solidworks-mcp now runs on SOLIDWORKS 2027, on any service pack, and no longer on

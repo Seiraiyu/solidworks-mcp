@@ -1,0 +1,143 @@
+{
+  "type": "object",
+  "description": "Where a file is used, as far as the scan reached.",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "The file asked about."
+    },
+    "folders": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The folders looked in."
+    },
+    "users": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A file that uses the file asked about.",
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "Full path of the file that uses it."
+          },
+          "stored": {
+            "type": "string",
+            "description": "The path it stores for the next file of its chain: the file asked about when direct."
+          },
+          "match": {
+            "type": "string",
+            "enum": [
+              "stored_path",
+              "same_name"
+            ],
+            "description": "stored_path or same_name, for that stored path."
+          },
+          "via": {
+            "type": "string",
+            "enum": [
+              "direct",
+              "through"
+            ],
+            "description": "direct, or through another file."
+          },
+          "chain": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The way down from this file to the file asked about, both included."
+          },
+          "open": {
+            "type": "boolean",
+            "description": "True when it was read in memory, open in this session."
+          }
+        },
+        "required": [
+          "file",
+          "stored",
+          "match",
+          "via",
+          "chain",
+          "open"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Every user found: direct ones first, then those through another file."
+    },
+    "complete": {
+      "type": "boolean",
+      "description": "True when every file in the folders was read."
+    },
+    "stopped_by": {
+      "type": "string",
+      "description": "When not complete: max_files or deadline."
+    },
+    "open_read": {
+      "type": "integer",
+      "description": "Open documents read in memory."
+    },
+    "files_read": {
+      "type": "integer",
+      "description": "Files read from disk."
+    },
+    "files_not_reached": {
+      "type": "integer",
+      "description": "Files in the folders the scan did not reach."
+    },
+    "unreadable": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A file the scan could not read.",
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "Full path of the file."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why: locked by another program, or SOLIDWORKS reads nothing from it (damaged, or not a SOLIDWORKS file)."
+          }
+        },
+        "required": [
+          "file",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Files that could not be read, with the reason."
+    },
+    "elapsed_ms": {
+      "type": "integer",
+      "description": "How long the scan took, ms."
+    },
+    "ms_per_file": {
+      "type": "number",
+      "description": "The scan's time per file read from disk, ms."
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Each check made and what it found."
+    }
+  },
+  "required": [
+    "path",
+    "folders",
+    "users",
+    "complete",
+    "open_read",
+    "files_read",
+    "files_not_reached",
+    "unreadable",
+    "elapsed_ms",
+    "ms_per_file",
+    "checks"
+  ],
+  "additionalProperties": false
+}

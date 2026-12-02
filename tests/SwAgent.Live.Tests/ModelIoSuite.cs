@@ -22,7 +22,7 @@ public sealed class ModelIoSuiteRun : LiveRun
 }
 
 /// <summary>
-/// The model I/O live suite (design 1125, Testing; plan 10.A covers screenshots in cases 1 to 9): every case drives
+/// The model I/O live suite (design 1125, Testing; plan 10.A covers screenshots in cases 1 to 9, 10.B imports in 10 to 19, 10.C references and where-used in 20 to 27): every case drives
 /// seiraiyu2's SOLIDWORKS through SwAgent.Client exactly as swmcp serve does, in [Step] order. It builds its own model
 /// first, phase 5's 60 x 40 x 20 mm block with a Ø10 mm hole, an assembly holding it and a drawing of it, pictures each,
 /// and reads every PNG back here as well as in the add-in. The shares of non-background pixels it measures are reported,
