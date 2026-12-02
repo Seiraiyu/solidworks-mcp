@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.ComponentModel;
 
 namespace SwAgent.Contracts;
@@ -29,4 +30,65 @@ public enum PlatformState
     None,
     Online,
     Offline,
+}
+
+/// <summary>The PLM Services add-in's connection to the platform (EnoSwApiItf's EnoSwConnectionStatus).</summary>
+public enum PlatformConnection
+{
+    NotConnected,
+    Connecting,
+    Connected,
+    Disconnecting,
+}
+
+[Operation("platform.status", typeof(PlatformStatusResult), ReadOnly = true)]
+[Description("Whether SOLIDWORKS is signed in to the 3DEXPERIENCE platform, its tenant and work folder, and which of the platform calls swmcp uses are available now. swmcp reads and exports from the platform; it never saves, uploads or deletes anything there.")]
+public sealed class PlatformStatusRequest
+{
+}
+
+[Description("The 3DEXPERIENCE platform as SOLIDWORKS sees it.")]
+public sealed class PlatformStatusResult
+{
+    [Description("none (no 3DEXPERIENCE session), online or offline: ISldWorks.Get3DExperienceState.")]
+    public PlatformState State { get; set; }
+
+    [Description("The PLM Services add-in's connection: not_connected, connecting, connected or disconnecting; absent when it could not be read.")]
+    public PlatformConnection? Connection { get; set; }
+
+    [Description("The tenant SOLIDWORKS is signed in to; absent when it could not be read.")]
+    public string? Tenant { get; set; }
+
+    [Description("The platform's address; absent when it could not be read.")]
+    public string? PlatformUrl { get; set; }
+
+    [Description("The local folder SOLIDWORKS keeps platform documents in; absent when it could not be read.")]
+    public string? WorkFolder { get; set; }
+
+    [Description("The PLM Services add-in's file version; absent when it is not registered.")]
+    public string? AddinVersion { get; set; }
+
+    [Description("The add-in API swmcp binds to (EnoSwApiItf and its version); absent when it could not be bound.")]
+    public string? Api { get; set; }
+
+    [Required]
+    [Description("Each part of the add-in's API swmcp uses, and whether it can be called now.")]
+    public List<PlatformCapability> Capabilities { get; set; } = new List<PlatformCapability>();
+
+    [Description("Why the add-in's API cannot be used at all; absent when it can.")]
+    public string? Unavailable { get; set; }
+}
+
+[Description("One interface of the PLM Services add-in's API that swmcp uses.")]
+public sealed class PlatformCapability
+{
+    [Required]
+    [Description("The interface, for example IEnoSwOpen3.")]
+    public string Name { get; set; } = "";
+
+    [Description("True when every member swmcp uses on it can be called now.")]
+    public bool Available { get; set; }
+
+    [Description("Why it cannot be called; absent when it can.")]
+    public string? Missing { get; set; }
 }

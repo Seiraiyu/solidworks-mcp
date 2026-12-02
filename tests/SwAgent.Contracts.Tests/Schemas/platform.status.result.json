@@ -1,0 +1,81 @@
+{
+  "type": "object",
+  "description": "The 3DEXPERIENCE platform as SOLIDWORKS sees it.",
+  "properties": {
+    "state": {
+      "type": "string",
+      "enum": [
+        "none",
+        "online",
+        "offline"
+      ],
+      "description": "none (no 3DEXPERIENCE session), online or offline: ISldWorks.Get3DExperienceState."
+    },
+    "connection": {
+      "type": "string",
+      "enum": [
+        "not_connected",
+        "connecting",
+        "connected",
+        "disconnecting"
+      ],
+      "description": "The PLM Services add-in's connection: not_connected, connecting, connected or disconnecting; absent when it could not be read."
+    },
+    "tenant": {
+      "type": "string",
+      "description": "The tenant SOLIDWORKS is signed in to; absent when it could not be read."
+    },
+    "platform_url": {
+      "type": "string",
+      "description": "The platform's address; absent when it could not be read."
+    },
+    "work_folder": {
+      "type": "string",
+      "description": "The local folder SOLIDWORKS keeps platform documents in; absent when it could not be read."
+    },
+    "addin_version": {
+      "type": "string",
+      "description": "The PLM Services add-in's file version; absent when it is not registered."
+    },
+    "api": {
+      "type": "string",
+      "description": "The add-in API swmcp binds to (EnoSwApiItf and its version); absent when it could not be bound."
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "One interface of the PLM Services add-in's API that swmcp uses.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The interface, for example IEnoSwOpen3."
+          },
+          "available": {
+            "type": "boolean",
+            "description": "True when every member swmcp uses on it can be called now."
+          },
+          "missing": {
+            "type": "string",
+            "description": "Why it cannot be called; absent when it can."
+          }
+        },
+        "required": [
+          "name",
+          "available"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Each part of the add-in's API swmcp uses, and whether it can be called now."
+    },
+    "unavailable": {
+      "type": "string",
+      "description": "Why the add-in's API cannot be used at all; absent when it can."
+    }
+  },
+  "required": [
+    "state",
+    "capabilities"
+  ],
+  "additionalProperties": false
+}
