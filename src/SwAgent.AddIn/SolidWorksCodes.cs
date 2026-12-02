@@ -70,6 +70,12 @@ public static class SolidWorksCodes
     /// <summary>A feature's rebuild error code (IFeature.GetErrorCode2, What's Wrong) as its swFeatureError_e name.</summary>
     public static string FeatureError(int code) => Enum.GetName(typeof(swFeatureError_e), code) ?? $"unknown_{code}";
 
+    /// <summary>
+    /// What SOLIDWORKS records an on-plane relation as. swConstraintType_e has no on-plane type, so until plan 11.B's
+    /// diagnostic pass (Task 10) measures it this is a number no relation has.
+    /// </summary>
+    public const int OnPlaneConstraint = -1;
+
     /// <summary>The swConstraintType_e a sketch relation of this type has.</summary>
     public static int Constraint(SketchRelationType type) => (int)(type switch
     {
@@ -84,6 +90,10 @@ public static class SolidWorksCodes
         SketchRelationType.Midpoint => swConstraintType_e.swConstraintType_ATMIDDLE,
         SketchRelationType.Collinear => swConstraintType_e.swConstraintType_COLINEAR,
         SketchRelationType.Symmetric => swConstraintType_e.swConstraintType_SYMMETRIC,
+        SketchRelationType.AlongX => swConstraintType_e.swConstraintType_ALONGX,
+        SketchRelationType.AlongY => swConstraintType_e.swConstraintType_ALONGY,
+        SketchRelationType.AlongZ => swConstraintType_e.swConstraintType_ALONGZ,
+        SketchRelationType.OnPlane => (swConstraintType_e)OnPlaneConstraint,
         _ => swConstraintType_e.swConstraintType_FIXED,
     });
 
@@ -106,6 +116,9 @@ public static class SolidWorksCodes
         }
         if (constraint == (int)swConstraintType_e.swConstraintType_HORIZPOINTS) return "horizontal";
         if (constraint == (int)swConstraintType_e.swConstraintType_VERTPOINTS) return "vertical";
+        if (constraint == (int)swConstraintType_e.swConstraintType_ALONGXPOINTS) return "along_x";
+        if (constraint == (int)swConstraintType_e.swConstraintType_ALONGYPOINTS) return "along_y";
+        if (constraint == (int)swConstraintType_e.swConstraintType_ALONGZPOINTS) return "along_z";
         // Two points at one place are made coincident by merging them (3.B live run).
         if (constraint == (int)swConstraintType_e.swConstraintType_MERGEPOINTS) return "coincident";
         string? name = Enum.GetName(typeof(swConstraintType_e), constraint);

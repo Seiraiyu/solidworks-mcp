@@ -107,6 +107,20 @@ internal sealed class SolidWorksSketchEditor : ISketchEditor
 
     public object Point(Point2 at) => (object?)_manager.CreatePoint(at.X / M, at.Y / M, 0) ?? throw Refused("point");
 
+    public bool ThreeD => false;
+
+    // Written in plan 11.B's Task 11, to the call shapes Task 10 measured on SOLIDWORKS 2027.
+    public object Line3d(Point3 start, Point3 end, bool construction) => throw new NotSupportedException("plan 11.B, Task 11");
+
+    public object Spline3d(IReadOnlyList<Point3> points) => throw new NotSupportedException("plan 11.B, Task 11");
+
+    public object Point3d(Point3 at) => throw new NotSupportedException("plan 11.B, Task 11");
+
+    public IReadOnlyList<SketchSegmentRecord> Convert(IReadOnlyList<object> entities) => throw new NotSupportedException("plan 11.B, Task 11");
+
+    public IReadOnlyList<SketchSegmentRecord> Offset(IReadOnlyList<object> entities, double distanceMm, bool reverse, bool bothDirections, bool chain) =>
+        throw new NotSupportedException("plan 11.B, Task 11");
+
     public (Point2 Start, Point2 End) Ends(object line)
     {
         var l = (ISketchLine)line;
