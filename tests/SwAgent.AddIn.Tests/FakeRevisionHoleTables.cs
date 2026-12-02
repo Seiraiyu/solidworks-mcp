@@ -27,6 +27,9 @@ sealed partial class FakeDrawing
     /// <summary>When true, the revision property does not follow the table.</summary>
     public bool RevisionPropertyLags { get; set; }
 
+    /// <summary>When set, CurrentRevision reads this whatever is added (as 2027 did after a delete).</summary>
+    public string? CurrentRevisionStuckAt { get; set; }
+
     /// <summary>When set, InsertRevisionTable leaves this command open.</summary>
     public string? RevisionTableLeavesCommand { get; set; }
 
@@ -73,7 +76,7 @@ sealed partial class FakeDrawing
         int id = ++_revisionIds;
         t.Rows.Add(new TableRow { Cells = { "", revision, RevisionDescriptionIgnored ? "" : description ?? "", date ?? "2026-12-02", approved ?? "" } });
         t.RevisionIds.Add(id);
-        t.CurrentRevision = revision;
+        t.CurrentRevision = CurrentRevisionStuckAt ?? revision;
         if (!RevisionPropertyLags) Props[RevisionProperty()] = revision;
         if (AddRevisionLeavesCommand != null && Sw != null) Sw.OpenCommandTitle = AddRevisionLeavesCommand;
         return id;
