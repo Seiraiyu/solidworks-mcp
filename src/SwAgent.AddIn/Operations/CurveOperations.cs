@@ -454,3 +454,92 @@ public sealed class CurveCompositeOperation : ModelChangeOperation<CurveComposit
         FeatureFacts.VolumeChanged(result, What, VolumeBefore, Volume(doc, doc.SolidBodyCount()), 0);
     }
 }
+
+/// <summary>curve.split_line (design 1135, Curves): a projection split line, checked by the part's faces, their area and the edges over the sketch.</summary>
+public sealed class CurveSplitLineOperation : ModelChangeOperation<CurveSplitLineRequest, FeatureResult>
+{
+    const string What = "split line";
+
+    object? _feature;
+    SketchContents? _sketch;
+    int _facesBefore;
+    double _areaBefore;
+    int _overBefore;
+
+    public CurveSplitLineOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string? DocumentOf(CurveSplitLineRequest request) => request.Document;
+
+    protected override FeatureResult Change(ISwDocument doc, CurveSplitLineRequest request, ModelTransaction tx, IOperationContext context)
+    {
+        if (request.BothDirections == true && request.Reverse != null)
+            throw FeatureFacts.Invalid("reverse", "reverse picks one way to project, and both_directions projects both ways; give one or the other");
+        var references = Services.References;
+        var (sketch, _) = references.Resolve(doc, request.Sketch, "sketch", ReferenceKind.Sketch);
+        var contents = _sketch = CurveFacts.Sketch2d(doc, sketch, "sketch", What);
+        if (request.Faces.Count == 0) throw FeatureFacts.Invalid("faces", "a split line needs the faces to split");
+        var faces = FeatureFacts.Entities(references, doc, request.Faces, "faces", ReferenceKind.Face);
+        (_facesBefore, _areaBefore) = Faces(doc);
+        _overBefore = OverSketch(doc, contents);
+        var feature = _feature = doc.SplitLine(sketch, faces, request.BothDirections == true, request.Reverse == true)
+            ?? throw FeatureFacts.NotMade(doc, What, $"of {contents.Name}", "check that the sketch's shadow along its normal (against it, with reverse) crosses the faces");
+        return FeatureFacts.Made(references, doc, feature, tx);
+    }
+
+    /// <summary>How many faces the part has, and their total area, mm².</summary>
+    static (int Count, double AreaMm2) Faces(ISwDocument doc)
+    {
+        var faces = doc.Topology(TopologyKind.Face);
+        return (faces.Count, faces.Sum(f => doc.Describe(f).AreaMm2 ?? 0));
+    }
+
+    /// <summary>How many of the part's edges lie over the sketch's curves seen along its normal: every sampled point to 1e-6 mm.</summary>
+    static int OverSketch(ISwDocument doc, SketchContents sketch)
+    {
+        var (frame, chain, _) = CurveFacts.Shadow(doc, sketch);
+        int over = 0;
+        foreach (var edge in doc.Topology(TopologyKind.Edge))
+        {
+            IReadOnlyList<ModelCurve> curves;
+            try
+            {
+                curves = doc.CurvesOf(edge);
+            }
+            catch (SwAgentException e) when (e.Code == ErrorCode.InvalidArgument)
+            {
+                continue;
+            }
+            if (curves.SelectMany(c => CurveChains.Samples(c)).All(p => SketchCurves.Distance(frame.ToSketch(p), chain) <= CurveFacts.PointToleranceMm)) over++;
+        }
+        return over;
+    }
+
+    /// <summary>The feature is a split line, the part has more faces and the same area, more edges lie over the sketch, and the volume is unchanged.</summary>
+    protected override void Check(ISwDocument doc, CurveSplitLineRequest request, FeatureResult result)
+    {
+        FeatureFacts.ExpectType(doc, result, CurveFacts.SplitLineType, What);
+        var (count, area) = Faces(doc);
+        if (count <= _facesBefore)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the part has {count} faces after {result.Feature.Name}, and had {_facesBefore}: nothing was split",
+                new JsonObject { ["check"] = "face_count", ["expected"] = $"more than {_facesBefore}", ["measured"] = count });
+        }
+        if (Math.Abs(area - _areaBefore) > 1e-6 * Math.Max(1, _areaBefore))
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                FormattableString.Invariant($"the part's faces hold {area:0.######} mm² after {result.Feature.Name}, not the {_areaBefore:0.######} mm² they held"),
+                new JsonObject { ["check"] = "face_area", ["expected"] = _areaBefore, ["measured"] = area });
+        }
+        int over = OverSketch(doc, _sketch!);
+        if (over <= _overBefore)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"no new edge lies over {_sketch!.Name} seen along its normal: {over} do, and {_overBefore} did before",
+                new JsonObject { ["check"] = "split_edges", ["expected"] = $"more than {_overBefore}", ["measured"] = over });
+        }
+        result.Checks.Add(FormattableString.Invariant($"the part has {count} faces, {count - _facesBefore} more, with the same {area:0.###} mm² in all; {over - _overBefore} new edges lie over {_sketch!.Name}"));
+        FeatureFacts.VolumeChanged(result, What, VolumeBefore, Volume(doc, doc.SolidBodyCount()), 0);
+    }
+}
