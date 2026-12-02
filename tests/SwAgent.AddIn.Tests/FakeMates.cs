@@ -96,19 +96,38 @@ sealed partial class FakeAssembly
     /// <summary>What AddAdvancedMate reports as the recipe SOLIDWORKS took.</summary>
     public string AdvancedRecipe { get; set; } = "fake";
 
+    /// <summary>Selections (AdvancedMateSpec.Recipe) the fake refuses, as SOLIDWORKS refuses one.</summary>
+    public HashSet<int> RefusedRecipes { get; } = new HashSet<int>();
+
     public object? AddAdvancedMate(AdvancedMateSpec spec, out string? error, out string recipe)
     {
         Calls.Add($"mate {WireNames.ForEnum(spec.Kind)}");
         _doc.ClearSelection();
-        recipe = AdvancedRecipe;
+        recipe = spec.Recipe is int index ? $"fake {index}" : AdvancedRecipe;
         error = AddMateError;
+        if (spec.Recipe is int refused && RefusedRecipes.Contains(refused))
+        {
+            error = "swAddMateError_IncorrectSelections";
+            return null;
+        }
         if (error != null && !AddMateKeepsMate) return null;
         string name = spec.Name ?? spec.Kind.ToString() + ++_mateCount;
         var entity = _doc.Add(ReferenceKind.Mate, new EntityInfo { Name = name, Geometry = GeometryType.Other });
+        bool coupled = spec.Kind == MateKind.Gear || spec.Kind == MateKind.RackPinion || spec.Kind == MateKind.Screw;
         var facts = new MateFacts
         {
             Name = name, Kind = spec.Kind, SolidWorksType = "swMate" + spec.Kind.ToString().ToUpperInvariant(),
             DistanceMm = spec.DistanceMm, LockRotation = spec.Kind == MateKind.ProfileCenter ? spec.LockRotation : (bool?)null,
+            Ratio = spec.Kind == MateKind.Gear ? spec.RatioNumerator / spec.RatioDenominator : (double?)null,
+            Reverse = coupled ? spec.Reverse : (bool?)null,
+            PinionDiameterMm = spec.Kind == MateKind.RackPinion ? spec.PinionDiameterMm : null,
+            DistancePerTurnMm = spec.Kind == MateKind.RackPinion ? spec.DistancePerTurnMm ?? Math.PI * spec.PinionDiameterMm
+                : spec.Kind == MateKind.Screw ? spec.DistancePerTurnMm : null,
+            Option = spec.Kind == MateKind.Slot ? spec.Option ?? WidthOption.Free : (WidthOption?)null,
+            Percent = spec.Kind == MateKind.Slot ? spec.Percent : null,
+            MinDeg = spec.Kind == MateKind.Hinge ? spec.MinDeg : null,
+            MaxDeg = spec.Kind == MateKind.Hinge ? spec.MaxDeg : null,
+            Raw = "fake",
         };
         var mate = new FakeMate(entity, facts, spec.Groups.SelectMany(g => g).Cast<FakeEntity>().ToList());
         MateItems.Add(mate);

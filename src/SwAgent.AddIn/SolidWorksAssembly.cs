@@ -364,6 +364,42 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
                 break;
             case IGearMateFeatureData g:
                 if (g.GearRatioDenominator != 0) facts.Ratio = g.GearRatioNumerator / g.GearRatioDenominator;
+                facts.Reverse = g.Reverse;
+                facts.Raw = $"GearRatioNumerator={g.GearRatioNumerator} GearRatioDenominator={g.GearRatioDenominator} Reverse={g.Reverse}";
+                break;
+            case IRackPinionMateFeatureData rp:
+                // DiameterVal in metres, like every length the API gives (12.B's diagnostic pass confirms, Task 9).
+                if (rp.DiameterType == (int)swRackPinionMateDistanceOptions_e.swPinionPitchDiameter)
+                {
+                    facts.PinionDiameterMm = rp.DiameterVal * Mm;
+                    facts.DistancePerTurnMm = Math.PI * rp.DiameterVal * Mm;
+                }
+                else facts.DistancePerTurnMm = rp.DiameterVal * Mm;
+                facts.Reverse = rp.Reverse;
+                facts.Raw = $"DiameterType={rp.DiameterType} DiameterVal={rp.DiameterVal} Reverse={rp.Reverse}";
+                break;
+            case IScrewMateFeatureData sc:
+                if (sc.RevolutionType == (int)swScrewMateDistanceOptions_e.swDistancePerRevolution) facts.DistancePerTurnMm = sc.RevolutionVal * Mm;
+                else if (sc.RevolutionVal != 0) facts.DistancePerTurnMm = 1 / sc.RevolutionVal * Mm;
+                facts.Reverse = sc.Reverse;
+                facts.Raw = $"RevolutionType={sc.RevolutionType} RevolutionVal={sc.RevolutionVal} Reverse={sc.Reverse} MateAlignment={sc.MateAlignment}";
+                break;
+            case ISlotMateFeatureData sl:
+                facts.Option = SolidWorksCodes.SlotOptionOf(sl.Constraint);
+                if (facts.Option == WidthOption.Distance) facts.DistanceMm = sl.Distance * Mm;
+                if (facts.Option == WidthOption.Percent) facts.Percent = sl.Percent * 100;
+                facts.Raw = $"Constraint={sl.Constraint} Distance={sl.Distance} Percent={sl.Percent} FlipDirection={sl.FlipDirection}";
+                break;
+            case IHingeMateFeatureData h:
+                if (h.AngleSelection)
+                {
+                    facts.MinDeg = h.MinVal * 180 / Math.PI;
+                    facts.MaxDeg = h.MaxVal * 180 / Math.PI;
+                }
+                facts.Raw = $"AngleSelection={h.AngleSelection} MinVal={h.MinVal} MaxVal={h.MaxVal} Angle={h.Angle} MateAlignment={h.MateAlignment}";
+                break;
+            case ICamFollowerMateFeatureData c:
+                facts.Raw = $"MateAlignment={c.MateAlignment}";
                 break;
         }
         string own = _doc.GetPathName() ?? "";
@@ -426,8 +462,11 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
         error = null;
         var tried = new List<string>();
         var align = spec.Alignment ?? MateAlignment.Closest;
-        foreach (var r in MateRecipes.For(spec.Kind))
+        var candidates = MateRecipes.For(spec.Kind);
+        var indexes = spec.Recipe is int only ? new[] { only } : Enumerable.Range(0, candidates.Count).ToArray();
+        foreach (int i in indexes)
         {
+            var r = candidates[i];
             string how = r.Say();
             int before = Mates().Count, status = (int)swAddMateError_e.swAddMateError_ErrorUknown;
             _doc.ClearSelection2(true);
@@ -444,8 +483,11 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
                     }
                 }
                 double distance = (spec.DistanceMm ?? 0) / Mm;
+                double angleUpper = (spec.MaxDeg ?? 0) * Math.PI / 180, angleLower = (spec.MinDeg ?? 0) * Math.PI / 180;
+                // AddMate5 takes the gear ratio and the angle limits; the rest goes through the definition (ApplyValues).
                 _asm.AddMate5(SolidWorksCodes.MateType(spec.Kind), SolidWorksCodes.Align(align), spec.Flip,
-                    distance, distance, distance, 1, 1, 0, 0, 0, false, spec.LockRotation, (int)swMateWidthOptions_e.swMateWidth_Centered, out status);
+                    distance, distance, distance, spec.RatioNumerator, spec.RatioDenominator, 0, angleUpper, angleLower, false, spec.LockRotation,
+                    SolidWorksCodes.WidthOption(spec.Option ?? WidthOption.Centred), out status);
             }
             finally
             {
@@ -465,7 +507,9 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
             tried.Add($"{how}: {SolidWorksCodes.AddMateError(status)}");
         }
         recipe = string.Join("; ", tried);
-        error = "SOLIDWORKS took none of the selections tried: " + recipe;
+        error = candidates.Count == 0
+            ? $"no selection is known to make a {WireNames.ForEnum(spec.Kind)} mate"
+            : "SOLIDWORKS took none of the selections tried: " + recipe;
         return null;
     }
 
@@ -492,6 +536,40 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
                 p.OffsetDistance = (spec.DistanceMm ?? 0) / Mm;
                 p.LockRotation = spec.LockRotation;
                 p.FlipDimension = spec.Flip;
+                break;
+            case IGearMateFeatureData g:
+                g.GearRatioNumerator = spec.RatioNumerator;
+                g.GearRatioDenominator = spec.RatioDenominator;
+                g.Reverse = spec.Reverse;
+                break;
+            case IRackPinionMateFeatureData rp:
+                if (spec.PinionDiameterMm is double dia)
+                {
+                    rp.DiameterType = (int)swRackPinionMateDistanceOptions_e.swPinionPitchDiameter;
+                    rp.DiameterVal = dia / Mm;
+                }
+                else
+                {
+                    rp.DiameterType = (int)swRackPinionMateDistanceOptions_e.swRackTravelPerRevolution;
+                    rp.DiameterVal = (spec.DistancePerTurnMm ?? 0) / Mm;
+                }
+                rp.Reverse = spec.Reverse;
+                break;
+            case IScrewMateFeatureData s:
+                s.RevolutionType = (int)swScrewMateDistanceOptions_e.swDistancePerRevolution;
+                s.RevolutionVal = (spec.DistancePerTurnMm ?? 0) / Mm;
+                s.Reverse = spec.Reverse;
+                break;
+            case ISlotMateFeatureData sl:
+                sl.Constraint = SolidWorksCodes.SlotOption(spec.Option ?? WidthOption.Free);
+                if (spec.Option == WidthOption.Distance) sl.Distance = (spec.DistanceMm ?? 0) / Mm;
+                // A fraction until 12.B's diagnostic pass says otherwise (Task 9).
+                if (spec.Option == WidthOption.Percent) sl.Percent = (spec.Percent ?? 0) / 100;
+                break;
+            case IHingeMateFeatureData h when spec.MinDeg is double lo && spec.MaxDeg is double hi:
+                h.AngleSelection = true;
+                h.MinVal = lo * Math.PI / 180;
+                h.MaxVal = hi * Math.PI / 180;
                 break;
             default:
                 return;

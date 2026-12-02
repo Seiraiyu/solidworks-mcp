@@ -217,7 +217,7 @@ public sealed class AdvancedMateSpec
 {
     public MateKind Kind { get; set; }
 
-    /// <summary>symmetric: {the two entities}, {the plane}; width: {the width faces}, {the tab}; profile centre: {the two profiles}.</summary>
+    /// <summary>symmetric: {the two entities}, {the plane}; profile centre: {the two profiles}; mechanical kinds as MateRecipes lists them.</summary>
     public IReadOnlyList<IReadOnlyList<object>> Groups { get; set; } = System.Array.Empty<IReadOnlyList<object>>();
 
     public MateAlignment? Alignment { get; set; }
@@ -228,6 +228,34 @@ public sealed class AdvancedMateSpec
     public double? DistanceMm { get; set; }
 
     public bool LockRotation { get; set; }
+
+    /// <summary>Only this selection of MateRecipes.For(Kind) (diag.mechanical_mate tries each in turn); every one, in order, when null.</summary>
+    public int? Recipe { get; set; }
+
+    /// <summary>A gear mate's ratio, as AddMate5 takes it: the first gear's teeth (or diameter) over the second's.</summary>
+    public double RatioNumerator { get; set; } = 1;
+
+    public double RatioDenominator { get; set; } = 1;
+
+    /// <summary>A gear, rack and pinion or screw mate's reverse.</summary>
+    public bool Reverse { get; set; }
+
+    /// <summary>A rack and pinion's pinion pitch diameter, mm; or <see cref="DistancePerTurnMm"/>.</summary>
+    public double? PinionDiameterMm { get; set; }
+
+    /// <summary>A rack and pinion's rack travel, or a screw's advance, per turn, mm.</summary>
+    public double? DistancePerTurnMm { get; set; }
+
+    /// <summary>A slot mate's option (free, centred, distance, percent); <see cref="AdvancedMateSpec.DistanceMm"/> is its distance.</summary>
+    public WidthOption? Option { get; set; }
+
+    /// <summary>A slot mate's position, percent of its travel.</summary>
+    public double? Percent { get; set; }
+
+    /// <summary>A hinge's angle limits, degrees.</summary>
+    public double? MinDeg { get; set; }
+
+    public double? MaxDeg { get; set; }
 
     public string? Name { get; set; }
 }
