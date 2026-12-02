@@ -75,6 +75,15 @@ tools and their parameters.
   platform bridge binds again after a sign-out or a lost add-in (#54).
 - The add-in and swmcp speak protocol 25.
 
+### 3D sketches, convert and offset
+
+- `sw_sketch_create_3d`: 3D sketches of lines, centerlines, splines and points, with along-x/y/z and on-plane
+  relations and dimensions, checked point by point. `sw_sketch_read` and `sw_sketch_modify` read and change them, and
+  sweeps and lofts take them as paths and guides.
+- `converts` and `offsets` in sketches: the part's edges, faces' loops and other sketches' entities brought into a
+  sketch, as they are or offset by a distance, checked by length and distance and rolled back on failure.
+- The add-in and swmcp speak protocol 27.
+
 ## 0.5.0 (2026-11-28)
 
 The SOLIDWORKS 2027 release: solidworks-mcp now runs on SOLIDWORKS 2027, on any service pack, and no longer on
