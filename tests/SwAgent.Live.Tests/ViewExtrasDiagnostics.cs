@@ -60,7 +60,7 @@ public sealed class ViewExtrasDiagnostics : IClassFixture<ViewExtrasDiagnosticsR
     string Sight(DiagViewExtrasResult r, SheetPoint at)
     {
         if (r.Facing == null) return "no facing";
-        var (nx, ny) = M.Off(new SheetPoint(100, 200));
+        var (nx, ny) = M.Off(ViewExtrasModels.ParentAt);
         double side = (at.X - (M.EdgeStart.X + M.EdgeEnd.X) / 2) * nx + (at.Y - (M.EdgeStart.Y + M.EdgeEnd.Y) / 2) * ny > 0 ? 1 : -1;
         double ex = M.EdgeEnd.X - M.EdgeStart.X, ey = M.EdgeEnd.Y - M.EdgeStart.Y, length = Math.Sqrt(ex * ex + ey * ey);
         return FormattableString.Invariant($"faces the side it was put on: {(r.Facing.X * nx + r.Facing.Y * ny) * side:0.######}; out of the front's plane: {r.Facing.Z:0.######}; off square to the edge: {(r.Facing.X * ex + r.Facing.Y * ey) / length:0.######}");
@@ -92,7 +92,7 @@ public sealed class ViewExtrasDiagnostics : IClassFixture<ViewExtrasDiagnosticsR
     });
 
     [SkippableFact, Step(2)]
-    public Task The_models_are_built() => _run.CaseAsync(2, "ve-incline (60 x 40 x 20, its edge at (60, 40) chamfered 10 mm at 30°), ve-bar (200 x 20 x 20) and ve-views.SLDDRW: the incline's front at (100, 200), the bar's front at (210, 80) at 1:2, the incline's front at (320, 200); the chamfer's front edge found in the first", async () =>
+    public Task The_models_are_built() => _run.CaseAsync(2, "ve-incline (60 x 40 x 20, its edge at (60, 40) chamfered 10 mm at 30°), ve-bar (200 x 20 x 20) and ve-views.SLDDRW: the incline's front at (60, 70), the bar's front at (210, 40) at 1:2, the incline's front at (220, 170); the chamfer's front edge found in the first", async () =>
     {
         await _run.RequireOnlyOwnDocumentsAsync();
         await M.BuildAsync();
@@ -103,7 +103,7 @@ public sealed class ViewExtrasDiagnostics : IClassFixture<ViewExtrasDiagnosticsR
     public Task An_auxiliary_view_with_each_selection() => _run.CaseAsync(3, "auxiliary: the parent square to the chamfer's edge, 60 mm off it away from the view, aligned, label A; each selection recipe in turn until one makes an auxiliary view", async () =>
     {
         var said = new List<string>();
-        var at = M.Beside(60, new SheetPoint(100, 200));
+        var at = M.Beside(60, ViewExtrasModels.ParentAt);
         for (int recipe = 0; recipe < 4; recipe++)
         {
             DiagViewExtrasResult r;
@@ -130,7 +130,7 @@ public sealed class ViewExtrasDiagnostics : IClassFixture<ViewExtrasDiagnosticsR
     public Task An_auxiliary_view_flipped_and_not_aligned() => _run.CaseAsync(4, "auxiliary with case 3's recipe: not aligned, flipped, label B, 80 mm off the edge; whether each reads back", async () =>
     {
         if (_auxiliary is not int recipe) return "not asked: no recipe made an auxiliary view in case 3";
-        var at = M.Beside(80, new SheetPoint(100, 200));
+        var at = M.Beside(80, ViewExtrasModels.ParentAt);
         var r = await Ask(new DiagViewExtrasRequest { View = M.Parent, Kind = ViewExtraKind.Auxiliary, Recipe = recipe, Edge = new ViewEntity { View = M.Parent, Reference = M.Edge }, At = at, Aligned = false, Flip = true, Label = "B" });
         return $"{Said(r)}; asked at {at}; {Sight(r, at)}";
     });

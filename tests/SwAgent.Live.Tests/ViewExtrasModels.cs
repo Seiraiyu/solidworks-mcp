@@ -13,9 +13,9 @@ namespace SwAgent.Live.Tests;
 /// - ve-incline: a 60 x 40 x 20 block from the origin (diag.scratch_block) whose edge along z at (60, 40) is chamfered
 ///   10 mm at 30° (feature.chamfer): an inclined face the front view draws edge on, as a line neither level nor upright.
 /// - ve-bar: a 200 x 20 x 20 bar from the origin.
-/// - ve-views.SLDDRW (the default template, A3): the incline's front at (100, 200) at the sheet's scale (the auxiliary
-///   view's parent, drawing (70, 180)..(130, 220)); the bar's front at (210, 80) at 1:2 (to break, drawing
-///   (160, 75)..(260, 85)); the incline's front again at (320, 200) (to crop, drawing (290, 180)..(350, 220)).
+/// - ve-views.SLDDRW (the default template, Letter: 279.4 x 215.9 mm): the incline's front at (60, 70) at the sheet's scale (the auxiliary
+///   view's parent, drawing (30, 50)..(90, 90) at 1:1, with room above and right for its auxiliary views); the bar's front at (210, 40) at 1:2 (to break, drawing
+///   (160, 35)..(260, 45)); the incline's front again at (220, 170) (to crop, drawing (190, 150)..(250, 190)).
 /// Both parts are saved and left open; the drawing is saved. The bar is at 1:2 so that a gap in sheet mm and one in model
 /// mm, and the three break frames, all read differently.
 /// </summary>
@@ -27,6 +27,9 @@ public sealed class ViewExtrasModels
     {
         _run = run;
     }
+
+    /// <summary>Where the auxiliary view's parent is centred, sheet mm.</summary>
+    public static readonly SheetPoint ParentAt = new SheetPoint(60, 70);
 
     public string Incline { get; private set; } = "";
 
@@ -76,9 +79,9 @@ public sealed class ViewExtrasModels
         Bar = (await Call<DiagScratchBlockRequest, DocumentInfo>(new DiagScratchBlockRequest { Path = New("bar", ".SLDPRT"), XMm = 200, YMm = 20, ZMm = 20 })).Path!;
         Drawing = New("views", ".SLDDRW");
         await Call<DocumentNewRequest, DocumentNewResult>(new DocumentNewRequest { Type = DocumentType.Drawing, Path = Drawing });
-        Parent = (await Front(Incline, new SheetPoint(100, 200), null)).View.Name;
-        BarView = (await Front(Bar, new SheetPoint(210, 80), new ScaleRatio(1, 2))).View.Name;
-        CropView = (await Front(Incline, new SheetPoint(320, 200), null)).View.Name;
+        Parent = (await Front(Incline, ParentAt, null)).View.Name;
+        BarView = (await Front(Bar, new SheetPoint(210, 40), new ScaleRatio(1, 2))).View.Name;
+        CropView = (await Front(Incline, new SheetPoint(220, 170), null)).View.Name;
         await Call<DocumentSaveRequest, DocumentSaveResult>(new DocumentSaveRequest { Document = Drawing });
         var shown = await Call<ViewEntitiesRequest, ViewEntitiesResult>(new ViewEntitiesRequest { Document = Drawing, View = Parent, Kinds = new List<ViewEntityKind> { ViewEntityKind.Edge } });
         var inclined = shown.Entities.First(e => e.Shape == DrawnShape.Line && e.Reference != null && e.Start != null && e.End != null

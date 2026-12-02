@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using SwAgent.AddIn.Core;
 using SwAgent.Contracts;
 using SwAgent.Contracts.Serialization;
@@ -205,6 +206,14 @@ public sealed class DiagViewExtrasOperation : Operation<DiagViewExtrasRequest, D
         try
         {
             result.ExtentsAfter = DrawingReader.Extents(drawing, facts);
+            // Each polyline's own box, so a view whose extents read oddly (a broken one) shows what SOLIDWORKS drew.
+            var lines = ViewGeometry.DrawnPolylines(drawing.Polylines(view), facts.Position, (double)facts.Scale.Numerator / facts.Scale.Denominator);
+            result.Notes.Add($"{lines.Count} polylines: " + string.Join("; ", lines.Take(24).Select(l => l.Count == 0 ? "empty"
+                : FormattableString.Invariant($"{l.Count} pts ({l.Min(p => p.X):0.###}, {l.Min(p => p.Y):0.###})..({l.Max(p => p.X):0.###}, {l.Max(p => p.Y):0.###})"))));
+        }
+        catch (FormatException e)
+        {
+            result.Notes.Add($"its polylines do not read: {e.Message}");
         }
         catch (SwAgentException e)
         {
