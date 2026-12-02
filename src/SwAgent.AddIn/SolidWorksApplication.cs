@@ -105,6 +105,15 @@ public interface ISolidWorksApplication
     /// </summary>
     IReadOnlyList<string> MaterialDatabases();
 
+    /// <summary>
+    /// Options > File Locations > Weldment Profiles (ISldWorks.GetUserPreferenceStringValue,
+    /// swFileLocationsWeldmentProfiles): its folders in order. Only read; the add-in never writes it (design 1135, Q1551).
+    /// </summary>
+    IReadOnlyList<string> WeldmentProfileFolders();
+
+    /// <summary>The configurations of a library feature or part file, without opening it (ISldWorks.GetConfigurationNames); empty when it has none or cannot be read.</summary>
+    IReadOnlyList<string> LibraryConfigurations(string path);
+
     /// <summary>ISldWorks.Get3DExperienceState: none (also when SOLIDWORKS cannot say), online or offline.</summary>
     PlatformState ReadPlatformState();
 
@@ -237,6 +246,13 @@ internal sealed class SolidWorksApplication : ISolidWorksApplication
 
     public IReadOnlyList<string> MaterialDatabases() =>
         _sw.GetMaterialDatabases() is object[] paths ? paths.OfType<string>().Where(p => p.Length > 0).ToList() : new List<string>();
+
+    public IReadOnlyList<string> WeldmentProfileFolders() =>
+        (_sw.GetUserPreferenceStringValue((int)swUserPreferenceStringValue_e.swFileLocationsWeldmentProfiles) ?? "")
+            .Split(';').Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
+
+    public IReadOnlyList<string> LibraryConfigurations(string path) =>
+        _sw.GetConfigurationNames(path) is object[] names ? names.OfType<string>().ToList() : new List<string>();
 
     public IReadOnlyList<string> StoredReferences(string path) => Dependencies(path, search: false);
 

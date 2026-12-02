@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "description": "Lists the weldment profiles SOLIDWORKS offers: the standards and types in the user's weldment profile folders (Options > File Locations > Weldment Profiles), and with standard (and type) each type's sizes with the profile's area, width and height from SOLIDWORKS' weldment_profiles_data.json. A folder the preference names that does not exist is listed in missing; when none of them exists, the running version's own folder (C:\\ProgramData\\SOLIDWORKS\\SOLIDWORKS <year>\\weldment profiles) is read and named in fallback. The preference is never changed. A standard or type the folders do not hold is refused with the nearest names.",
+  "properties": {
+    "standard": {
+      "type": "string",
+      "description": "A standard (iso, ansi inch, din …), any case: list its types with their sizes."
+    },
+    "type": {
+      "type": "string",
+      "description": "A type of that standard (square tube, any case): list only its sizes. Needs standard."
+    }
+  },
+  "additionalProperties": false
+}

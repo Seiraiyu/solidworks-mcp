@@ -40,6 +40,73 @@ public static class PropertyScopes
     public static string Shown(CustomPropertyType type, string value) => $"{value} ({WireNames.ForEnum(type)})";
 }
 
+/// <summary>
+/// Whose custom properties a property operation reads and writes: the file's, one configuration's, or a part's
+/// cut-list item's (design 1135, Weldments; decided in review, Q1550). One writer, one set of types, checks and rollback.
+/// </summary>
+public sealed class PropertyTarget
+{
+    PropertyTarget(string configuration, string? cutListItem)
+    {
+        Configuration = configuration;
+        CutListItem = cutListItem;
+    }
+
+    /// <summary>The configuration; "" for the file's own properties, and for a cut-list item's.</summary>
+    public string Configuration { get; }
+
+    /// <summary>The cut-list item's name, or null.</summary>
+    public string? CutListItem { get; }
+
+    /// <summary>
+    /// The scope the request names: a cut-list item (not with a configuration; a part's; by name in any case, or by the
+    /// reference weldment.cut_list gives) or else the file or a configuration as 9.A takes them.
+    /// </summary>
+    public static PropertyTarget Of(ISwDocument doc, ReferenceService references, string? configuration, string? cutListItem)
+    {
+        if (cutListItem == null) return new PropertyTarget(PropertyScopes.Configuration(doc, configuration, "configuration"), null);
+        if (configuration != null) throw FeatureFacts.Invalid("cut_list_item", "cut_list_item: give configuration or cut_list_item, not both; a cut-list item's properties are its own");
+        var info = doc.Info();
+        if (info.Type != DocumentType.Part)
+            throw FeatureFacts.Invalid("cut_list_item", $"cut_list_item: {info.Title} is a{(info.Type == DocumentType.Assembly ? "n assembly" : " drawing")}, and a cut list is a part's");
+        var items = doc.CutList(false);
+        if (items.Count == 0) throw FeatureFacts.Invalid("cut_list_item", $"cut_list_item: {info.Title} has no cut list (weldment.cut_list reads a part's)");
+        string name = References.IsReference(cutListItem)
+            ? doc.Describe(references.Resolve(doc, cutListItem, "cut_list_item", ReferenceKind.Feature).Entity).Name ?? ""
+            : cutListItem.Trim();
+        var item = items.FirstOrDefault(i => string.Equals(i.Name, name, StringComparison.Ordinal))
+            ?? items.FirstOrDefault(i => string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase))
+            ?? throw FeatureFacts.Invalid("cut_list_item", $"cut_list_item: {info.Title} has no cut-list item '{name}'; it has {string.Join(", ", items.Select(i => i.Name))}");
+        return new PropertyTarget("", item.Name);
+    }
+
+    public IReadOnlyList<CustomPropertyFacts> Read(ISwDocument doc) =>
+        CutListItem != null ? doc.CutListItemProperties(CutListItem) : doc.CustomProperties(Configuration);
+
+    public string? Write(ISwDocument doc, string name, CustomPropertyType type, string value) =>
+        CutListItem != null ? doc.WriteCutListItemProperty(CutListItem, name, type, value) : doc.WriteCustomProperty(Configuration, name, type, value);
+
+    public string? Delete(ISwDocument doc, string name) =>
+        CutListItem != null ? doc.DeleteCutListItemProperty(CutListItem, name) : doc.DeleteCustomProperty(Configuration, name);
+
+    /// <summary>How a changed item names a property: with its configuration in brackets, or its cut-list item in square brackets.</summary>
+    public string Label(string name) => CutListItem != null ? $"{name} [{CutListItem}]" : PropertyScopes.Label(Configuration, name);
+
+    /// <summary>The scope in a sentence: the document's title, the configuration X of it, or the cut-list item X of it.</summary>
+    public string Says(ISwDocument doc)
+    {
+        string title = doc.Info().Title;
+        return CutListItem != null ? $"the cut-list item {CutListItem} of {title}" : Configuration.Length == 0 ? title : $"the configuration {Configuration} of {title}";
+    }
+
+    public CustomPropertyScope Scope(IReadOnlyList<CustomPropertyFacts> facts)
+    {
+        var scope = PropertyScopes.Scope(Configuration, facts);
+        scope.CutListItem = CutListItem;
+        return scope;
+    }
+}
+
 public sealed class PropertyListOperation : Operation<PropertyListRequest, PropertyListResult>
 {
     readonly AddInServices _services;
@@ -54,6 +121,12 @@ public sealed class PropertyListOperation : Operation<PropertyListRequest, Prope
         var doc = DocumentLocator.Find(_services.SolidWorks, request.Document);
         if (request.AllConfigurations == true && request.Configuration != null)
             throw FeatureFacts.Invalid("all_configurations", "all_configurations: give configuration or all_configurations, not both");
+        if (request.CutListItem != null)
+        {
+            if (request.AllConfigurations == true) throw FeatureFacts.Invalid("all_configurations", "all_configurations: give all_configurations or cut_list_item, not both");
+            var target = PropertyTarget.Of(doc, _services.References, request.Configuration, request.CutListItem);
+            return new PropertyListResult { Document = doc.Info(), Scopes = new List<CustomPropertyScope> { target.Scope(target.Read(doc)) } };
+        }
         var scopes = new List<string>();
         if (request.AllConfigurations == true)
         {
@@ -73,7 +146,8 @@ public sealed class PropertyListOperation : Operation<PropertyListRequest, Prope
         var doc = DocumentLocator.Find(_services.SolidWorks, DocumentKeys.Of(result.Document));
         foreach (var scope in result.Scopes)
         {
-            var names = doc.CustomProperties(scope.Configuration ?? "").Select(f => f.Name);
+            var facts = scope.CutListItem != null ? doc.CutListItemProperties(scope.CutListItem) : doc.CustomProperties(scope.Configuration ?? "");
+            var names = facts.Select(f => f.Name);
             if (!names.SequenceEqual(scope.Properties.Select(p => p.Name)))
             {
                 throw new SwAgentException(ErrorCode.VerificationFailed,
@@ -94,6 +168,8 @@ public sealed class PropertySetOperation : PropertyChangeOperation<PropertySetRe
 
     protected override string? ConfigurationOf(PropertySetRequest request) => request.Configuration;
 
+    protected override string? CutListItemOf(PropertySetRequest request) => request.CutListItem;
+
     protected override void Validate(PropertySetRequest request)
     {
         var list = request.Properties ?? new List<CustomPropertyValue>();
@@ -110,30 +186,30 @@ public sealed class PropertySetOperation : PropertyChangeOperation<PropertySetRe
         }
     }
 
-    protected override void Change(ISwDocument doc, string configuration, PropertySetRequest request, ModelTransaction tx, IOperationContext context)
+    protected override void Change(ISwDocument doc, PropertyTarget target, PropertySetRequest request, ModelTransaction tx, IOperationContext context)
     {
-        var before = doc.CustomProperties(configuration);
+        var before = target.Read(doc);
         foreach (var p in request.Properties)
         {
             var type = p.Type ?? CustomPropertyType.Text;
             string value = PropertyValues.Normalise(type, p.Value, out _)!;
             var had = PropertyScopes.Named(before, p.Name.Trim());
             string name = had?.Name ?? p.Name.Trim();
-            string? refused = doc.WriteCustomProperty(configuration, name, type, value);
+            string? refused = target.Write(doc, name, type, value);
             if (refused != null)
             {
-                throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not write the property {PropertyScopes.Label(configuration, name)}: {refused}",
+                throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not write the property {target.Label(name)}: {refused}",
                     new JsonObject { ["property"] = name, ["result"] = refused });
             }
             tx.Edited(new ChangedItem
             {
-                Name = PropertyScopes.Label(configuration, name),
+                Name = target.Label(name),
                 Property = "property",
                 Before = had == null ? "" : PropertyScopes.Shown(had.Type, had.Value),
                 After = PropertyScopes.Shown(type, value),
             }, () =>
             {
-                string? back = had != null ? doc.WriteCustomProperty(configuration, had.Name, had.Type, had.Value) : doc.DeleteCustomProperty(configuration, name);
+                string? back = had != null ? target.Write(doc, had.Name, had.Type, had.Value) : target.Delete(doc, name);
                 if (back != null)
                 {
                     throw new SwAgentException(ErrorCode.OperationFailed, had != null
@@ -142,11 +218,11 @@ public sealed class PropertySetOperation : PropertyChangeOperation<PropertySetRe
                 }
             });
         }
-        context.Log.Info($"property.set: wrote {string.Join(", ", request.Properties.Select(p => p.Name.Trim()))} in {(configuration.Length == 0 ? "the file" : configuration)} of {doc.Info().Title}");
+        context.Log.Info($"property.set: wrote {string.Join(", ", request.Properties.Select(p => p.Name.Trim()))} in {target.Says(doc)}");
     }
 
     /// <summary>Design 1123: each property reads back with its value and type, and a value that is not empty resolves to something.</summary>
-    protected override void Check(ISwDocument doc, string configuration, PropertySetRequest request, IReadOnlyList<CustomPropertyFacts> now)
+    protected override void Check(ISwDocument doc, PropertyTarget target, PropertySetRequest request, IReadOnlyList<CustomPropertyFacts> now)
     {
         foreach (var p in request.Properties)
         {
@@ -189,6 +265,8 @@ public sealed class PropertyDeleteOperation : PropertyChangeOperation<PropertyDe
 
     protected override string? ConfigurationOf(PropertyDeleteRequest request) => request.Configuration;
 
+    protected override string? CutListItemOf(PropertyDeleteRequest request) => request.CutListItem;
+
     protected override void Validate(PropertyDeleteRequest request)
     {
         var names = request.Names ?? new List<string>();
@@ -202,9 +280,9 @@ public sealed class PropertyDeleteOperation : PropertyChangeOperation<PropertyDe
         }
     }
 
-    protected override void Change(ISwDocument doc, string configuration, PropertyDeleteRequest request, ModelTransaction tx, IOperationContext context)
+    protected override void Change(ISwDocument doc, PropertyTarget target, PropertyDeleteRequest request, ModelTransaction tx, IOperationContext context)
     {
-        _before = doc.CustomProperties(configuration);
+        _before = target.Read(doc);
         var found = new List<CustomPropertyFacts>();
         for (int i = 0; i < request.Names.Count; i++)
         {
@@ -212,30 +290,30 @@ public sealed class PropertyDeleteOperation : PropertyChangeOperation<PropertyDe
             var had = PropertyScopes.Named(_before, name);
             if (had == null)
             {
-                string scope = configuration.Length == 0 ? doc.Info().Title : $"the configuration {configuration} of {doc.Info().Title}";
+                string scope = target.Says(doc);
                 throw FeatureFacts.Invalid($"/names/{i}", $"/names/{i}: {scope} has no property '{name}'; it has {(_before.Count == 0 ? "none" : string.Join(", ", _before.Select(b => b.Name)))}");
             }
             found.Add(had);
         }
         foreach (var had in found)
         {
-            string? refused = doc.DeleteCustomProperty(configuration, had.Name);
+            string? refused = target.Delete(doc, had.Name);
             if (refused != null)
             {
-                throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not delete the property {PropertyScopes.Label(configuration, had.Name)}: {refused}",
+                throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not delete the property {target.Label(had.Name)}: {refused}",
                     new JsonObject { ["property"] = had.Name, ["result"] = refused });
             }
-            tx.Edited(new ChangedItem { Name = PropertyScopes.Label(configuration, had.Name), Property = "property", Before = PropertyScopes.Shown(had.Type, had.Value), After = "deleted" }, () =>
+            tx.Edited(new ChangedItem { Name = target.Label(had.Name), Property = "property", Before = PropertyScopes.Shown(had.Type, had.Value), After = "deleted" }, () =>
             {
-                string? back = doc.WriteCustomProperty(configuration, had.Name, had.Type, had.Value);
+                string? back = target.Write(doc, had.Name, had.Type, had.Value);
                 if (back != null) throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not add the property {had.Name} back ({back})");
             });
         }
-        context.Log.Info($"property.delete: deleted {string.Join(", ", found.Select(f => f.Name))} in {(configuration.Length == 0 ? "the file" : configuration)} of {doc.Info().Title}");
+        context.Log.Info($"property.delete: deleted {string.Join(", ", found.Select(f => f.Name))} in {target.Says(doc)}");
     }
 
     /// <summary>Design 1123: each is gone, and every other property of the scope is as it was.</summary>
-    protected override void Check(ISwDocument doc, string configuration, PropertyDeleteRequest request, IReadOnlyList<CustomPropertyFacts> now)
+    protected override void Check(ISwDocument doc, PropertyTarget target, PropertyDeleteRequest request, IReadOnlyList<CustomPropertyFacts> now)
     {
         foreach (string name in request.Names.Select(n => n.Trim()))
         {

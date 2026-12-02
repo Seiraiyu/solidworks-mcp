@@ -36,27 +36,30 @@ public abstract class PropertyChangeOperation<TRequest> : Operation<TRequest, Pr
     /// <summary>The request's configuration field: null for the file's own properties.</summary>
     protected abstract string? ConfigurationOf(TRequest request);
 
+    /// <summary>The request's cut_list_item field: null for the file's or a configuration's properties.</summary>
+    protected abstract string? CutListItemOf(TRequest request);
+
     /// <summary>Refuses a request that is wrong on its face (invalid_argument), before the document is guarded or anything written.</summary>
     protected abstract void Validate(TRequest request);
 
-    /// <summary>Makes the change in the scope <paramref name="configuration"/> ("" for the file), recording each write in <paramref name="tx"/> as it is made.</summary>
-    protected abstract void Change(ISwDocument doc, string configuration, TRequest request, ModelTransaction tx, IOperationContext context);
+    /// <summary>Makes the change in the scope <paramref name="target"/>, recording each write in <paramref name="tx"/> as it is made.</summary>
+    protected abstract void Change(ISwDocument doc, PropertyTarget target, TRequest request, ModelTransaction tx, IOperationContext context);
 
-    /// <summary>The operation's own exact checks against the scope read again (<paramref name="now"/>); throws when one fails.</summary>
-    protected abstract void Check(ISwDocument doc, string configuration, TRequest request, IReadOnlyList<CustomPropertyFacts> now);
+    /// <summary>The operation's own exact checks against the scope <paramref name="target"/> read again (<paramref name="now"/>); throws when one fails.</summary>
+    protected abstract void Check(ISwDocument doc, PropertyTarget target, TRequest request, IReadOnlyList<CustomPropertyFacts> now);
 
     protected sealed override PropertyChangeResult Run(TRequest request, IOperationContext context)
     {
         _pending = null;
         var doc = DocumentLocator.Find(Services.SolidWorks, DocumentOf(request));
-        string configuration = PropertyScopes.Configuration(doc, ConfigurationOf(request), "configuration");
+        var target = PropertyTarget.Of(doc, Services.References, ConfigurationOf(request), CutListItemOf(request));
         Validate(request);
         Guard(doc);
         var others = ModelStates.Take(Services.SolidWorks, doc);
         var tx = new ModelTransaction();
         try
         {
-            Change(doc, configuration, request, tx, context);
+            Change(doc, target, request, tx, context);
             ArmedDialogs.Show(Services, Name, context);
         }
         catch (Exception e)
@@ -66,12 +69,12 @@ public abstract class PropertyChangeOperation<TRequest> : Operation<TRequest, Pr
         PropertyChangeResult result;
         try
         {
-            var now = doc.CustomProperties(configuration);
-            Check(doc, configuration, request, now);
+            var now = target.Read(doc);
+            Check(doc, target, request, now);
             result = new PropertyChangeResult
             {
                 Change = new PropertyChange { Document = doc.Info(), Changed = tx.Changed.ToList() },
-                Scope = PropertyScopes.Scope(configuration, now),
+                Scope = target.Scope(now),
             };
         }
         catch (Exception e)

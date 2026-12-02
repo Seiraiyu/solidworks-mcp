@@ -87,6 +87,9 @@ public sealed class AddInServices
     /// <summary>Issues and resolves references, following documents saved under a new name.</summary>
     public ReferenceService References { get; }
 
+    /// <summary>Where SOLIDWORKS keeps its own files (C:\ProgramData): the running version's weldment profiles are under it. Tests point it elsewhere.</summary>
+    public string ProgramData { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+
     /// <summary>Applied on session.hello; null when preferences are not managed (tests).</summary>
     public PreferenceGuard? Preferences { get; set; }
 
