@@ -159,6 +159,19 @@ public interface ISwDocument
     /// <summary>Everything in a sketch: its segments, points, relations and dimensions, solve state, and where its plane is.</summary>
     SketchContents ReadSketch(object sketch);
 
+    /// <summary>
+    /// The full paths this document uses itself (not their own references), as it holds them in memory:
+    /// IModelDoc2.GetDependencies2 with traverse off and no read-only info. With <paramref name="search"/> off, the paths
+    /// it names; on, where SOLIDWORKS finds them (what it has loaded). file.references and file.where_used (design 1125).
+    /// </summary>
+    System.Collections.Generic.IReadOnlyList<string> DirectReferences(bool search);
+
+    /// <summary>
+    /// Its external references (in-context references, derived, base, mirrored and split parts, inserted parts), each
+    /// with the feature that holds it: IModelDocExtension.ListExternalFileReferences2. Empty when it has none.
+    /// </summary>
+    System.Collections.Generic.IReadOnlyList<ExternalFileReference> ExternalReferences();
+
     /// <summary>Opens a new 3D sketch for drawing (an operation's own; <see cref="ISketchEditor.Close"/> ends it).</summary>
     ISketchEditor NewSketch3d();
 

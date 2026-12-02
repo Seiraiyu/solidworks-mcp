@@ -1107,6 +1107,8 @@ abstract class DelegatingSolidWorks : ISolidWorksApplication
     public System.Collections.Generic.IReadOnlyList<string> StoredReferences(string path) => Inner.StoredReferences(path);
 
     public System.Collections.Generic.IReadOnlyList<string> ResolvedReferences(string path) => Inner.ResolvedReferences(path);
+    public System.Collections.Generic.IReadOnlyList<string>? DirectReferences(string path, bool search) => Inner.DirectReferences(path, search);
+    public System.Collections.Generic.IReadOnlyList<string> VersionHistory(string path) => Inner.VersionHistory(path);
 
     public System.Collections.Generic.IReadOnlyList<string> MaterialDatabases() => Inner.MaterialDatabases();
     public object ApiObject() => Inner.ApiObject();

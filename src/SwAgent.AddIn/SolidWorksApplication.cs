@@ -85,6 +85,21 @@ public interface ISolidWorksApplication
     IReadOnlyList<string> ResolvedReferences(string path);
 
     /// <summary>
+    /// The full paths the file at <paramref name="path"/> names for the documents it uses itself (not their own
+    /// references), read without opening it: ISldWorks.GetDocumentDependencies2 with traverse off and no read-only info.
+    /// With <paramref name="search"/> off, the paths it stores; on, where SOLIDWORKS finds them by its search rules. Null
+    /// when SOLIDWORKS answers nothing (a file that uses nothing, or one it cannot read: <see cref="VersionHistory"/> tells
+    /// them apart). file.references and file.where_used (design 1125).
+    /// </summary>
+    IReadOnlyList<string>? DirectReferences(string path, bool search);
+
+    /// <summary>
+    /// The SOLIDWORKS versions that saved the file at <paramref name="path"/>, as SOLIDWORKS names them, read without
+    /// opening it (ISldWorks.VersionHistory); empty when it reads none: a damaged file, or not a SOLIDWORKS file.
+    /// </summary>
+    IReadOnlyList<string> VersionHistory(string path);
+
+    /// <summary>
     /// The full paths of the material databases SOLIDWORKS uses, in its order: the install's, then those of Tools >
     /// Options > File Locations > Material Databases (ISldWorks.GetMaterialDatabases). Design 1123, Material.
     /// </summary>
@@ -227,11 +242,22 @@ internal sealed class SolidWorksApplication : ISolidWorksApplication
 
     public IReadOnlyList<string> ResolvedReferences(string path) => Dependencies(path, search: true);
 
-    IReadOnlyList<string> Dependencies(string path, bool search)
+    IReadOnlyList<string> Dependencies(string path, bool search) =>
+        _sw.GetDocumentDependencies2(path, true, search, false) is object[] pairs ? Paths(pairs) : new List<string>();
+
+    public IReadOnlyList<string>? DirectReferences(string path, bool search) =>
+        _sw.GetDocumentDependencies2(path, false, search, false) is object[] pairs ? Paths(pairs) : null;
+
+    public IReadOnlyList<string> VersionHistory(string path) =>
+        _sw.VersionHistory(path) is object[] versions ? versions.OfType<string>().Where(v => v.Length > 0).ToList() : new List<string>();
+
+    /// <summary>
+    /// The full paths in a dependency answer, each once: pairs of file name and full path, in turns (4.A live run;
+    /// GetDocumentDependencies2 and IModelDoc2.GetDependencies2 answer the same way).
+    /// </summary>
+    internal static List<string> Paths(object[] pairs)
     {
         var paths = new List<string>();
-        // Pairs of file name and full path, in turns (4.A live run: GetDependencies2 answers the same way).
-        if (!(_sw.GetDocumentDependencies2(path, true, search, false) is object[] pairs)) return paths;
         for (int i = 1; i < pairs.Length; i += 2)
         {
             if (pairs[i] is string stored && stored.Length > 0 && !paths.Exists(p => string.Equals(p, stored, StringComparison.OrdinalIgnoreCase))) paths.Add(stored);
