@@ -90,4 +90,15 @@ public class AddinOperationsTests
         Assert.Equal("35.0.0.5115", state.InteropBuilt);
         Assert.Equal("35.1.0.12", state.InteropLoaded);
     }
+
+    [Fact]
+    public void State_reports_the_platform_API_once_it_is_bound()
+    {
+        var runtime = new AgentRuntime("1.2.3", 4242, new MemoryLog(), () => T0);
+        var before = (AddinStateResult)((IOperation)new AddinStateOperation(runtime)).Run(new AddinStateRequest(), new Ctx());
+        Assert.Null(before.PlatformApi);
+        runtime.PlatformApiVersion = "EnoSwApiItf 1.0.0.0";
+        var after = (AddinStateResult)((IOperation)new AddinStateOperation(runtime)).Run(new AddinStateRequest(), new Ctx());
+        Assert.Equal("EnoSwApiItf 1.0.0.0", after.PlatformApi);
+    }
 }

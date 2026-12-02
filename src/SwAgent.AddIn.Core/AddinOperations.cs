@@ -54,6 +54,7 @@ public sealed class AddinStateOperation : PipeOperation<AddinStateRequest, Addin
             SwRevision = _runtime.SwRevision,
             InteropBuilt = _runtime.InteropBuilt,
             InteropLoaded = _runtime.InteropLoaded,
+            PlatformApi = _runtime.PlatformApiVersion,
         };
     }
 

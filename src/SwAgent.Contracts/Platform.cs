@@ -22,3 +22,11 @@ public enum PlatformModelType
     Xcad,
     Unknown,
 }
+
+/// <summary>SOLIDWORKS' sw3DExperienceState_e: whether it has a 3DEXPERIENCE session.</summary>
+public enum PlatformState
+{
+    None,
+    Online,
+    Offline,
+}

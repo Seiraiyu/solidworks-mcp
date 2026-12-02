@@ -186,6 +186,33 @@ sealed class FakeSolidWorks : ISolidWorksApplication
 
     public System.Collections.Generic.IReadOnlyList<string> MaterialDatabases() => MaterialDatabasePaths;
 
+    /// <summary>What ReadPlatformState answers.</summary>
+    public PlatformState Platform { get; set; } = PlatformState.None;
+
+    public PlatformState ReadPlatformState() => Platform;
+
+    /// <summary>What PlatformAddInObject answers: null (not loaded) unless a test sets a FakePlatform.</summary>
+    public object? PlatformObject { get; set; }
+
+    public object? PlatformAddInObject() => PlatformObject;
+
+    /// <summary>The platform items OpenByPlmId can open, by PLM id.</summary>
+    public System.Collections.Generic.Dictionary<string, FakeDocument> PlatformItems { get; } =
+        new System.Collections.Generic.Dictionary<string, FakeDocument>(System.StringComparer.OrdinalIgnoreCase);
+
+    public System.Collections.Generic.List<(string PlmId, bool ReadOnly)> OpenedByPlmId { get; } = new System.Collections.Generic.List<(string, bool)>();
+
+    public OpenOutcome OpenByPlmId(string plmId, bool readOnly)
+    {
+        OpenedByPlmId.Add((plmId, readOnly));
+        if (!PlatformItems.TryGetValue(plmId, out var doc)) return new OpenOutcome(null, (int)swFileLoadError_e.swFileNotFoundError, 0);
+        doc.ReadOnly = readOnly;
+        doc.Document.Visible = true;
+        Track(doc);
+        CurrentDoc = doc;
+        return new OpenOutcome(doc, 0, 0);
+    }
+
     public FakeDocument Track(FakeDocument doc)
     {
         if (!Docs.Contains(doc)) Docs.Add(doc);

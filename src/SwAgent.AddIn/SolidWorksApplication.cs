@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
+using SwAgent.AddIn.Core;
 using SwAgent.Contracts;
 
 namespace SwAgent.AddIn;
@@ -74,6 +75,18 @@ public interface ISolidWorksApplication
     /// Options > File Locations > Material Databases (ISldWorks.GetMaterialDatabases). Design 1123, Material.
     /// </summary>
     IReadOnlyList<string> MaterialDatabases();
+
+    /// <summary>ISldWorks.Get3DExperienceState: none (also when SOLIDWORKS cannot say), online or offline.</summary>
+    PlatformState ReadPlatformState();
+
+    /// <summary>The 3DEXPERIENCE PLM Services add-in's object (ISldWorks.GetAddInObject), or null when it is not loaded.</summary>
+    object? PlatformAddInObject();
+
+    /// <summary>
+    /// Opens the platform item <paramref name="plmId"/> silently, read-only when asked: OpenDoc7 with
+    /// IDocumentSpecification.PLMObjectSpecification.PLMID (design 1124).
+    /// </summary>
+    OpenOutcome OpenByPlmId(string plmId, bool readOnly);
 
     /// <summary>SOLIDWORKS' own ISldWorks, for api.call's app target only (the escape hatch calls it by late binding).</summary>
     object ApiObject();
@@ -192,6 +205,40 @@ internal sealed class SolidWorksApplication : ISolidWorksApplication
             if (pairs[i] is string stored && stored.Length > 0 && !paths.Exists(p => string.Equals(p, stored, StringComparison.OrdinalIgnoreCase))) paths.Add(stored);
         }
         return paths;
+    }
+
+    public PlatformState ReadPlatformState()
+    {
+        int state;
+        try
+        {
+            state = _sw.Get3DExperienceState();
+        }
+        catch (COMException)
+        {
+            return PlatformState.None;
+        }
+        return state switch
+        {
+            (int)sw3DExperienceState_e.sw3DExperienceState_Online => PlatformState.Online,
+            (int)sw3DExperienceState_e.sw3DExperienceState_Offline => PlatformState.Offline,
+            _ => PlatformState.None,
+        };
+    }
+
+    public object? PlatformAddInObject() => _sw.GetAddInObject(PlatformMembers.AddInClsid);
+
+    public OpenOutcome OpenByPlmId(string plmId, bool readOnly)
+    {
+        if (!(_sw.GetOpenDocSpec("") is IDocumentSpecification spec))
+            throw new SwAgentException(ErrorCode.ApiError, "SOLIDWORKS gave no document specification (GetOpenDocSpec) to open a platform item with");
+        if (!(spec.PLMObjectSpecification is IPLMObjectSpecification plm))
+            throw new SwAgentException(ErrorCode.ApiError, "SOLIDWORKS' document specification has no PLMObjectSpecification, so a platform item cannot be opened by its PLM id");
+        plm.PLMID = plmId;
+        spec.Silent = true;
+        spec.ReadOnly = readOnly;
+        var doc = _sw.OpenDoc7(spec);
+        return new OpenOutcome(doc == null ? null : new SolidWorksDocument(_sw, doc), spec.Error, spec.Warning);
     }
 
     public object ApiObject() => _sw;

@@ -979,6 +979,9 @@ abstract class DelegatingSolidWorks : ISolidWorksApplication
     public string? DefaultDrawingTemplate() => Inner.DefaultDrawingTemplate();
     public virtual ISwDocument NewDocument(string template) => Inner.NewDocument(template);
     public OpenOutcome OpenDocument(string path, DocumentType type, bool readOnly) => Inner.OpenDocument(path, type, readOnly);
+    public PlatformState ReadPlatformState() => Inner.ReadPlatformState();
+    public object? PlatformAddInObject() => Inner.PlatformAddInObject();
+    public OpenOutcome OpenByPlmId(string plmId, bool readOnly) => Inner.OpenByPlmId(plmId, readOnly);
     public virtual void Close(ISwDocument document) => Inner.Close(document);
     public System.Collections.Generic.IReadOnlyList<string> StoredReferences(string path) => Inner.StoredReferences(path);
 

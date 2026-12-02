@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using SwAgent.AddIn.Core;
 
 namespace SwAgent.AddIn;
@@ -15,7 +16,27 @@ public sealed class AddInServices
         References = new ReferenceService(Runtime.Renames);
         ShowBox = box => DiagBoxes.Show(Runtime.MainWindow, box);
         CancelMissingReferencesPrompt = path => MissingReferencesPrompt.WaitAndCancel(Runtime.Dialogs, path, Runtime.UtcNow);
+        Platform = () =>
+        {
+            if (_platform != null) return _platform;
+            var bound = PlatformApi.Bind(SolidWorks.PlatformAddInObject,
+                () => PlatformApi.FindAssembly(AppDomain.CurrentDomain.GetAssemblies(), PlatformAddInPath(), Assembly.LoadFrom),
+                Runtime.Log);
+            Runtime.PlatformApiVersion = bound.ApiVersion;
+            return _platform = bound;
+        };
     }
+
+    PlatformApi? _platform;
+
+    /// <summary>
+    /// The PLM Services add-in's API (design 1124), bound on first use on the UI thread and kept for the add-in's load;
+    /// platform_unavailable when it cannot be bound, and tried again on the next call. Replaced by tests.
+    /// </summary>
+    public Func<PlatformApi> Platform { get; set; }
+
+    /// <summary>The PLM Services add-in's DLL from its COM registration, or null. Replaced by tests.</summary>
+    public Func<string?> PlatformAddInPath { get; set; } = () => PlatformApi.AddInPath(Microsoft.Win32.Registry.ClassesRoot);
 
     /// <summary>
     /// After an open that listed missing files: waits for SOLIDWORKS 2027's "Unable to locate references" prompt and

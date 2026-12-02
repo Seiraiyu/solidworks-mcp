@@ -38,6 +38,9 @@ public sealed class AgentRuntime
 
     public string? InteropLoaded { get; set; }
 
+    /// <summary>The platform bridge's API (PlatformApi.ApiVersion), set when it is first bound; null before.</summary>
+    public string? PlatformApiVersion { get; set; }
+
     public RequestLedger Ledger { get; }
     public EventHub Events { get; }
 
