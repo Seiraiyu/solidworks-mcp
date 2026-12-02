@@ -21,6 +21,9 @@ public sealed class AddInServices
     /// <summary>True while SOLIDWORKS' main window is minimised, when it draws nothing (document.screenshot refuses then); replaced by tests.</summary>
     public Func<bool> SolidWorksMinimised { get; set; }
 
+    /// <summary>Where document.screenshot writes a picture no path was given for (<see cref="ScreenshotFolder.Default"/>); replaced by tests.</summary>
+    public string ScreenshotsFolder { get; set; } = ScreenshotFolder.Default;
+
     /// <summary>
     /// After an open that listed missing files: waits for SOLIDWORKS 2027's "Unable to locate references" prompt and
     /// closes it with Cancel; true when it did (<see cref="MissingReferencesPrompt"/>). Replaced by tests.
