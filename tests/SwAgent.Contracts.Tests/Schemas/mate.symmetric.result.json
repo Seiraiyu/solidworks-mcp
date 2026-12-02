@@ -272,7 +272,7 @@
         },
         "distance_mm": {
           "type": "number",
-          "description": "A distance mate's distance, a width mate's distance from its first width face (option distance), or a profile-centre mate's offset, mm."
+          "description": "A distance mate's distance, a width mate's distance from its first width face (option distance), a slot mate's distance from the slot's end (option distance), or a profile-centre mate's offset, mm."
         },
         "angle_deg": {
           "type": "number",
@@ -303,19 +303,27 @@
         },
         "min_deg": {
           "type": "number",
-          "description": "A limit angle mate's lower limit, degrees."
+          "description": "A limit angle mate's or a hinge's lower angle limit, degrees."
         },
         "max_deg": {
           "type": "number",
-          "description": "A limit angle mate's upper limit, degrees."
+          "description": "A limit angle mate's or a hinge's upper angle limit, degrees."
         },
         "ratio": {
           "type": "number",
-          "description": "A gear mate's ratio as SOLIDWORKS holds it, numerator over denominator."
+          "description": "A gear mate's ratio as SOLIDWORKS holds it, numerator over denominator: the second gear's teeth or diameter over the first's (mate.gear's ratio_b / ratio_a)."
         },
         "distance_per_turn_mm": {
           "type": "number",
           "description": "A rack and pinion's or a screw's travel per turn, mm."
+        },
+        "pinion_diameter_mm": {
+          "type": "number",
+          "description": "A rack and pinion's pinion pitch diameter, mm, when it was given by diameter (distance_per_turn_mm then reads pi times it)."
+        },
+        "reverse": {
+          "type": "boolean",
+          "description": "A gear, rack and pinion or screw mate's reverse: true when the coupled motion runs the other way."
         },
         "option": {
           "type": "string",
@@ -325,11 +333,11 @@
             "distance",
             "percent"
           ],
-          "description": "A width mate's option."
+          "description": "A width or slot mate's option."
         },
         "percent": {
           "type": "number",
-          "description": "A width mate's position as a percentage of its free travel (option percent)."
+          "description": "A width or slot mate's position as a percentage of its free travel (option percent)."
         },
         "lock_rotation": {
           "type": "boolean",
@@ -386,6 +394,10 @@
         "additionalProperties": false
       },
       "description": "Each condition the mate imposes, as measured after the solve."
+    },
+    "drive": {
+      "type": "string",
+      "description": "For a mechanical mate, how its coupling was checked: 'driven: …' with the steps (their measurements are in measured), or 'not driven: …' and why, when it was checked statically. Absent for the advanced mates."
     },
     "change": {
       "type": "object",

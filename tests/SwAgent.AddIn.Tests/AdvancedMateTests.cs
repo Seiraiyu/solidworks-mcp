@@ -125,3 +125,39 @@ public class MateProfileCenterTests : MateTestBase
     public void A_negative_offset_is_refused() =>
         Assert.Equal("/offset_mm", Fails(() => Centre(offset: -1)).Error.Details!["field"]);
 }
+
+public class AdvancedMateGapTests : MateTestBase
+{
+    /// <summary>A kind the add-in makes by no selection, through the advanced base.</summary>
+    sealed class WidthProbe : AdvancedMateOperation<MateSymmetricRequest>
+    {
+        public WidthProbe(AddInServices services) : base(services) { }
+        protected override MateKind Kind => MateKind.Width;
+        protected override string? DocumentOf(MateSymmetricRequest request) => request.Document;
+        protected override string? NameOf(MateSymmetricRequest request) => null;
+        protected override System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<PlacedSide>> Sides(ISwDocument doc, ISwAssembly asm, MateSymmetricRequest request) => throw new System.InvalidOperationException("not reached");
+        protected override string? Refusal(MateSymmetricRequest request, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<EntityInfo>> groups) => null;
+        protected override AdvancedMateSpec Spec(MateSymmetricRequest request) => new AdvancedMateSpec();
+        protected override System.Collections.Generic.IEnumerable<MateMeasurement> Measure(MateSymmetricRequest request, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<EntityInfo>> groups) => new MateMeasurement[0];
+    }
+
+    [Fact]
+    public void A_kind_with_no_selection_is_refused_with_its_gap_before_anything_is_resolved()
+    {
+        var e = Fails(() => Run(new WidthProbe(Services), new MateSymmetricRequest { Document = "stand.SLDASM" }));
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.Contains("#61", e.Error.Message);
+        Assert.DoesNotContain(Asm.Calls, c => c.StartsWith("mate"));
+    }
+
+    [Fact]
+    public void An_advanced_mate_says_nothing_about_driving()
+    {
+        var right = Doc.Add(ReferenceKind.Plane, new EntityInfo { Name = "Right Plane", Geometry = GeometryType.Plane, Origin = new Point3(0, 0, 0), Normal = new Vector3(1, 0, 0) });
+        PlateLeft.Info.Origin = new Point3(-20, 10, 5);
+        BlockLeft.Info.Normal = new Vector3(1, 0, 0);
+        Asm.OnMate = (_, _) => Move(Block, 20, 0, 0);
+        var r = Run(new MateSymmetricOperation(Services), new MateSymmetricRequest { Document = "stand.SLDASM", Entities = { Side(Ref(PlateLeft)), Side(Ref(BlockLeft)) }, Plane = Side(Ref(right)) });
+        Assert.Null(r.Drive);
+    }
+}

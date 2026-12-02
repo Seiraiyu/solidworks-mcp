@@ -64,7 +64,7 @@ sealed partial class FakeAssembly
             Name = f.Name, Type = f.Type, SolidWorksType = f.SolidWorksType, Alignment = f.Alignment, Flipped = f.Flipped,
             DistanceMm = f.DistanceMm, AngleDeg = f.AngleDeg, Suppressed = f.Suppressed, Error = f.Error,
             Kind = f.Kind, MinMm = f.MinMm, MaxMm = f.MaxMm, MinDeg = f.MinDeg, MaxDeg = f.MaxDeg, Ratio = f.Ratio,
-            DistancePerTurnMm = f.DistancePerTurnMm, Option = f.Option, Percent = f.Percent, LockRotation = f.LockRotation,
+            DistancePerTurnMm = f.DistancePerTurnMm, PinionDiameterMm = f.PinionDiameterMm, Reverse = f.Reverse, Raw = f.Raw, Option = f.Option, Percent = f.Percent, LockRotation = f.LockRotation,
         };
         foreach (var side in m.Sides) copy.Entities.Add((side.Kind == ReferenceKind.Component ? side : side.Component?.Entity, side));
         return copy;
@@ -96,20 +96,44 @@ sealed partial class FakeAssembly
     /// <summary>What AddAdvancedMate reports as the recipe SOLIDWORKS took.</summary>
     public string AdvancedRecipe { get; set; } = "fake";
 
+    /// <summary>Changes the values a new advanced mate holds, as SOLIDWORKS 2027 kept its own numbers (12.B's diagnostic passes).</summary>
+    public Action<MateFacts>? HeldValues { get; set; }
+
+    /// <summary>Selections (AdvancedMateSpec.Recipe) the fake refuses, as SOLIDWORKS refuses one.</summary>
+    public HashSet<int> RefusedRecipes { get; } = new HashSet<int>();
+
     public object? AddAdvancedMate(AdvancedMateSpec spec, out string? error, out string recipe)
     {
         Calls.Add($"mate {WireNames.ForEnum(spec.Kind)}");
         _doc.ClearSelection();
-        recipe = AdvancedRecipe;
+        recipe = spec.Recipe is int index ? $"fake {index}" : AdvancedRecipe;
         error = AddMateError;
+        if (spec.Recipe is int refused && RefusedRecipes.Contains(refused))
+        {
+            error = "swAddMateError_IncorrectSelections";
+            return null;
+        }
         if (error != null && !AddMateKeepsMate) return null;
         string name = spec.Name ?? spec.Kind.ToString() + ++_mateCount;
         var entity = _doc.Add(ReferenceKind.Mate, new EntityInfo { Name = name, Geometry = GeometryType.Other });
+        bool coupled = spec.Kind == MateKind.Gear || spec.Kind == MateKind.RackPinion || spec.Kind == MateKind.Screw;
         var facts = new MateFacts
         {
             Name = name, Kind = spec.Kind, SolidWorksType = "swMate" + spec.Kind.ToString().ToUpperInvariant(),
             DistanceMm = spec.DistanceMm, LockRotation = spec.Kind == MateKind.ProfileCenter ? spec.LockRotation : (bool?)null,
+            // SOLIDWORKS holds a gear's ratio as b over a (12.B's diagnostic passes).
+            Ratio = spec.Kind == MateKind.Gear ? spec.RatioDenominator / spec.RatioNumerator : (double?)null,
+            Reverse = coupled ? spec.Reverse : (bool?)null,
+            PinionDiameterMm = spec.Kind == MateKind.RackPinion ? spec.PinionDiameterMm : null,
+            DistancePerTurnMm = spec.Kind == MateKind.RackPinion ? spec.DistancePerTurnMm ?? Math.PI * spec.PinionDiameterMm
+                : spec.Kind == MateKind.Screw ? spec.DistancePerTurnMm : null,
+            Option = spec.Kind == MateKind.Slot ? spec.Option ?? WidthOption.Free : (WidthOption?)null,
+            Percent = spec.Kind == MateKind.Slot ? spec.Percent : null,
+            MinDeg = spec.Kind == MateKind.Hinge ? spec.MinDeg : null,
+            MaxDeg = spec.Kind == MateKind.Hinge ? spec.MaxDeg : null,
+            Raw = "fake",
         };
+        HeldValues?.Invoke(facts);
         var mate = new FakeMate(entity, facts, spec.Groups.SelectMany(g => g).Cast<FakeEntity>().ToList());
         MateItems.Add(mate);
         MateNames.Add(name);

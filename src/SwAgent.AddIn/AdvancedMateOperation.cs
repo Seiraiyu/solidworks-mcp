@@ -58,6 +58,12 @@ public abstract class AdvancedMateOperation<TRequest> : AssemblyChangeOperation<
     {
     }
 
+    /// <summary>
+    /// Checks that need SOLIDWORKS after the solve: the mechanical mates' drive, and measures that need the closest
+    /// distance. Adds to <paramref name="measured"/> and returns what drive says; null for a kind with nothing to drive.
+    /// </summary>
+    protected virtual string? Drive(ISwDocument doc, ISwAssembly asm, TRequest request, IReadOnlyList<IReadOnlyList<PlacedSide>> sides, List<MateMeasurement> measured) => null;
+
     protected PlacedSide Place(ISwDocument doc, ISwAssembly asm, MateEntity side, string pointer) =>
         new PlacedSide(MateEntities.ResolveAt(Services.References, doc, asm, side, pointer), pointer);
 
@@ -66,6 +72,8 @@ public abstract class AdvancedMateOperation<TRequest> : AssemblyChangeOperation<
 
     protected override AdvancedMateResult Change(ISwDocument doc, ISwAssembly asm, TRequest request, ModelTransaction tx, IOperationContext context)
     {
+        if (MateRecipes.Gap(Kind) is string gap)
+            throw new SwAgentException(ErrorCode.OperationFailed, $"the add-in makes no {WireNames.ForEnum(Kind)} mate: {gap}. Nothing was changed", new JsonObject { ["gap"] = gap });
         var groups = _groups = Sides(doc, asm, request);
         var all = groups.SelectMany(g => g).ToList();
         var owners = all.Select(s => s.Side.Info.Component?.ToLowerInvariant() ?? "").Distinct().ToList();
@@ -109,6 +117,8 @@ public abstract class AdvancedMateOperation<TRequest> : AssemblyChangeOperation<
         CheckValues(request, facts);
         var now = _groups!.Select(g => (IReadOnlyList<EntityInfo>)g.Select(s => MateChecks.Again(Services.References, doc, s.Side, s.Field + "/entity").Info).ToList()).ToList();
         result.Measured = Measure(request, now).ToList();
+        MateChecks.Require(result.Measured, facts.Name);
+        result.Drive = Drive(doc, asm, request, _groups!, result.Measured);
         MateChecks.Require(result.Measured, facts.Name);
     }
 

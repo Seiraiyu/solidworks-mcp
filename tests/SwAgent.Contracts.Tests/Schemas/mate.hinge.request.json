@@ -1,0 +1,93 @@
+{
+  "type": "object",
+  "description": "Adds a hinge mate: a concentric pair and a coincident pair as one mate, optionally limited in angle (min_deg and max_deg, 0 to 180, with angle: two planar faces or planes whose angle is limited). Checked: both conditions measured as mate.add measures them, to 0.001 mm and 0.01 degrees; the limits read back. A hinge couples no motion, so it is not driven. On SOLIDWORKS 2027 SP0 the add-in makes no such mate, and this operation refuses with operation_failed before anything is selected: SOLIDWORKS refused AddMate5 for every selection tried (#68). Otherwise the mate is deleted and every component the solve moved is put back. The user's selection is put back after the change. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The assembly: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "concentric": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "One side of a mate.",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "description": "A face, edge, vertex, plane, axis or point: a reference issued in the assembly (model.find), name@component for a component's own plane, axis or point (front@bracket-1, Axis1@sub-1/pin-1), or front, top, right or origin for the assembly's own. For lock, a component: its reference or name. With component, a reference issued in that component's own part, or a name there."
+          },
+          "component": {
+            "type": "string",
+            "description": "Only when entity is a reference issued in a component's own part (or a name there): that component, by reference or name (bracket-1, sub-1/pin-1)."
+          }
+        },
+        "required": [
+          "entity"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The concentric pair: two cylindrical faces or axes."
+    },
+    "coincident": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "One side of a mate.",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "description": "A face, edge, vertex, plane, axis or point: a reference issued in the assembly (model.find), name@component for a component's own plane, axis or point (front@bracket-1, Axis1@sub-1/pin-1), or front, top, right or origin for the assembly's own. For lock, a component: its reference or name. With component, a reference issued in that component's own part, or a name there."
+          },
+          "component": {
+            "type": "string",
+            "description": "Only when entity is a reference issued in a component's own part (or a name there): that component, by reference or name (bracket-1, sub-1/pin-1)."
+          }
+        },
+        "required": [
+          "entity"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The coincident pair: two planar faces or planes."
+    },
+    "angle": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "One side of a mate.",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "description": "A face, edge, vertex, plane, axis or point: a reference issued in the assembly (model.find), name@component for a component's own plane, axis or point (front@bracket-1, Axis1@sub-1/pin-1), or front, top, right or origin for the assembly's own. For lock, a component: its reference or name. With component, a reference issued in that component's own part, or a name there."
+          },
+          "component": {
+            "type": "string",
+            "description": "Only when entity is a reference issued in a component's own part (or a name there): that component, by reference or name (bracket-1, sub-1/pin-1)."
+          }
+        },
+        "required": [
+          "entity"
+        ],
+        "additionalProperties": false
+      },
+      "description": "With min_deg and max_deg: the two planar faces or planes whose angle is limited."
+    },
+    "min_deg": {
+      "type": "number",
+      "description": "The lower angle limit, degrees; with max_deg and angle."
+    },
+    "max_deg": {
+      "type": "number",
+      "description": "The upper angle limit, degrees; with min_deg and angle."
+    },
+    "name": {
+      "type": "string",
+      "description": "A name for the mate; SOLIDWORKS names it when absent."
+    }
+  },
+  "required": [
+    "concentric",
+    "coincident"
+  ],
+  "additionalProperties": false
+}
