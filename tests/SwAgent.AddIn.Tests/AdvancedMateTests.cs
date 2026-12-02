@@ -1,4 +1,5 @@
 using System.Linq;
+using SwAgent.AddIn.Core;
 using SwAgent.AddIn.Operations;
 using SwAgent.Contracts;
 using Xunit;
@@ -27,4 +28,59 @@ public class AdvancedMateBaseTests
     [Fact]
     public void The_base_is_an_assembly_change() =>
         Assert.True(typeof(AssemblyChangeOperation<MateSymmetricRequest, AdvancedMateResult>).IsAssignableFrom(typeof(AdvancedMateOperation<MateSymmetricRequest>)));
+}
+
+public class MateSymmetricTests : MateTestBase
+{
+    // The assembly's right plane (x = 0). plate-1's left face is moved to x = -20 so that the block's face, at x = 0 with
+    // normal +x, mirrors it after a solve that moves the block +20 mm.
+    internal readonly FakeEntity Right;
+
+    public MateSymmetricTests()
+    {
+        Right = Doc.Add(ReferenceKind.Plane, new EntityInfo { Name = "Right Plane", Geometry = GeometryType.Plane, Origin = new Point3(0, 0, 0), Normal = new Vector3(1, 0, 0) });
+        PlateLeft.Info.Origin = new Point3(-20, 10, 5);
+        BlockLeft.Info.Normal = new Vector3(1, 0, 0);
+    }
+
+    AdvancedMateResult Symmetric(FakeEntity a, FakeEntity b) =>
+        Run(new MateSymmetricOperation(Services), new MateSymmetricRequest { Document = "stand.SLDASM", Entities = { Side(Ref(a)), Side(Ref(b)) }, Plane = Side(Ref(Right)) });
+
+    [Fact]
+    public void A_face_moved_to_plus_20_mirrors_one_at_minus_20_about_the_right_plane()
+    {
+        Asm.OnMate = (_, _) => Move(Block, 20, 0, 0);
+        var r = Symmetric(PlateLeft, BlockLeft);
+        Assert.Equal(MateKind.Symmetric, r.Mate.Kind);
+        Assert.Null(MateGeometry.Failing(r.Measured));
+        Assert.Equal(new[] { "plane_offsets_mm", "mirror_angle_deg" }, r.Measured.Select(m => m.Condition));
+        Assert.Contains("mate symmetric", Asm.Calls);
+    }
+
+    [Fact]
+    public void A_symmetric_mate_that_does_not_hold_is_deleted_and_the_block_put_back()
+    {
+        Asm.OnMate = (_, _) => Move(Block, 21, 0, 0);
+        var e = Fails(() => Symmetric(PlateLeft, BlockLeft));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Equal("plane_offsets_mm", e.Error.Details!["check"]);
+        Assert.Empty(Asm.MateItems);
+        Assert.Equal(0, Block.Info.Transform.Origin.X, 9);
+    }
+
+    [Fact]
+    public void A_vertex_and_a_face_are_refused_before_SOLIDWORKS_is_asked()
+    {
+        var corner = Asm.AddEntity("block-1", ReferenceKind.Vertex, new EntityInfo { Geometry = GeometryType.Point, Origin = new Point3(0, 40, 0) });
+        var e = Fails(() => Symmetric(PlateLeft, corner));
+        Assert.Equal(ErrorCode.InvalidArgument, e.Code);
+        Assert.DoesNotContain(Asm.Calls, c => c.StartsWith("mate"));
+    }
+
+    [Fact]
+    public void Two_entities_exactly()
+    {
+        var e = Fails(() => Run(new MateSymmetricOperation(Services), new MateSymmetricRequest { Document = "stand.SLDASM", Entities = { Side(Ref(PlateLeft)) }, Plane = Side(Ref(Right)) }));
+        Assert.Equal("/entities", e.Error.Details!["field"]);
+    }
 }
