@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using SwAgent.AddIn.Core;
@@ -210,12 +211,22 @@ public sealed class DocumentOpenOperation : Operation<DocumentOpenRequest, Docum
 {
     readonly AddInServices _services;
 
+    /// <summary>For plm_id: SOLIDWORKS held the item before this call, with no window, so it stays as SOLIDWORKS loaded it.</summary>
+    bool _itemLoadedBefore;
+
     public DocumentOpenOperation(AddInServices services)
     {
         _services = services;
     }
 
     protected override DocumentOpenResult Run(DocumentOpenRequest request, IOperationContext context)
+    {
+        if ((request.Path == null) == (request.PlmId == null))
+            throw new SwAgentException(ErrorCode.InvalidArgument, "give path or plm_id, one of them", new JsonObject { ["field"] = "path" });
+        return request.PlmId != null ? OpenItem(request, context) : OpenFile(request, context);
+    }
+
+    DocumentOpenResult OpenFile(DocumentOpenRequest request, IOperationContext context)
     {
         string path = PathRules.Existing(request.Path, "path", ".SLDPRT", ".SLDASM", ".SLDDRW");
         bool readOnly = request.ReadOnly == true;
@@ -230,15 +241,59 @@ public sealed class DocumentOpenOperation : Operation<DocumentOpenRequest, Docum
         // Read before opening: once open, SOLIDWORKS holds the paths it found instead (plan 4.B; 4.A live run, case 7).
         var stored = PathRules.TypeOf(path) != DocumentType.Part ? _services.SolidWorks.StoredReferences(path) : new string[0];
         var outcome = _services.SolidWorks.OpenDocument(path, PathRules.TypeOf(path), readOnly);
+        return Opened(outcome, path, "path", path, stored, context);
+    }
+
+    /// <summary>
+    /// Design 1124: a 3DEXPERIENCE item by its PLM id, always read-only (question 1536), so an agent never edits one by
+    /// accident. OpenDoc7 with PLMObjectSpecification, measured in 8.A and used by platform.export since 8.B.
+    /// </summary>
+    DocumentOpenResult OpenItem(DocumentOpenRequest request, IOperationContext context)
+    {
+        string plmId = PlatformExportRules.PlmId(request.PlmId, "plm_id");
+        if (request.ReadOnly == false)
+        {
+            throw new SwAgentException(ErrorCode.InvalidArgument,
+                "a 3DEXPERIENCE item always opens read-only, since swmcp never writes to the platform; leave read_only out, or use platform.export for a local copy to change",
+                new JsonObject { ["field"] = "read_only" });
+        }
+        var loaded = PlatformDocuments.Find(_services.SolidWorks, plmId);
+        if (loaded != null && loaded.Info().Visible)
+        {
+            loaded.Activate();
+            return new DocumentOpenResult { Document = loaded.Info(), AlreadyOpen = true, ReadOnly = loaded.ReadOnly };
+        }
+        _itemLoadedBefore = loaded != null;
+        var state = _services.SolidWorks.ReadPlatformState();
+        if (state != PlatformState.Online)
+        {
+            throw PlatformApi.Unavailable(state == PlatformState.Offline ? "offline" : "none",
+                state == PlatformState.Offline
+                    ? "SOLIDWORKS is working offline from 3DEXPERIENCE, so an item cannot be opened by its PLM id; go online and open it again"
+                    : "SOLIDWORKS has no 3DEXPERIENCE session; sign in from the 3DEXPERIENCE dashboard and open it again");
+        }
+        var outcome = _services.SolidWorks.OpenByPlmId(plmId, readOnly: true);
+        if (outcome.Document != null && !outcome.Document.Info().Visible) outcome.Document.Activate();
+        if (_itemLoadedBefore && outcome.Document != null && !outcome.Document.ReadOnly)
+        {
+            context.Log.Warn($"document.open: the 3DEXPERIENCE item {plmId} was already loaded, writable, for an assembly that uses it; " +
+                             "SOLIDWORKS keeps it as it was loaded, and swmcp still refuses to save it");
+        }
+        return Opened(outcome, "the 3DEXPERIENCE item " + plmId, "plm_id", plmId, new string[0], context);
+    }
+
+    /// <summary>What an open by path and by PLM id share once SOLIDWORKS has answered: warnings, missing and substituted files, the drawing left active.</summary>
+    DocumentOpenResult Opened(OpenOutcome outcome, string label, string field, string value, IReadOnlyList<string> stored, IOperationContext context)
+    {
         var warnings = SolidWorksCodes.LoadWarnings(outcome.Warnings).ToList();
         if (outcome.Document == null)
         {
             var errors = SolidWorksCodes.LoadErrors(outcome.Errors);
             throw new SwAgentException(ErrorCode.OperationFailed,
-                $"SOLIDWORKS did not open {path}: {string.Join(", ", errors.DefaultIfEmpty("no error reported"))}",
+                $"SOLIDWORKS did not open {label}: {string.Join(", ", errors.DefaultIfEmpty("no error reported"))}",
                 new JsonObject
                 {
-                    ["path"] = path,
+                    [field] = value,
                     ["errors"] = errors.Select(n => (object?)n).ToList(),
                     ["warnings"] = warnings.Select(n => (object?)n).ToList(),
                 });
@@ -250,40 +305,54 @@ public sealed class DocumentOpenOperation : Operation<DocumentOpenRequest, Docum
         var missing = used.Where(f => !File.Exists(f)).ToList();
         if (missing.Count > 0)
         {
-            context.Log.Warn($"document.open: {path} uses {missing.Count} file(s) that are not there: {string.Join(", ", missing)}");
+            context.Log.Warn($"document.open: {label} uses {missing.Count} file(s) that are not there: {string.Join(", ", missing)}");
             // SOLIDWORKS 2027 SP0 then asks, just after the open, to locate them (7.C live run; 2026 SP4 did not): cancelled,
             // so they stay missing as before.
-            if (_services.CancelMissingReferencesPrompt(path))
+            if (_services.CancelMissingReferencesPrompt(info.Path ?? label))
             {
                 warnings.Add(MissingReferencesPrompt.WarningName);
-                context.Log.Warn($"document.open: SOLIDWORKS asked to locate {path}'s missing files; the prompt was cancelled, so they stay missing");
+                context.Log.Warn($"document.open: SOLIDWORKS asked to locate {label}'s missing files; the prompt was cancelled, so they stay missing");
             }
         }
         var substituted = Substitutions.Find(stored, used);
-        foreach (var s in substituted) context.Log.Warn($"document.open: {path} names {s.Expected}, which is not there; SOLIDWORKS loaded {s.Loaded} instead");
+        foreach (var s in substituted) context.Log.Warn($"document.open: {label} names {s.Expected}, which is not there; SOLIDWORKS loaded {s.Loaded} instead");
         // Design 611: CADapter saw an older SOLIDWORKS leave one of a drawing's models active after opening it.
         if (info.Type == DocumentType.Drawing && !(_services.SolidWorks.ActiveDoc() is ISwDocument active && DocumentUse.Same(active, outcome.Document)))
         {
-            context.Log.Warn($"document.open: SOLIDWORKS left {_services.SolidWorks.ActiveDoc()?.Info().Title ?? "nothing"} active after opening {path}; activating the drawing");
+            context.Log.Warn($"document.open: SOLIDWORKS left {_services.SolidWorks.ActiveDoc()?.Info().Title ?? "nothing"} active after opening {label}; activating the drawing");
             outcome.Document.Activate();
         }
         return new DocumentOpenResult { Document = info, ReadOnly = outcome.Document.ReadOnly, Warnings = warnings, Missing = missing, Substituted = substituted };
     }
 
-    /// <summary>The file is open as the document reported, read-only when asked.</summary>
+    /// <summary>The file or item is open, with a window, read-only when asked (always, for an item this call loaded).</summary>
     protected override void Verify(DocumentOpenRequest request, DocumentOpenResult result, IOperationContext context)
     {
-        string path = Path.GetFullPath(request.Path!);
-        var doc = _services.SolidWorks.Documents().FirstOrDefault(d => d.Info().Path is string p && DocumentKeys.Same(Path.GetFullPath(p), path));
-        if (doc == null) throw new SwAgentException(ErrorCode.VerificationFailed, $"{path} is not open after document.open");
-        if (!doc.Info().Visible) throw new SwAgentException(ErrorCode.VerificationFailed, $"{path} is loaded but has no window after document.open");
-        if (request.ReadOnly == true && !result.AlreadyOpen && !doc.ReadOnly)
-            throw new SwAgentException(ErrorCode.VerificationFailed, $"{path} was asked to open read-only but is writable");
+        string what;
+        ISwDocument? doc;
+        bool readOnlyAsked;
+        if (request.PlmId != null)
+        {
+            what = "the 3DEXPERIENCE item " + request.PlmId;
+            doc = PlatformDocuments.Find(_services.SolidWorks, request.PlmId);
+            readOnlyAsked = !_itemLoadedBefore;
+        }
+        else
+        {
+            string path = Path.GetFullPath(request.Path!);
+            what = path;
+            doc = _services.SolidWorks.Documents().FirstOrDefault(d => d.Info().Path is string p && DocumentKeys.Same(Path.GetFullPath(p), path));
+            readOnlyAsked = request.ReadOnly == true;
+        }
+        if (doc == null) throw new SwAgentException(ErrorCode.VerificationFailed, $"{what} is not open after document.open");
+        if (!doc.Info().Visible) throw new SwAgentException(ErrorCode.VerificationFailed, $"{what} is loaded but has no window after document.open");
+        if (readOnlyAsked && !result.AlreadyOpen && !doc.ReadOnly)
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"{what} was asked to open read-only but is writable");
         if (doc.Info().Type == DocumentType.Drawing && !(_services.SolidWorks.ActiveDoc() is ISwDocument active && DocumentUse.Same(active, doc)))
         {
             throw new SwAgentException(ErrorCode.VerificationFailed,
-                $"{path} is open but {_services.SolidWorks.ActiveDoc()?.Info().Title ?? "no document"} is the active document, although the drawing was activated after opening",
-                new JsonObject { ["check"] = "active", ["document"] = path });
+                $"{what} is open but {_services.SolidWorks.ActiveDoc()?.Info().Title ?? "no document"} is the active document, although the drawing was activated after opening",
+                new JsonObject { ["check"] = "active", ["document"] = what });
         }
     }
 }
