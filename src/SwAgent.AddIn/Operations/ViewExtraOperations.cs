@@ -169,3 +169,125 @@ public sealed class ViewAuxiliaryOperation : DrawingChangeOperation<ViewAuxiliar
         result.View = Describe(doc, drawing, name);
     }
 }
+
+public sealed class ViewBreakOperation : DrawingChangeOperation<ViewBreakRequest, ViewBreakResult>
+{
+    public ViewBreakOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    string _view = "";
+    int _frame;
+    ViewTransform? _t;
+    SheetPoint _position = new SheetPoint();
+    SheetBox? _before;
+    Dictionary<string, double> _dimensions = new Dictionary<string, double>();
+
+    protected override string? DocumentOf(ViewBreakRequest request) => request.Document;
+
+    static Dictionary<string, double> Dimensions(ISwDrawing drawing, string sheet, string view) =>
+        drawing.Annotations(sheet, view).Where(a => a.Kind == AnnotationKind.Dimension && a.Value != null).ToDictionary(a => a.Name, a => a.Value!.Value);
+
+    protected override ViewBreakResult Change(ISwDocument doc, ISwDrawing drawing, ViewBreakRequest request, ModelTransaction tx, IOperationContext context)
+    {
+        _frame = ViewExtras.Recipe(ViewExtraKind.Break, "break");
+        _view = View(doc, drawing, request.View, "/view");
+        var facts = ViewExtras.Of(drawing, _view, "/view", "view.break breaks", ViewType.Model, ViewType.Projected, ViewType.Auxiliary);
+        if (facts.Broken)
+            throw ViewRequests.Invalid("/view", $"/view: {_view} is broken already, and a view takes one break here: take it out with view.set broken: false, then break it once across the wider band");
+        if (facts.Cropped)
+            throw ViewRequests.Invalid("/view", $"/view: {_view} is cropped, and a cropped view is not broken here: take the crop off with view.set cropped: false first");
+        var style = request.Style ?? BreakStyle.Straight;
+        ViewExtras.Option(request.GapMm != null, "gap_mm", "/gap_mm");
+        ViewExtras.Option(request.Style != null, WireNames.ForEnum(style), "/style");
+        if (request.GapMm is double g && !(g > 0 && g <= 100))
+            throw ViewRequests.Invalid("/gap_mm", FormattableString.Invariant($"/gap_mm: the gap is more than 0 and at most 100 sheet mm, not {g}"));
+        var model = drawing.ModelOf(_view) ?? throw ViewRequests.Invalid("/view", $"/view: {_view} shows no model that is loaded");
+        _t = drawing.Transform(_view) ?? throw new SwAgentException(ErrorCode.ApiError, $"SOLIDWORKS gives no transform for {_view}");
+        _position = facts.Position;
+        var box = model.BoundingBox(precise: true) ?? throw ViewRequests.Invalid("/view", $"/view: {_view}'s model gives no bounding box to place the band in");
+        var span = ViewExtrasGeometry.ModelSpan(_t, box, request.Orientation);
+        if (ViewExtrasGeometry.BandOutside(request.FromMm, request.ToMm, span) is string outside) throw ViewRequests.Invalid("/from_mm", $"/from_mm: {outside}");
+        _before = DrawingReader.Extents(drawing, facts) ?? throw ViewRequests.Invalid("/view", $"/view: {_view} draws nothing to break");
+        _dimensions = Dimensions(drawing, facts.Sheet, _view);
+        double gapBefore = drawing.BreakGap(_view);
+        var spec = new BreakSpec
+        {
+            Orientation = request.Orientation, FromMm = request.FromMm, ToMm = request.ToMm, Style = style, Frame = _frame,
+            GapRaw = request.GapMm is double gap ? ViewExtraRecipes.GapRaw(gap, _t.Scale) : (double?)null,
+        };
+        ViewCuts.Show(drawing, facts.Sheet);
+        context.Log.Info(FormattableString.Invariant($"view.break: {ViewExtraRecipes.Say(ViewExtraKind.Break, _frame)}; {_view} {WireNames.ForEnum(request.Orientation)} {request.FromMm}..{request.ToMm} mm, {WireNames.ForEnum(style)}, gap {(request.GapMm?.ToString() ?? "the view's")}"));
+        if (!drawing.Break(_view, spec))
+        {
+            throw new SwAgentException(ErrorCode.OperationFailed, FormattableString.Invariant($"SOLIDWORKS made no break in {_view} from {request.FromMm} to {request.ToMm} mm; nothing was left on the drawing"),
+                new JsonObject { ["view"] = _view });
+        }
+        tx.Edited(new ChangedItem { Name = _view, Property = "broken", Before = "false", After = FormattableString.Invariant($"{WireNames.ForEnum(request.Orientation)} {request.FromMm}..{request.ToMm} mm") }, () =>
+        {
+            bool unbroken = drawing.Unbreak(_view);
+            drawing.SetBreakGap(_view, gapBefore);
+            if (!unbroken || drawing.ReadView(_view)?.Broken != false)
+                throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not take the break out of {_view}");
+        });
+        return new ViewBreakResult { View = new ViewInfo { Name = _view, Sheet = facts.Sheet }, Orientation = request.Orientation, ModelUnsaved = model.Info().Dirty };
+    }
+
+    /// <summary>
+    /// Design 1142: the view reads broken with one break whose positions read back as the band and whose style and gap are
+    /// as asked; its dimensions keep their values. It draws as long as before less the band at its scale plus the gap, as
+    /// tall across, where SOLIDWORKS gives a broken view's drawing to read; 2027 does not (12.E's pass, plan deviation 7), so
+    /// there the length is the one it should draw.
+    /// </summary>
+    protected override void Check(ISwDocument doc, ISwDrawing drawing, ViewBreakRequest request, ViewBreakResult result)
+    {
+        var facts = drawing.ReadView(_view) ?? throw ViewCreateOperation.Failed(_view, "exists", "the view on its sheet", "no such view");
+        if (!facts.Broken) throw ViewCreateOperation.Failed(_view, "broken", "broken", "not broken");
+        var lines = drawing.BreakLines(_view);
+        if (lines.Count != 1) throw ViewCreateOperation.Failed(_view, "break_lines", "one break", $"{lines.Count}");
+        var line = lines[0];
+        var o = request.Orientation;
+        if (line.Orientation != ViewExtraRecipes.Lines(o))
+            throw ViewCreateOperation.Failed(_view, "orientation", WireNames.ForEnum(o), ViewExtraRecipes.OrientationOf(line.Orientation) is BreakOrientation read ? WireNames.ForEnum(read) : $"SOLIDWORKS orientation {line.Orientation}");
+        var style = request.Style ?? BreakStyle.Straight;
+        if (line.Style != ViewExtraRecipes.Style(style))
+            throw ViewCreateOperation.Failed(_view, "style", WireNames.ForEnum(style), ViewExtraRecipes.StyleOf(line.Style) is BreakStyle s ? WireNames.ForEnum(s) : $"SOLIDWORKS style {line.Style}");
+        var t = _t!;
+        // Read in the frame the positions were given in, through the transform and position the view had then (12.E's pass).
+        double a = ViewExtraRecipes.FromSolidWorks(_frame, line.Position1, t, o, _position);
+        double b = ViewExtraRecipes.FromSolidWorks(_frame, line.Position2, t, o, _position);
+        double from = Math.Min(a, b), to = Math.Max(a, b);
+        if (Math.Abs(from - request.FromMm) > ViewGeometry.PositionToleranceMm || Math.Abs(to - request.ToMm) > ViewGeometry.PositionToleranceMm)
+            throw ViewCreateOperation.Failed(_view, "band", FormattableString.Invariant($"{request.FromMm:0.###}..{request.ToMm:0.###} mm"), FormattableString.Invariant($"{from:0.###}..{to:0.###} mm"));
+        double gap = ViewExtraRecipes.GapMm(drawing.BreakGap(_view), t.Scale);
+        if (request.GapMm is double asked && Math.Abs(gap - asked) > ViewGeometry.PositionToleranceMm)
+            throw ViewCreateOperation.Failed(_view, "gap", FormattableString.Invariant($"{asked:0.###} mm"), FormattableString.Invariant($"{gap:0.###} mm"));
+        double band = (request.ToMm - request.FromMm) * t.Scale;
+        double expected = ViewExtrasGeometry.Along(_before!, o) - band + gap;
+        if (ViewExtraRecipes.BrokenViewDrawsReadable)
+        {
+            var after = DrawingReader.Extents(drawing, facts) ?? throw ViewCreateOperation.Failed(_view, "extents", "edges drawn", "nothing drawn");
+            if (ViewExtrasGeometry.BrokenMismatch(_before!, after, o, band, gap) is string why)
+                throw ViewCreateOperation.Failed(_view, "extents", FormattableString.Invariant($"{_before} less the {band:0.###} mm band plus the {gap:0.###} mm gap"), why);
+            expected = ViewExtrasGeometry.Along(after, o);
+        }
+        var now = Dimensions(drawing, facts.Sheet, _view);
+        foreach (var d in _dimensions)
+        {
+            if (!now.TryGetValue(d.Key, out double value) || Math.Abs(value - d.Value) > 0.001)
+                throw ViewCreateOperation.Failed(_view, "dimension", FormattableString.Invariant($"{d.Key} still {d.Value:0.###}"), now.ContainsKey(d.Key) ? FormattableString.Invariant($"{value:0.###}") : "gone");
+        }
+        var (sheetFrom, sheetTo) = ViewExtrasGeometry.BandOnSheet(t, o, request.FromMm, request.ToMm);
+        result.FromMm = from;
+        result.ToMm = to;
+        result.SheetFromMm = sheetFrom;
+        result.SheetToMm = sheetTo;
+        result.Style = ViewExtraRecipes.StyleOf(line.Style) ?? style;
+        result.GapMm = gap;
+        result.LengthBeforeMm = ViewExtrasGeometry.Along(_before!, o);
+        result.LengthAfterMm = expected;
+        result.Dimensions = _dimensions.Select(d => FormattableString.Invariant($"{d.Key} {now[d.Key]:0.###}")).ToList();
+        result.View = Describe(doc, drawing, _view);
+    }
+}
