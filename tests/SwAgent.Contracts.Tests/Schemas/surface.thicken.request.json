@@ -1,6 +1,6 @@
 {
   "type": "object",
-  "description": "Thickens a surface body into solid, to one side, the other or both; or, for a closed surface, fills the volume it encloses. The solid is new, or merged into a solid it touches. Lengths in mm. Checked: the feature exists as a thicken, rebuilds without error, and has faces; the part's solid volume grew: by the surface's area × the thickness for a surface of planes, to 1e-6 relative; within area × thickness × (1 ± thickness / (2 × its smallest radius)) for planes and cylinders; otherwise by a volume that is reported; enclosed, a new solid has the surface's area, to 1e-6 relative. The solid it adds must not overlap the part's solids. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "description": "Thickens a surface body into solid, to one side, the other or both; or, for a closed surface, fills the volume it encloses. The solid is new, or merged into a solid it touches. Lengths in mm. Checked: the feature exists as a thicken, rebuilds without error, and has faces; the part's solid volume grew: by the surface's area × the thickness (twice that for both sides) for a surface of planes, to 1e-6 relative; within area × thickness × (1 ± thickness / (2 × its smallest radius)) for planes and cylinders; otherwise by a volume that is reported; enclosed, a new solid has the surface's area, to 1e-6 relative. The solid it adds must not overlap the part's solids. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
   "properties": {
     "document": {
       "type": "string",
@@ -12,7 +12,7 @@
     },
     "thickness_mm": {
       "type": "number",
-      "description": "How thick, mm: more than 0. Required unless form_solid_from_enclosed."
+      "description": "How thick, mm, on each side it grows to: more than 0. Required unless form_solid_from_enclosed."
     },
     "side": {
       "type": "string",
@@ -21,7 +21,7 @@
         "other",
         "both"
       ],
-      "description": "one (the default), other or both: which side of the surface the solid grows on."
+      "description": "one (the default), other or both (thickness_mm to each side): which side of the surface the solid grows on."
     },
     "form_solid_from_enclosed": {
       "type": "boolean",

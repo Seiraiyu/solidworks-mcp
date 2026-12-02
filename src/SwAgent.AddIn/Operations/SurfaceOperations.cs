@@ -17,8 +17,7 @@ public static class SurfaceFacts
     public const string LoftType = "BlendRefSurface";
     public const string PlanarType = "PlanarSurface";
 
-    // Plan 11.E's surface edits, as SOLIDWORKS has named them; plan 11.E's diagnostic pass (Task 9) reads them on 2027
-    // and Task 10 corrects any that differ.
+    // Plan 11.E's surface edits, as plan 11.E's diagnostic pass (Task 9) read them on 2027.
     public const string OffsetType = "OffsetRefSurface";
     public const string KnitType = "SewRefSurface";
     public const string TrimType = "TrimRefSurface";
@@ -808,10 +807,10 @@ public sealed class SurfaceFillOperation : SurfaceOperation<SurfaceFillRequest>
 public sealed class SurfaceThickenOperation : SurfaceOperation<SurfaceThickenRequest>
 {
     /// <summary>
-    /// How many thicknesses a thicken to both sides adds. [MEASURED in plan 11.E's Task 9: 1 when SOLIDWORKS splits the
-    /// thickness between the sides, 2 when it adds it to each.]
+    /// How many thicknesses a thicken to both sides adds: 2, the thickness to each side (plan 11.E's diagnostic pass,
+    /// run 20261202-132124-324: 2 mm both ways of 1600 mm² made 6400 mm³).
     /// </summary>
-    public const double BothSidesFactor = 1;
+    public const double BothSidesFactor = 2;
 
     BodyFacts? _body;
     bool _enclosed;

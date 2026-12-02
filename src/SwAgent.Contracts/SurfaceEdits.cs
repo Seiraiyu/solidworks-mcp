@@ -95,7 +95,7 @@ public sealed class SurfaceFillRequest
 }
 
 [Operation("surface.thicken", typeof(FeatureResult))]
-[Description("Thickens a surface body into solid, to one side, the other or both; or, for a closed surface, fills the volume it encloses. The solid is new, or merged into a solid it touches. Lengths in mm. Checked: the feature exists as a thicken, rebuilds without error, and has faces; the part's solid volume grew: by the surface's area × the thickness for a surface of planes, to 1e-6 relative; within area × thickness × (1 ± thickness / (2 × its smallest radius)) for planes and cylinders; otherwise by a volume that is reported; enclosed, a new solid has the surface's area, to 1e-6 relative. The solid it adds must not overlap the part's solids. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
+[Description("Thickens a surface body into solid, to one side, the other or both; or, for a closed surface, fills the volume it encloses. The solid is new, or merged into a solid it touches. Lengths in mm. Checked: the feature exists as a thicken, rebuilds without error, and has faces; the part's solid volume grew: by the surface's area × the thickness (twice that for both sides) for a surface of planes, to 1e-6 relative; within area × thickness × (1 ± thickness / (2 × its smallest radius)) for planes and cylinders; otherwise by a volume that is reported; enclosed, a new solid has the surface's area, to 1e-6 relative. The solid it adds must not overlap the part's solids. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
 public sealed class SurfaceThickenRequest
 {
     [Description("The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
@@ -105,10 +105,10 @@ public sealed class SurfaceThickenRequest
     [Description("The surface body to thicken: its reference or its name as body.list gives it.")]
     public string Body { get; set; } = "";
 
-    [Description("How thick, mm: more than 0. Required unless form_solid_from_enclosed.")]
+    [Description("How thick, mm, on each side it grows to: more than 0. Required unless form_solid_from_enclosed.")]
     public double? ThicknessMm { get; set; }
 
-    [Description("one (the default), other or both: which side of the surface the solid grows on.")]
+    [Description("one (the default), other or both (thickness_mm to each side): which side of the surface the solid grows on.")]
     public ThickenSide? Side { get; set; }
 
     [Description("Fill the volume a closed surface body (no open edges) encloses instead of thickening it; then no thickness_mm or side. Default false.")]
