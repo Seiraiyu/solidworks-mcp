@@ -80,6 +80,18 @@ function New-Block([string] $Path, [double] $X, [double] $Y, [double] $Z) {
 
 function Open-Documents { return @((Invoke-Addin 'addin.state').documents | ForEach-Object { if ($_.path) { $_.path } else { "(unsaved) $($_.title)" } }) }
 
+# Close everything open. A component loaded only because an assembly uses it has no window and refuses to close on its
+# own; it goes when its assembly does, so try each document and repeat until nothing is left.
+function Close-AllDocuments {
+    for ($pass = 0; $pass -lt 4; $pass++) {
+        $open = @((Invoke-Addin 'addin.state').documents | ForEach-Object { if ($_.path) { $_.path } else { $_.title } })
+        if ($open.Count -eq 0) { return }
+        foreach ($d in $open) { $null = Send-Request 'document.close' @{ document = $d; discard = $true } }
+    }
+    $left = @(Open-Documents)
+    if ($left.Count -gt 0) { throw "documents still open after closing: $($left -join ', ')" }
+}
+
 $hello = Invoke-Addin 'session.hello' @{ protocol_version = 30; client_version = 'reference-probe-10c' }
 # The registered add-in is whichever build ran last; the probe needs only operations every add-in from protocol 30 on has.
 if ([int]$hello.protocol_version -lt 30) { Write-Host "REFUSED: the registered add-in speaks protocol $($hello.protocol_version); the probe needs 30 or later"; exit 3 }
@@ -114,7 +126,7 @@ $null = Invoke-Addin 'document.new' @{ type = 'assembly'; path = $asm }
 $null = Invoke-Addin 'assembly.insert' @{ document = $asm; path = $p }
 $null = Invoke-Addin 'document.save' @{ document = $asm }
 Set-Content -Path $broken -Value 'not a SOLIDWORKS file' -Encoding ascii
-foreach ($d in Open-Documents) { $null = Invoke-Addin 'document.close' @{ document = $d; discard = $true } }
+Close-AllDocuments
 Note 'fixtures' @{ root = $root; open_after_close = @(Open-Documents) }
 
 # 1. Closed files: GetDocumentDependencies2 in every combination, VersionHistory, and whether either opens anything.
@@ -173,7 +185,7 @@ Note 'open asm substituted' @{ missing = $opened.missing; substituted = $opened.
 $null = Measure-Call 'doc deps2 asm substituted search=false' 'document' 'GetDependencies2' @($false, $false, $false) $asm
 $null = Measure-Call 'doc deps2 asm substituted search=true' 'document' 'GetDependencies2' @($false, $true, $false) $asm
 $null = Measure-Call 'app deps2 of open asm substituted' 'app' 'GetDocumentDependencies2' @($asm, $false, $false, $false)
-foreach ($d in Open-Documents) { $null = Invoke-Addin 'document.close' @{ document = $d; discard = $true } }
+Close-AllDocuments
 
 # 4. Time per file: GetDocumentDependencies2 (no traverse, no search) and VersionHistory over copies on disk.
 foreach ($kind in @(@{ name = 'sub'; from = $sub; ext = '.SLDASM' }, @{ name = 'plate'; from = $plate; ext = '.SLDPRT' })) {
