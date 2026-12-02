@@ -40,6 +40,7 @@ It offers these tools:
 - Drawings: `sw_drawing_read` reads a drawing as a drafter does; `sw_sheet_add`, `sw_sheet_set`, `sw_sheet_activate` and `sw_sheet_delete` manage its sheets; `sw_view_create`, `sw_view_project`, `sw_view_section`, `sw_view_detail`, `sw_view_flat_pattern`, `sw_view_set` and `sw_view_delete` place and change views, and `sw_view_entities` lists what a view shows; `sw_annotation_import`, `sw_annotation_dimension`, `sw_annotation_note`, `sw_annotation_centre_marks`, `sw_annotation_centre_lines`, `sw_annotation_datum`, `sw_annotation_gtol`, `sw_annotation_balloons`, `sw_annotation_list`, `sw_annotation_set` and `sw_annotation_delete` annotate it; `sw_table_bom`, `sw_table_read` and `sw_table_delete` make and read bills of materials; `sw_property_set` fills the title block through the drawing's custom properties (`sw_drawing_properties` still does, and is deprecated); and `sw_export_drawing` writes its sheets as PDF, DXF or DWG. See **Drawings**.
 - `sw_document_screenshot` takes a PNG picture of a part, an assembly or a drawing sheet and returns it to the agent as an image, so it can see what it built. See **Screenshots**.
 - `sw_file_import` imports a STEP or IGES file as a new part or assembly, and `sw_sketch_import_dxf` brings a DXF profile into a sketch; each is checked against what the file holds. See **Import**.
+- `sw_file_references` lists the files a document or a file on disk uses, each found, substituted or missing, and `sw_file_where_used` finds the assemblies, drawings and parts in given folders that use a file. Both only read. See **References and where-used**.
 - `sw_api_call`, the escape hatch, calls any member of SOLIDWORKS' API the other tools do not cover yet. It can be turned off (see **The escape hatch**).
 
 There is one tool per add-in operation, named `sw_` and the operation with underscores (`document.save_as` is `sw_document_save_as`).
@@ -343,6 +344,38 @@ Errors: `platform_unavailable` (exit 23) when SOLIDWORKS is offline or has no pl
 - Checked against swmcp's own reading of the DXF: the sketch is on the plane or face asked; its lines, arcs and circles are as many as the DXF's (a polyline counts as its segments) and their extents equal the DXF's within 0.01 mm. Splines and ellipses are counted, not compared, since SOLIDWORKS may refit them; text, dimensions, hatches and points are reported as skipped. The result gives the closed contours, which is what an extrude needs.
 - It is a model change: it waits while you edit a sketch or have a command open, and on any failure the new sketch is deleted. DWG and binary DXF are refused (they cannot be read to check them).
 
+### References and where-used
+
+`sw_file_references` lists the files a document uses: an open document (`document`, or the active one) or a `.SLDPRT`, `.SLDASM` or `.SLDDRW` on disk (`path`), which is read without opening it. Each reference gives:
+
+- `kind`: `component` (an assembly's), `drawing_model` (a drawing's), or `external` (a derived, base, mirrored or split part, an inserted part, an in-context reference);
+- `stored`, the path the document stores, and `resolved`, where SOLIDWORKS finds it now;
+- `state`: `found` (at the stored path), `substituted` (SOLIDWORKS loads another file of the same name in its place, by its search rules: for example one beside the assembly), `missing` (nowhere), or `unsaved` (a document open in this session that has never been saved, such as an imported assembly's part, named by its title: the path SOLIDWORKS reports for it is not to be trusted);
+- `loaded`, `dirty` and `read_only` for a file open in this session;
+- for an external reference of an open document, the feature that holds it, its status (`in_context`, `out_of_context`, `locked`, `broken`, `dangling`) and its configuration. A file on disk lists its derived and base parts but not those details (`external_note` says so): open it for them;
+- `level` and `used_by`: with `nested` (the default), the references of references follow, level 2 and down.
+
+An open document is read in memory, against what its file stores, so a component SOLIDWORKS substituted when it opened shows as substituted. Checked: every found and substituted file is on disk and every missing one is not; an open assembly's components are the files `sw_assembly_components` names, and an open drawing's models those `sw_drawing_read` names. Reading a file on disk opens nothing.
+
+`sw_file_where_used` finds the assemblies, drawings and parts under `folders` (default: the file's own folder; `recursive` for their subfolders) that use the file at `path`:
+
+- Open documents in those folders are read first, in memory, so their unsaved changes count; then every `.SLDASM`, `.SLDDRW` and `.SLDPRT` (assemblies first, then drawings, then parts), each read without opening it.
+- Each user gives its `file`, the path it `stored`, `match` (`stored_path`, or `same_name`: another path with this file name, which SOLIDWORKS would load this file for if that path were missing), and `via` (`direct`, or `through` another scanned file, with the `chain` down to the file).
+- It never times out. It stops at `max_files` (default 1000, at most 10 000) or at 80% of the deadline, whichever comes first, and answers with what it found, `complete: false`, `stopped_by`, and how many files it read and did not reach. On SOLIDWORKS 2027 SP0 a file takes about 20 ms to read (`ms_per_file` gives the scan's own figure), so 5000 files take about 100 s against the default deadline of 120 s: give a longer deadline, or a smaller folder, for more.
+- A file it cannot read (damaged, locked by another program, not a SOLIDWORKS file) is listed under `unreadable` with the reason, and the scan goes on.
+- Checked: the file is there, and every user, read again, still names the next file of its chain.
+
+Both only read. Changing references (pointing a component or a view at another file, renaming or moving files with their references) is not in this release, and Pack and Go and PDM where-used are not either.
+
+#### What model I/O does not cover
+
+Screenshots, imports and references (`sw_document_screenshot`, `sw_file_import`, `sw_sketch_import_dxf`, `sw_file_references`, `sw_file_where_used`) leave these out:
+
+- renders (RealView, PhotoView 360, Visualize), perspective and section views, backgrounds, lighting and animation; a picture of a drawing view alone;
+- importing into an existing part, keeping a 3D Interconnect link, formats other than STEP, IGES and DXF (DWG included), repairing imported geometry, and DXF as a new drawing or by layer;
+- changing references, Pack and Go, and PDM where-used; the external references of a file on disk come without their feature, status or configuration, and an in-context reference of a closed assembly is listed as a component;
+- telling a file saved by a newer SOLIDWORKS from a damaged one: both are `unreadable`.
+
 ### The escape hatch
 
 `sw_api_call` calls a member of SOLIDWORKS' API by late binding, for what the other tools do not cover yet.
@@ -493,7 +526,7 @@ Logs are in `%LOCALAPPDATA%\solidworks-mcp\logs\` and are kept 14 days:
 
 ## Upgrading and uninstalling
 
-To upgrade, install the new release the same way. Its `swmcp.exe` is in a new version folder, so run `claude mcp remove --scope user solidworks` and then the `claude_code` line it prints. The add-in speaks protocol version 27, and a SOLIDWORKS that still has an older add-in loaded answers `addin_incompatible`. Close SOLIDWORKS and start it again from the 3DEXPERIENCE dashboard, and the next call loads the new add-in. The earlier version's folder stays until you uninstall.
+To upgrade, install the new release the same way. Its `swmcp.exe` is in a new version folder, so run `claude mcp remove --scope user solidworks` and then the `claude_code` line it prints. The add-in and `swmcp.exe` of one release speak the same protocol version (each release's CHANGELOG entry names it), and a SOLIDWORKS that still has an older add-in loaded answers `addin_incompatible`. Close SOLIDWORKS and start it again from the 3DEXPERIENCE dashboard, and the next call loads the new add-in. The earlier version's folder stays until you uninstall.
 
 ```powershell
 & "$app\swmcp.exe" uninstall
@@ -517,6 +550,7 @@ In your running SOLIDWORKS, an agent can:
 - export drawings as PDF, DXF and DWG, each file checked on disk;
 - see a part, an assembly or a drawing sheet as a picture, with chosen entities highlighted (`sw_document_screenshot`);
 - import STEP and IGES files as native parts and assemblies, and DXF profiles into sketches, each checked against the file (see **Import**);
+- list the files a document or a file on disk uses, found, substituted or missing, and find which assemblies, drawings and parts in given folders use a file (see **References and where-used**);
 - open 3DEXPERIENCE items read-only by their PLM id, and export them to a local folder as native files with every document they use (see **3DEXPERIENCE**);
 - see what you have selected;
 - reach the rest of SOLIDWORKS' API through `sw_api_call`.
@@ -714,7 +748,7 @@ Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-model-data-suite
 
 #### Model I/O suite
 
-`ModelIoSuite` makes the same 60 x 40 x 20 mm block with its Ø10 mm hole, an assembly of two of them and an A3 drawing of the block, and pictures each with `sw_document_screenshot`: the block isometric into the screenshots folder, front in wireframe at 400 x 300 to a path (refused a second time without `overwrite`), from your current view, with the hole's cut highlighted (the selection must come back empty), the assembly, and the drawing's sheet while the block stays the active document. Every PNG is read back by the suite as well as by the add-in, and a zoomed one must not run off either side. Case 8 calls the tool through the MCP server and expects an `image/png` block holding the file's bytes. Case 9 reports the smallest share of non-background pixels and the smallest span seen, for the models and for the sheet apart, which is what `PictureFile`'s blank thresholds (the models' and the drawings') are set below, and which pictures were re-centred. Cases 10 to 19 import: the block written as STEP by `sw_export_part` and imported back must have the block's volume and box; its IGES (written through `sw_api_call`) must come back as one solid; the same STEP with its length unit made inches must come in 25.4 times bigger; the assembly's STEP must come back as an assembly of two, which `sw_document_save_as` refuses until its parts are saved; and imports with `save_as` are saved where asked, an assembly's parts first, a second one into the same folder refused. A DXF plate (a rectangle, a hole and a slot) comes in on Front with its counts, extents and three closed contours, and extrudes to the plate's volume; the inch DXF comes in on the plate's face at an origin, and one without units is refused until `units` is given. The import preferences must read the same before and after every import, and no dialog may be left open. It never ends SOLIDWORKS, and stops if any document it did not create is open:
+`ModelIoSuite` makes the same 60 x 40 x 20 mm block with its Ø10 mm hole, an assembly of two of them and an A3 drawing of the block, and pictures each with `sw_document_screenshot`: the block isometric into the screenshots folder, front in wireframe at 400 x 300 to a path (refused a second time without `overwrite`), from your current view, with the hole's cut highlighted (the selection must come back empty), the assembly, and the drawing's sheet while the block stays the active document. Every PNG is read back by the suite as well as by the add-in, and a zoomed one must not run off either side. Case 8 calls the tool through the MCP server and expects an `image/png` block holding the file's bytes. Case 9 reports the smallest share of non-background pixels and the smallest span seen, for the models and for the sheet apart, which is what `PictureFile`'s blank thresholds (the models' and the drawings') are set below, and which pictures were re-centred. Cases 10 to 19 import: the block written as STEP by `sw_export_part` and imported back must have the block's volume and box; its IGES (written through `sw_api_call`) must come back as one solid; the same STEP with its length unit made inches must come in 25.4 times bigger; the assembly's STEP must come back as an assembly of two, which `sw_document_save_as` refuses until its parts are saved; and imports with `save_as` are saved where asked, an assembly's parts first, a second one into the same folder refused. A DXF plate (a rectangle, a hole and a slot) comes in on Front with its counts, extents and three closed contours, and extrudes to the plate's volume; the inch DXF comes in on the plate's face at an origin, and one without units is refused until `units` is given. The import preferences must read the same before and after every import, and no dialog may be left open. Cases 20 to 27 make their own files in `refs\` (a plate, an assembly of it, an assembly of that, a drawing of the plate, a part derived from it, and an assembly whose part sits in a subfolder) and close them: `sw_file_references` must read the closed top assembly by level without opening it, the open assembly's and drawing's files as `sw_assembly_components` and `sw_drawing_read` name them, and the derived part's plate as external; the subfolder's part renamed away must be missing, and moved beside the assembly substituted. `sw_file_where_used` must find the plate's three direct users and the top assembly through the sub-assembly, a part by its file name, and a text file named `.SLDASM` as unreadable; over 1000 copies of the sub-assembly it must stop at `max_files` with `complete: false`, then read them all and report its time per file. It never ends SOLIDWORKS, and stops if any document it did not create is open:
 
 ```powershell
 $env:SWMCP_LIVE = "1"
