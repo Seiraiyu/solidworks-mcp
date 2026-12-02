@@ -422,6 +422,101 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
     }
 
     /// <summary>
+    /// The selections tried for each kind, in order: one mark per group, and whether the groups are selected in reverse.
+    /// The help that would say which AddMate5 wants could not be read when 12.A was planned, and an attempt SOLIDWORKS
+    /// refuses makes nothing, so trying is safe; 12.A's live run records the recipe that worked and pins it here.
+    /// </summary>
+    static readonly Dictionary<MateKind, (int[] Marks, bool Reversed)[]> AdvancedRecipes = new Dictionary<MateKind, (int[], bool)[]>
+    {
+        [MateKind.Symmetric] = new[] { (new[] { 1, 2 }, false), (new[] { 0, 0 }, false), (new[] { 0, 0 }, true) },
+        [MateKind.Width] = new[] { (new[] { 1, 2 }, false), (new[] { 0, 0 }, false), (new[] { 2, 1 }, false) },
+        [MateKind.ProfileCenter] = new[] { (new[] { 0 }, false), (new[] { 1 }, false) },
+    };
+
+    public object? AddAdvancedMate(AdvancedMateSpec spec, out string? error, out string recipe)
+    {
+        error = null;
+        var tried = new List<string>();
+        foreach (var (marks, reversed) in AdvancedRecipes[spec.Kind])
+        {
+            string how = $"marks {string.Join("/", marks)}{(reversed ? ", groups reversed" : "")}";
+            int before = Mates().Count, status = (int)swAddMateError_e.swAddMateError_ErrorUknown;
+            _doc.ClearSelection2(true);
+            try
+            {
+                var order = Enumerable.Range(0, spec.Groups.Count).ToList();
+                if (reversed) order.Reverse();
+                foreach (int g in order)
+                {
+                    foreach (var entity in spec.Groups[g])
+                    {
+                        if (!SelectWithMark(entity, marks[Math.Min(g, marks.Length - 1)]))
+                            throw new SwAgentException(ErrorCode.ApiError, $"SOLIDWORKS would not select a {entity.GetType().Name} for the {WireNames.ForEnum(spec.Kind)} mate");
+                    }
+                }
+                double distance = (spec.DistanceMm ?? 0) / Mm;
+                _asm.AddMate5(SolidWorksCodes.MateType(spec.Kind), SolidWorksCodes.Align(spec.Alignment ?? MateAlignment.Closest), spec.Flip,
+                    distance, distance, distance, 1, 1, 0, 0, 0, false, spec.LockRotation, SolidWorksCodes.WidthOption(spec.Option ?? WidthOption.Centred), out status);
+            }
+            finally
+            {
+                _doc.ClearSelection2(true);
+            }
+            var all = Mates();
+            if (all.Count > before)
+            {
+                var made = (IFeature)all[all.Count - 1];
+                if (spec.Name != null) made.Name = spec.Name;
+                if (status != (int)swAddMateError_e.swAddMateError_NoError) error = SolidWorksCodes.AddMateError(status);
+                ApplyValues(made, spec);
+                tried.Add(how + " (made)");
+                recipe = string.Join("; ", tried);
+                return made;
+            }
+            tried.Add($"{how}: {SolidWorksCodes.AddMateError(status)}");
+        }
+        recipe = string.Join("; ", tried);
+        error = "SOLIDWORKS took none of the selections tried: " + recipe;
+        return null;
+    }
+
+    bool SelectWithMark(object entity, int mark)
+    {
+        SelectData? data = (_doc.SelectionManager as ISelectionMgr)?.CreateSelectData();
+        if (data != null) data.Mark = mark;
+        return entity switch
+        {
+            IComponent2 c => c.Select4(true, data, false),
+            IFeature f => f.Select2(true, mark),
+            IEntity e => e.Select4(true, data),
+            _ => false,
+        };
+    }
+
+    /// <summary>The values AddMate5 takes no argument for, set through the definition's scalar setters (no selection is set).</summary>
+    void ApplyValues(IFeature made, AdvancedMateSpec spec)
+    {
+        object data = made.GetDefinition();
+        switch (data)
+        {
+            case IWidthMateFeatureData w when spec.Option == WidthOption.Distance || spec.Option == WidthOption.Percent:
+                w.ConstraintType = SolidWorksCodes.WidthOption(spec.Option!.Value);
+                if (spec.Option == WidthOption.Distance) w.DistanceFromEnd = (spec.DistanceMm ?? 0) / Mm;
+                else w.PercentDistanceFromEnd = (spec.Percent ?? 0) / 100;
+                break;
+            case IProfileCenterMateFeatureData p:
+                p.OffsetDistance = (spec.DistanceMm ?? 0) / Mm;
+                p.LockRotation = spec.LockRotation;
+                p.FlipDimension = spec.Flip;
+                break;
+            default:
+                return;
+        }
+        made.ModifyDefinition(data, _doc, null);
+        _doc.EditRebuild3();
+    }
+
+    /// <summary>
     /// Sets a distance or angle mate's limits through its definition (IsAdvancedMate, Minimum/Maximum): scalar setters,
     /// no selection. Called after AddMate5, which takes the limits as arguments but may make a plain mate; EditMate sets
     /// them the same way in its own definition.

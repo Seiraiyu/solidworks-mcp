@@ -93,6 +93,32 @@ sealed partial class FakeAssembly
         return entity;
     }
 
+    /// <summary>What AddAdvancedMate reports as the recipe SOLIDWORKS took.</summary>
+    public string AdvancedRecipe { get; set; } = "fake";
+
+    public object? AddAdvancedMate(AdvancedMateSpec spec, out string? error, out string recipe)
+    {
+        Calls.Add($"mate {WireNames.ForEnum(spec.Kind)}");
+        _doc.ClearSelection();
+        recipe = AdvancedRecipe;
+        error = AddMateError;
+        if (error != null && !AddMateKeepsMate) return null;
+        string name = spec.Name ?? spec.Kind.ToString() + ++_mateCount;
+        var entity = _doc.Add(ReferenceKind.Mate, new EntityInfo { Name = name, Geometry = GeometryType.Other });
+        var facts = new MateFacts
+        {
+            Name = name, Kind = spec.Kind, SolidWorksType = "swMate" + spec.Kind.ToString().ToUpperInvariant(),
+            Option = spec.Kind == MateKind.Width ? spec.Option ?? WidthOption.Centred : (WidthOption?)null,
+            DistanceMm = spec.DistanceMm, Percent = spec.Percent, LockRotation = spec.Kind == MateKind.ProfileCenter ? spec.LockRotation : (bool?)null,
+        };
+        var mate = new FakeMate(entity, facts, spec.Groups.SelectMany(g => g).Cast<FakeEntity>().ToList());
+        MateItems.Add(mate);
+        MateNames.Add(name);
+        foreach (var c in Joined(mate)) c.Mates.Add(name);
+        OnMate?.Invoke(this, mate);
+        return entity;
+    }
+
     IEnumerable<FakeComponent> Joined(FakeMate m) =>
         m.Sides.Select(s => s.Kind == ReferenceKind.Component ? Of(s) : s.Component).Where(c => c != null).Select(c => c!).Distinct();
 

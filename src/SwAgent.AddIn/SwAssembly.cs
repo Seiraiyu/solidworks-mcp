@@ -115,6 +115,13 @@ public interface ISwAssembly
     /// </summary>
     object? AddMate(MateSpec spec, out string? error);
 
+    /// <summary>
+    /// Makes an advanced mate by selection and IAssemblyDoc.AddMate5 (never CreateMate's object-array setters): each group
+    /// of entities is selected with its mark, the groups in order. Null when SOLIDWORKS made nothing; error is its
+    /// swAddMateError_e name when it reported one; recipe says which selection SOLIDWORKS took (or every one it refused).
+    /// </summary>
+    object? AddAdvancedMate(AdvancedMateSpec spec, out string? error, out string recipe);
+
     /// <summary>Gives a mate the alignment, flip and value of <paramref name="spec"/>, in place; false when SOLIDWORKS refused.</summary>
     bool EditMate(object mate, MateSpec spec);
 
@@ -224,6 +231,30 @@ public sealed class DragOutcome
     public bool Moved { get; }
 
     public string How { get; }
+}
+
+/// <summary>An advanced mate to make: its kind, the entities to select in groups, and its values.</summary>
+public sealed class AdvancedMateSpec
+{
+    public MateKind Kind { get; set; }
+
+    /// <summary>symmetric: {the two entities}, {the plane}; width: {the width faces}, {the tab}; profile centre: {the two profiles}.</summary>
+    public IReadOnlyList<IReadOnlyList<object>> Groups { get; set; } = System.Array.Empty<IReadOnlyList<object>>();
+
+    public MateAlignment? Alignment { get; set; }
+
+    public bool Flip { get; set; }
+
+    /// <summary>A width mate's distance from its first width face, or a profile-centre mate's offset, mm.</summary>
+    public double? DistanceMm { get; set; }
+
+    public WidthOption? Option { get; set; }
+
+    public double? Percent { get; set; }
+
+    public bool LockRotation { get; set; }
+
+    public string? Name { get; set; }
 }
 
 /// <summary>A mate to make, or the values to give one.</summary>
