@@ -133,7 +133,10 @@ static class Imports
             doc.BodyCheckList.Add(new BodyCheck($"Imported{i}", i <= solids, 0));
         }
         doc.MassProperties = new ModelMassResult { VolumeMm3 = solids == 0 ? 0 : volumeMm3 };
-        doc.QuickBox = solids == 0 ? null : new Box3 { Min = new Point3(0, 0, 0), Max = new Point3(60, 40, 20) };
+        // 10.B live run, SOLIDWORKS 2027 SP0: right after an import the quick box is empty (0, 0, 0 to 0, 0, 0); only the
+        // exact box, from extreme points, is the part's.
+        doc.QuickBox = solids == 0 ? null : new Box3 { Min = new Point3(0, 0, 0), Max = new Point3(0, 0, 0) };
+        doc.ExactBox = solids == 0 ? null : new Box3 { Min = new Point3(0, 0, 0), Max = new Point3(60, 40, 20) };
         return doc;
     }
 

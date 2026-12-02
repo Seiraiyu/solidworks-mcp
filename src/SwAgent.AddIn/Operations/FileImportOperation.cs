@@ -334,11 +334,12 @@ public sealed class FileImportOperation : Operation<FileImportRequest, FileImpor
         }
         foreach (var (owner, body) in bodies.Where(b => b.Body.Faults > 0))
             result.Warnings.Add($"{owner}/{body.Name} has {body.Faults} faults (IBody2.Check3); the geometry is the file's");
-        result.Box = result.SolidBodies == 0 ? null : doc.BoundingBox(false);
+        // The exact box: right after an import SOLIDWORKS 2027 SP0's quick box is empty, 0, 0, 0 to 0, 0, 0 (10.B live run).
+        result.Box = result.SolidBodies == 0 ? null : doc.BoundingBox(true);
         if (expected.Type == DocumentType.Part && expected.VerticesMm is Box3 vertices && result.Box is Box3 box)
         {
             // The scale check (10.B live run): a file whose unit SOLIDWORKS did not take comes in 25.4 times too small or
-            // big. The part's box (the quick box, never smaller than the part) must hold every vertex of the file.
+            // big. The part's exact box must hold every vertex of the file.
             double size = Math.Max(vertices.Max.X - vertices.Min.X, Math.Max(vertices.Max.Y - vertices.Min.Y, vertices.Max.Z - vertices.Min.Z));
             double tolerance = 0.01 + 1e-6 * size;
             bool holds = box.Min.X <= vertices.Min.X + tolerance && box.Min.Y <= vertices.Min.Y + tolerance && box.Min.Z <= vertices.Min.Z + tolerance
