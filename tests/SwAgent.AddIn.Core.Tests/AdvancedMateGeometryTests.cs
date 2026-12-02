@@ -48,49 +48,6 @@ public class AdvancedMateGeometryTests
         Assert.Null(AdvancedMateGeometry.SymmetricRefusal(Vertex(0, 0, 0), Vertex(1, 0, 0), Right));
     }
 
-    // Width faces at x = 10 and x = 40; a 10 mm tab.
-    static readonly EntityInfo[] Gap = { Face(10, 0, 0, 1, 0, 0), Face(40, 0, 0, -1, 0, 0) };
-
-    [Fact]
-    public void A_centred_tab_has_its_mid_plane_at_25()
-    {
-        var tab = new[] { Face(20, 0, 0, -1, 0, 0), Face(30, 0, 0, 1, 0, 0) };
-        Assert.Equal(0, AdvancedMateGeometry.Width(Gap, tab, WidthOption.Centred, null, null).Single().Measured, 9);
-        Assert.Equal(1, AdvancedMateGeometry.Width(Gap, new[] { Face(21, 0, 0, -1, 0, 0), Face(31, 0, 0, 1, 0, 0) }, WidthOption.Centred, null, null).Single().Measured, 9);
-    }
-
-    [Fact]
-    public void A_distance_is_from_the_first_width_face_to_the_nearer_tab_face()
-    {
-        var tab = new[] { Face(14, 0, 0, -1, 0, 0), Face(24, 0, 0, 1, 0, 0) };
-        var m = AdvancedMateGeometry.Width(Gap, tab, WidthOption.Distance, 4, null).Single();
-        Assert.Equal((4.0, 4.0), (m.Expected, m.Measured));
-    }
-
-    [Fact]
-    public void A_percent_is_of_the_free_travel()
-    {
-        // Travel 30 - 10 = 20 mm; 25% is 5 mm from the first width face.
-        var tab = new[] { Face(15, 0, 0, -1, 0, 0), Face(25, 0, 0, 1, 0, 0) };
-        var m = AdvancedMateGeometry.Width(Gap, tab, WidthOption.Percent, null, 25).Single();
-        Assert.Equal(5, m.Expected, 9);
-        Assert.Equal(5, m.Measured, 9);
-    }
-
-    [Fact]
-    public void A_cylindrical_tab_is_centred_by_its_axis()
-    {
-        var pin = new[] { new EntityInfo { Kind = ReferenceKind.Face, Geometry = GeometryType.Cylinder, Origin = new Point3(25, 0, 0), Axis = new Vector3(0, 1, 0), RadiusMm = 5 } };
-        Assert.Equal(0, AdvancedMateGeometry.Width(Gap, pin, WidthOption.Centred, null, null).Single().Measured, 9);
-    }
-
-    [Fact]
-    public void Width_refuses_faces_that_are_not_parallel()
-    {
-        Assert.NotNull(AdvancedMateGeometry.WidthRefusal(new[] { Face(10, 0, 0, 1, 0, 0), Face(40, 0, 0, 0, 1, 0) }, new[] { Cylinder(25, 0, 0, 5) }));
-        Assert.Null(AdvancedMateGeometry.WidthRefusal(Gap, new[] { Face(20, 0, 0, -1, 0, 0), Face(30, 0, 0, 1, 0, 0) }));
-    }
-
     [Fact]
     public void Profiles_centred_and_touching_measure_zero_and_an_offset_reads_along_the_normal()
     {

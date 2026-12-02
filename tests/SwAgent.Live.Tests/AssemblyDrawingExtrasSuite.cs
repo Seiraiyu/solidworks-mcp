@@ -24,7 +24,7 @@ public sealed class AssemblyDrawingExtrasSuiteRun : LiveRun
 /// The assembly and drawing extras live suite (design 1142; plan 12.A covers the user's selection kept across changes and
 /// the advanced mates): every case drives seiraiyu2's SOLIDWORKS through SwAgent.Client exactly as swmcp serve does, in
 /// [Step] order. It builds its own blocks and one assembly of them, checks that a model change, an assembly change and a
-/// rebuild put the user's selection back (issue #52), and makes a limit, a symmetric, a width and a profile-centre mate,
+/// rebuild put the user's selection back (issue #52), and makes a limit, a symmetric and a profile-centre mate,
 /// each measured. It never ends SOLIDWORKS, stops the run if a document it did not create is open, and closes everything
 /// it made at the end. Skipped unless SWMCP_LIVE=1.
 /// </summary>
@@ -35,7 +35,7 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
 
     static readonly Dictionary<string, string> Made = new Dictionary<string, string>(StringComparer.Ordinal);
 
-    /// <summary>When the suite started, for reading the add-in log's recipe lines (case 8).</summary>
+    /// <summary>When the suite started, for reading the add-in log's recipe lines (case 7).</summary>
     static readonly DateTime Started = DateTime.Now;
 
     public AssemblyDrawingExtrasSuite(AssemblyDrawingExtrasSuiteRun run)
@@ -61,24 +61,6 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
     async Task<string> ClosedBlock(string name, double x, double y, double z)
     {
         var block = await Call<DiagScratchBlockRequest, DocumentInfo>(new DiagScratchBlockRequest { Path = New(name, ".SLDPRT"), XMm = x, YMm = y, ZMm = z });
-        await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = block.Path });
-        return block.Path!;
-    }
-
-    /// <summary>
-    /// A 50 x 60 x 30 block with a 30 mm slot cut 20 mm deep from its front face along its whole length (x 10 to 40,
-    /// z 0 to 20), so one part carries both width faces (x 10 facing +x, x 40 facing -x): saved in scratch and closed.
-    /// </summary>
-    async Task<string> ClosedSlot(string name)
-    {
-        var block = await Call<DiagScratchBlockRequest, DocumentInfo>(new DiagScratchBlockRequest { Path = New(name, ".SLDPRT"), XMm = 50, YMm = 60, ZMm = 30 });
-        var sketch = await Call<SketchCreateRequest, SketchCreateResult>(new SketchCreateRequest
-        {
-            Document = block.Path, On = "front", Rectangles = new List<SketchRectangle> { new SketchRectangle { Id = "slot", Corner1 = new Point2(10, 0), Corner2 = new Point2(40, 60) } },
-        });
-        var cut = await Call<FeatureExtrudeRequest, FeatureResult>(new FeatureExtrudeRequest { Document = block.Path, Sketch = sketch.Sketch.Name, Mode = FeatureMode.Cut, End = ExtrudeEnd.Blind, DepthMm = 20 });
-        Assert.Equal(50 * 60 * 30 - 30 * 60 * 20, cut.Change.VolumeAfterMm3, 0);
-        await Call<DocumentSaveRequest, DocumentSaveResult>(new DocumentSaveRequest { Document = block.Path });
         await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = block.Path });
         return block.Path!;
     }
@@ -127,14 +109,12 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
     });
 
     [SkippableFact, Step(2)]
-    public Task The_extras_assembly_is_built() => _run.CaseAsync(2, "extras.SLDASM: base 100 x 60 x 10 fixed; slider 20 x 20 x 20 at (40, 20, 10); cubes 10 mm at (-30, 80, 0) and (25, 80, 0); slot 50 x 60 x 30 with a 30 mm slot (x 10 to 40, z 0 to 20) fixed at (0, 200, 0); tab 10 x 20 x 20 at (12, 210, 0); pads 20 x 20 x 10 fixed at (0, 300, 0) and at (40, 300, 30)", async () =>
+    public Task The_extras_assembly_is_built() => _run.CaseAsync(2, "extras.SLDASM: base 100 x 60 x 10 fixed; slider 20 x 20 x 20 at (40, 20, 10); cubes 10 mm at (-30, 80, 0) and (25, 80, 0); pads 20 x 20 x 10 fixed at (0, 300, 0) and at (40, 300, 30)", async () =>
     {
         await _run.RequireOnlyOwnDocumentsAsync();
         string baseBlock = await ClosedBlock("base", 100, 60, 10);
         string slider = await ClosedBlock("slider", 20, 20, 20);
         string cube = await ClosedBlock("cube", 10, 10, 10);
-        string slot = await ClosedSlot("slot");
-        string tab = await ClosedBlock("tab", 10, 20, 20);
         string pad = await ClosedBlock("pad", 20, 20, 10);
         Made["assembly"] = await NewAssembly("extras");
         async Task<string> Insert(string path, Point3 at, bool fix)
@@ -146,8 +126,6 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
         Made["slider"] = await Insert(slider, new Point3(40, 20, 10), false);
         Made["cube1"] = await Insert(cube, new Point3(-30, 80, 0), false);
         Made["cube2"] = await Insert(cube, new Point3(25, 80, 0), false);
-        Made["slot"] = await Insert(slot, new Point3(0, 200, 0), true);
-        Made["tab"] = await Insert(tab, new Point3(12, 210, 0), false);
         Made["pad1"] = await Insert(pad, new Point3(0, 300, 0), true);
         Made["pad2"] = await Insert(pad, new Point3(40, 300, 30), false);
         await Call<DocumentSaveRequest, DocumentSaveResult>(new DocumentSaveRequest { Document = Extras });
@@ -217,22 +195,7 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
     });
 
     [SkippableFact, Step(7)]
-    public Task A_10_mm_tab_is_centred_in_a_30_mm_gap() => _run.CaseAsync(7, "width: the slot's two inner faces (x 10 and x 40, one part), the tab's two x faces; centred: the tab's faces at x 20 and 30", async () =>
-    {
-        var r = await Call<MateWidthRequest, AdvancedMateResult>(new MateWidthRequest
-        {
-            Document = Extras,
-            Width = { new MateEntity { Entity = await FaceOf(Made["slot"], new Vector3(1, 0, 0), new Point3(10, 230, 10)) }, new MateEntity { Entity = await FaceOf(Made["slot"], new Vector3(-1, 0, 0), new Point3(40, 230, 10)) } },
-            Tab = { new MateEntity { Entity = await FaceOf(Made["tab"], new Vector3(-1, 0, 0), new Point3(12, 220, 10)) }, new MateEntity { Entity = await FaceOf(Made["tab"], new Vector3(1, 0, 0), new Point3(22, 220, 10)) } },
-        });
-        Assert.Equal(WidthOption.Centred, r.Mate.Option);
-        var tab = (await Call<AssemblyComponentsRequest, AssemblyComponentsResult>(new AssemblyComponentsRequest { Document = Extras })).Components.Single(c => c.Name == Made["tab"]);
-        Assert.Equal(20, tab.Transform.Origin.X, 3);
-        return $"{r.Mate.Name}: {r.Measured.Single().Condition} {r.Measured.Single().Measured:0.####}; tab origin x {tab.Transform.Origin.X:0.###}";
-    });
-
-    [SkippableFact, Step(8)]
-    public Task Two_pads_are_profile_centred_and_the_recipes_are_recorded() => _run.CaseAsync(8, "profile centre: pad1's top face and pad2's bottom face, offset 0; pad2's origin at (0, 300, 10); the selection recipe of every advanced mate read from the add-in log", async () =>
+    public Task Two_pads_are_profile_centred_and_the_recipes_are_recorded() => _run.CaseAsync(7, "profile centre: pad1's top face and pad2's bottom face, offset 0; pad2's origin at (0, 300, 10); the selection recipe of every advanced mate read from the add-in log", async () =>
     {
         var r = await Call<MateProfileCenterRequest, AdvancedMateResult>(new MateProfileCenterRequest
         {
@@ -243,17 +206,17 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
         Assert.Equal(0, pad2.Transform.Origin.X, 3);
         Assert.Equal(10, pad2.Transform.Origin.Z, 3);
         var recipes = new List<string>();
-        foreach (var op in new[] { "mate.symmetric", "mate.width", "mate.profile_center" })
+        foreach (var op in new[] { "mate.symmetric", "mate.profile_center" })
             recipes.Add(await AddinLog.LastLineAsync($"{op}: selection recipe", Started) ?? $"{op}: no recipe line in the add-in log");
         return $"{r.Mate.Name}: {string.Join(", ", r.Measured.Select(m => $"{m.Condition} {m.Measured:0.####}"))}; recipes: {string.Join(" | ", recipes)}";
     });
 
-    [SkippableFact, Step(9)]
-    public Task Every_mate_reads_in_full_and_an_advanced_one_suppresses() => _run.CaseAsync(9, "mate.list: the limit mate with 5 and 15, symmetric, width (centred) and profile centre with their kinds and entity counts; mate.edit suppresses and unsuppresses the symmetric mate", async () =>
+    [SkippableFact, Step(8)]
+    public Task Every_mate_reads_in_full_and_an_advanced_one_suppresses() => _run.CaseAsync(8, "mate.list: the limit mate with 5 and 15, symmetric and profile centre with their kinds and entity counts; mate.edit suppresses and unsuppresses the symmetric mate", async () =>
     {
         var list = await Call<MateListRequest, MateListResult>(new MateListRequest { Document = Extras });
         Assert.Contains(list.Mates, m => m.MinMm == 5 && m.MaxMm == 15);
-        foreach (var kind in new[] { MateKind.Symmetric, MateKind.Width, MateKind.ProfileCenter })
+        foreach (var kind in new[] { MateKind.Symmetric, MateKind.ProfileCenter })
         {
             if (!list.Mates.Any(m => m.Kind == kind))
                 throw new Xunit.Sdk.XunitException($"mate.list has no {WireNames.ForEnum(kind)} mate (listed: {string.Join(", ", list.Mates.Select(m => m.Name))})");
@@ -266,8 +229,8 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
         return string.Join("; ", list.Mates.Select(m => $"{m.Name} {(m.Kind is MateKind k ? WireNames.ForEnum(k) : m.SolidWorksType)} ({m.Entities.Count} entities)"));
     });
 
-    [SkippableFact, Step(10)]
-    public Task Everything_the_suite_made_is_closed() => _run.CaseAsync(10, "the suite's documents closed", async () =>
+    [SkippableFact, Step(9)]
+    public Task Everything_the_suite_made_is_closed() => _run.CaseAsync(9, "the suite's documents closed", async () =>
     {
         var state = await _run.RequireOnlyOwnDocumentsAsync();
         int closed = 0;

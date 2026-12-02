@@ -7,7 +7,7 @@ using SwAgent.Contracts;
 namespace SwAgent.AddIn.Core;
 
 /// <summary>
-/// The advanced mates' geometry (design 1142, Advanced mates): which entities symmetric, width and profile-centre mates
+/// The advanced mates' geometry (design 1142, Advanced mates): which entities symmetric and profile-centre mates
 /// join, and the condition each imposes, measured after the solve in the assembly's coordinates (mm, degrees) to
 /// MateGeometry's tolerances. Pure arithmetic: unit-tested.
 /// </summary>
@@ -46,56 +46,6 @@ public static class AdvancedMateGeometry
                 break;
             default:
                 yield return Mm("mirror_offset_mm", 0, Distance(Reflect(a.Origin!, p0, n), b.Origin!));
-                break;
-        }
-    }
-
-    public static string? WidthRefusal(IReadOnlyList<EntityInfo> width, IReadOnlyList<EntityInfo> tab)
-    {
-        if (width.Count != 2 || width.Any(w => MateGeometry.ShapeOf(w) != MateShape.Planar || w.Normal == null || w.Origin == null))
-            return "width is two planar faces or planes";
-        if (Folded(FeatureChecks.AngleDeg(width[0].Normal!, width[1].Normal!)) > MateGeometry.AngleToleranceDeg)
-            return "the two width faces must be parallel";
-        bool pin = tab.Count == 1 && MateGeometry.ShapeOf(tab[0]) == MateShape.Cylindrical && tab[0].RadiusMm != null && tab[0].Origin != null;
-        bool faces = tab.Count == 2 && tab.All(t => MateGeometry.ShapeOf(t) == MateShape.Planar && t.Normal != null && t.Origin != null
-            && Folded(FeatureChecks.AngleDeg(t.Normal!, width[0].Normal!)) <= MateGeometry.AngleToleranceDeg);
-        return pin || faces ? null : "tab is two planar faces parallel to the width faces, or one cylinder";
-    }
-
-    /// <summary>Positions along the first width face's normal, from that face: where the option puts the tab, measured.</summary>
-    public static IEnumerable<MateMeasurement> Width(IReadOnlyList<EntityInfo> width, IReadOnlyList<EntityInfo> tab, WidthOption option, double? distanceMm, double? percent)
-    {
-        var n = Unit(width[0].Normal!);
-        var o = width[0].Origin!;
-        double far = Along(width[1].Origin!, o, n);
-        double centre, half;
-        if (tab.Count == 1)
-        {
-            centre = Along(tab[0].Origin!, o, n);
-            half = tab[0].RadiusMm!.Value;
-        }
-        else
-        {
-            double c = Along(tab[0].Origin!, o, n), d = Along(tab[1].Origin!, o, n);
-            centre = (c + d) / 2;
-            half = Math.Abs(c - d) / 2;
-        }
-        double sign = far >= 0 ? 1 : -1;
-        double fromFirst = sign * centre - half;     // first width face to the tab's nearer face
-        double travel = Math.Abs(far) - 2 * half;
-        switch (option)
-        {
-            case WidthOption.Distance:
-                yield return Mm("tab_distance_mm", distanceMm ?? 0, fromFirst);
-                break;
-            case WidthOption.Percent:
-                yield return Mm("tab_distance_mm", (percent ?? 0) / 100 * travel, fromFirst);
-                break;
-            case WidthOption.Free:
-                yield return MateGeometry.WithinLimits("tab_inside_mm", fromFirst, 0, travel);
-                break;
-            default:
-                yield return Mm("tab_centre_offset_mm", 0, Math.Abs(centre - far / 2));
                 break;
         }
     }

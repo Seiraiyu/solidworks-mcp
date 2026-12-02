@@ -224,12 +224,8 @@ public sealed class AdvancedMateSpec
 
     public bool Flip { get; set; }
 
-    /// <summary>A width mate's distance from its first width face, or a profile-centre mate's offset, mm.</summary>
+    /// <summary>A profile-centre mate's offset, mm.</summary>
     public double? DistanceMm { get; set; }
-
-    public WidthOption? Option { get; set; }
-
-    public double? Percent { get; set; }
 
     public bool LockRotation { get; set; }
 

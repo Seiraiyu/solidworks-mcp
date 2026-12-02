@@ -429,9 +429,9 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
     static readonly Dictionary<MateKind, (int[] Marks, bool Reversed)[]> AdvancedRecipes = new Dictionary<MateKind, (int[], bool)[]>
     {
         // Pinned by 12.A's live run (SOLIDWORKS 2027 SP0, 2026-12-02): symmetric took marks 1/2 and profile centre marks 0
-        // at the first attempt. Width took none of its candidates (two fixed walls); its list stays until a run makes one.
+        // at the first attempt. Width mates are not made: SOLIDWORKS refused AddMate5 for every selection and alignment
+        // tried, on two walls and on one slotted part (README, Known gaps).
         [MateKind.Symmetric] = new[] { (new[] { 1, 2 }, false) },
-        [MateKind.Width] = new[] { (new[] { 1, 2 }, false), (new[] { 0, 0 }, false), (new[] { 2, 1 }, false), (new[] { 1, 2 }, true) },
         [MateKind.ProfileCenter] = new[] { (new[] { 0 }, false) },
     };
 
@@ -439,13 +439,10 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
     {
         error = null;
         var tried = new List<string>();
-        // A width mate with no alignment asked is also tried aligned: closest may be what SOLIDWORKS refuses for it.
-        var aligns = spec.Kind == MateKind.Width && spec.Alignment == null
-            ? new[] { MateAlignment.Closest, MateAlignment.Aligned }
-            : new[] { spec.Alignment ?? MateAlignment.Closest };
-        foreach (var (marks, reversed, align) in AdvancedRecipes[spec.Kind].SelectMany(r => aligns.Select(a => (r.Marks, r.Reversed, a))))
+        var align = spec.Alignment ?? MateAlignment.Closest;
+        foreach (var (marks, reversed) in AdvancedRecipes[spec.Kind])
         {
-            string how = $"marks {string.Join("/", marks)}{(reversed ? ", groups reversed" : "")}{(aligns.Length > 1 ? $", {WireNames.ForEnum(align)}" : "")}";
+            string how = $"marks {string.Join("/", marks)}{(reversed ? ", groups reversed" : "")}";
             int before = Mates().Count, status = (int)swAddMateError_e.swAddMateError_ErrorUknown;
             _doc.ClearSelection2(true);
             try
@@ -462,7 +459,7 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
                 }
                 double distance = (spec.DistanceMm ?? 0) / Mm;
                 _asm.AddMate5(SolidWorksCodes.MateType(spec.Kind), SolidWorksCodes.Align(align), spec.Flip,
-                    distance, distance, distance, 1, 1, 0, 0, 0, false, spec.LockRotation, SolidWorksCodes.WidthOption(spec.Option ?? WidthOption.Centred), out status);
+                    distance, distance, distance, 1, 1, 0, 0, 0, false, spec.LockRotation, (int)swMateWidthOptions_e.swMateWidth_Centered, out status);
             }
             finally
             {
@@ -505,11 +502,6 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
         object data = made.GetDefinition();
         switch (data)
         {
-            case IWidthMateFeatureData w when spec.Option == WidthOption.Distance || spec.Option == WidthOption.Percent:
-                w.ConstraintType = SolidWorksCodes.WidthOption(spec.Option!.Value);
-                if (spec.Option == WidthOption.Distance) w.DistanceFromEnd = (spec.DistanceMm ?? 0) / Mm;
-                else w.PercentDistanceFromEnd = (spec.Percent ?? 0) / 100;
-                break;
             case IProfileCenterMateFeatureData p:
                 p.OffsetDistance = (spec.DistanceMm ?? 0) / Mm;
                 p.LockRotation = spec.LockRotation;

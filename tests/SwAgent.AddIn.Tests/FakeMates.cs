@@ -108,8 +108,7 @@ sealed partial class FakeAssembly
         var facts = new MateFacts
         {
             Name = name, Kind = spec.Kind, SolidWorksType = "swMate" + spec.Kind.ToString().ToUpperInvariant(),
-            Option = spec.Kind == MateKind.Width ? spec.Option ?? WidthOption.Centred : (WidthOption?)null,
-            DistanceMm = spec.DistanceMm, Percent = spec.Percent, LockRotation = spec.Kind == MateKind.ProfileCenter ? spec.LockRotation : (bool?)null,
+            DistanceMm = spec.DistanceMm, LockRotation = spec.Kind == MateKind.ProfileCenter ? spec.LockRotation : (bool?)null,
         };
         var mate = new FakeMate(entity, facts, spec.Groups.SelectMany(g => g).Cast<FakeEntity>().ToList());
         MateItems.Add(mate);
