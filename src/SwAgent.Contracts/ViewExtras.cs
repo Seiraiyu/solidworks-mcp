@@ -43,3 +43,26 @@ public enum ViewExtraKind
     [Description("A crop taken off a view.")]
     Uncrop,
 }
+
+[Description("A crop's circle: its centre in the view's model and its radius.")]
+public sealed class CropCircle
+{
+    [Required]
+    [Description("The circle's centre: a point in the view's model (model mm) or an entity whose position is taken (a vertex, a straight edge's midpoint, a circular edge's centre, an axis), as view.detail takes its centre.")]
+    public ModelPlace Centre { get; set; } = new ModelPlace();
+
+    [Description("Its radius, model mm (drawn at the view's scale), more than 0.")]
+    public double RadiusMm { get; set; }
+}
+
+[Description("A crop's rectangle: two opposite corners in the view's model. The rectangle is square to the sheet, through where the view draws them.")]
+public sealed class CropRectangle
+{
+    [Required]
+    [Description("One corner: a point in the view's model (model mm) or an entity whose position is taken.")]
+    public ModelPlace CornerA { get; set; } = new ModelPlace();
+
+    [Required]
+    [Description("The opposite corner, in the same forms.")]
+    public ModelPlace CornerB { get; set; } = new ModelPlace();
+}

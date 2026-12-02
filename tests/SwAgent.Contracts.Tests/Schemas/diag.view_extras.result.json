@@ -1,0 +1,266 @@
+{
+  "type": "object",
+  "description": "What one diag.view_extras call made, read back raw.",
+  "properties": {
+    "recipe": {
+      "type": "string",
+      "description": "The recipe asked, in words."
+    },
+    "made": {
+      "type": "boolean",
+      "description": "True when SOLIDWORKS made what was asked: a view, a break line on a broken view, a crop it answered no error to, or a crop taken off."
+    },
+    "view": {
+      "type": "string",
+      "description": "The view made or changed."
+    },
+    "type": {
+      "type": "string",
+      "description": "Its type as the add-in reads it."
+    },
+    "parent": {
+      "type": "string",
+      "description": "The view it was made from."
+    },
+    "transform": {
+      "type": "string",
+      "description": "Its model-to-sheet transform after the call."
+    },
+    "facing": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "description": "X component."
+        },
+        "y": {
+          "type": "number",
+          "description": "Y component."
+        },
+        "z": {
+          "type": "number",
+          "description": "Z component."
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z"
+      ],
+      "additionalProperties": false,
+      "description": "The model direction it faces toward the reader, from its transform."
+    },
+    "position": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "description": "Mm to the right of the sheet's lower-left corner."
+        },
+        "y": {
+          "type": "number",
+          "description": "Mm above the sheet's lower-left corner."
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "additionalProperties": false,
+      "description": "Its position after the call, sheet mm."
+    },
+    "extents_before": {
+      "type": "object",
+      "properties": {
+        "min": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number",
+              "description": "Mm to the right of the sheet's lower-left corner."
+            },
+            "y": {
+              "type": "number",
+              "description": "Mm above the sheet's lower-left corner."
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "additionalProperties": false,
+          "description": "The lower-left corner."
+        },
+        "max": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number",
+              "description": "Mm to the right of the sheet's lower-left corner."
+            },
+            "y": {
+              "type": "number",
+              "description": "Mm above the sheet's lower-left corner."
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "additionalProperties": false,
+          "description": "The upper-right corner."
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "additionalProperties": false,
+      "description": "What the view asked about drew before the call, sheet mm."
+    },
+    "extents_after": {
+      "type": "object",
+      "properties": {
+        "min": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number",
+              "description": "Mm to the right of the sheet's lower-left corner."
+            },
+            "y": {
+              "type": "number",
+              "description": "Mm above the sheet's lower-left corner."
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "additionalProperties": false,
+          "description": "The lower-left corner."
+        },
+        "max": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number",
+              "description": "Mm to the right of the sheet's lower-left corner."
+            },
+            "y": {
+              "type": "number",
+              "description": "Mm above the sheet's lower-left corner."
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "additionalProperties": false,
+          "description": "The upper-right corner."
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "additionalProperties": false,
+      "description": "What the view made or changed draws after the call, sheet mm."
+    },
+    "broken": {
+      "type": "boolean",
+      "description": "IView.IsBroken after the call."
+    },
+    "cropped": {
+      "type": "boolean",
+      "description": "IView.IsCropped after the call."
+    },
+    "break_lines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A break line as SOLIDWORKS gives it.",
+        "properties": {
+          "orientation": {
+            "type": "integer",
+            "description": "Its swBreakLineOrientation_e."
+          },
+          "style": {
+            "type": "integer",
+            "description": "Its swBreakLineStyle_e."
+          },
+          "raw1": {
+            "type": "number",
+            "description": "IBreakLine.GetPosition(0)."
+          },
+          "raw2": {
+            "type": "number",
+            "description": "IBreakLine.GetPosition(1)."
+          },
+          "as_model_mm": {
+            "type": "string",
+            "description": "Both positions as model mm along the view's axis, read in each frame (sheet, sketch, model), from the transform and position before the call."
+          }
+        },
+        "required": [
+          "orientation",
+          "style",
+          "raw1",
+          "raw2",
+          "as_model_mm"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Each break line the view holds after the call."
+    },
+    "gap_raw": {
+      "type": "number",
+      "description": "IView.BreakLineGap after the call, as SOLIDWORKS gives it."
+    },
+    "crop_answer": {
+      "type": "integer",
+      "description": "SOLIDWORKS' answer to a crop (swCropViewErrors_e)."
+    },
+    "label": {
+      "type": "string",
+      "description": "An auxiliary view's arrow label, as read back."
+    },
+    "flipped": {
+      "type": "boolean",
+      "description": "An auxiliary view's IView.FlipView."
+    },
+    "alignment": {
+      "type": "integer",
+      "description": "An auxiliary view's IView.GetAlignment."
+    },
+    "views_before": {
+      "type": "integer",
+      "description": "Views in the drawing before the call."
+    },
+    "views_after": {
+      "type": "integer",
+      "description": "Views in the drawing after the call and its undoing."
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What else was read, in words."
+    },
+    "undone": {
+      "type": "string",
+      "description": "How it was undone, and what was read after."
+    }
+  },
+  "required": [
+    "recipe",
+    "made",
+    "break_lines",
+    "views_before",
+    "views_after",
+    "notes",
+    "undone"
+  ],
+  "additionalProperties": false
+}
