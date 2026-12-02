@@ -37,6 +37,7 @@ public static class OperationFamilies
         ["view"] = TimeSpan.FromSeconds(60),
         ["annotation"] = TimeSpan.FromSeconds(60),
         ["table"] = TimeSpan.FromSeconds(60),
+        ["property"] = TimeSpan.FromSeconds(30),
     };
 
     public static bool TryGetDefault(string family, out TimeSpan deadline) => Defaults.TryGetValue(family, out deadline);

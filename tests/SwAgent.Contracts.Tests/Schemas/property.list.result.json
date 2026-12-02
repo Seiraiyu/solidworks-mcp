@@ -1,0 +1,111 @@
+{
+  "type": "object",
+  "description": "A document's custom properties, by scope.",
+  "properties": {
+    "document": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The document's title as SOLIDWORKS shows it."
+        },
+        "path": {
+          "type": "string",
+          "description": "The full path, absent while the document has never been saved."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "part",
+            "assembly",
+            "drawing"
+          ],
+          "description": "Part, assembly or drawing."
+        },
+        "dirty": {
+          "type": "boolean",
+          "description": "True when the document has unsaved changes."
+        },
+        "visible": {
+          "type": "boolean",
+          "description": "False for a document SOLIDWORKS loaded only because an open assembly uses it: it has no window of its own."
+        }
+      },
+      "required": [
+        "title",
+        "type",
+        "dirty",
+        "visible"
+      ],
+      "additionalProperties": false,
+      "description": "The part, assembly or drawing."
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "The custom properties of one scope: the file's own, or one configuration's.",
+        "properties": {
+          "configuration": {
+            "type": "string",
+            "description": "The configuration they belong to; absent for the file's own properties (SOLIDWORKS' Custom tab)."
+          },
+          "properties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A custom property as SOLIDWORKS holds it.",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Its name, for example PartNo, Description or Weight."
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "number",
+                    "date",
+                    "yes_no"
+                  ],
+                  "description": "Its type: text, number, date or yes_no. SOLIDWORKS' equation type reads as text."
+                },
+                "value": {
+                  "type": "string",
+                  "description": "Its value as written, links unresolved, for example \"SW-Mass@block.SLDPRT\" or $PRP:\"PartNo\"."
+                },
+                "resolved": {
+                  "type": "string",
+                  "description": "Its value as SOLIDWORKS resolves it, which BOMs and title blocks show."
+                },
+                "linked": {
+                  "type": "boolean",
+                  "description": "True when the value links another property ($PRP:\"name\", $PRPSHEET:\"name\") or something of a model (\"SW-Mass@block.SLDPRT\", \"D1@Sketch1@block.SLDPRT\")."
+                }
+              },
+              "required": [
+                "name",
+                "type",
+                "value",
+                "resolved",
+                "linked"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Every property of the scope, in SOLIDWORKS' order."
+          }
+        },
+        "required": [
+          "properties"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Each scope listed: the file's own first (no configuration), then each configuration's."
+    }
+  },
+  "required": [
+    "document",
+    "scopes"
+  ],
+  "additionalProperties": false
+}

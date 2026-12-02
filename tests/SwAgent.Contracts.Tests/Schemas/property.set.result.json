@@ -1,0 +1,151 @@
+{
+  "type": "object",
+  "description": "A property change's evidence and the scope it changed, read back after the change.",
+  "properties": {
+    "change": {
+      "type": "object",
+      "properties": {
+        "document": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "The document's title as SOLIDWORKS shows it."
+            },
+            "path": {
+              "type": "string",
+              "description": "The full path, absent while the document has never been saved."
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "part",
+                "assembly",
+                "drawing"
+              ],
+              "description": "Part, assembly or drawing."
+            },
+            "dirty": {
+              "type": "boolean",
+              "description": "True when the document has unsaved changes."
+            },
+            "visible": {
+              "type": "boolean",
+              "description": "False for a document SOLIDWORKS loaded only because an open assembly uses it: it has no window of its own."
+            }
+          },
+          "required": [
+            "title",
+            "type",
+            "dirty",
+            "visible"
+          ],
+          "additionalProperties": false,
+          "description": "The part, assembly or drawing it acted on."
+        },
+        "changed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "A value a model-changing operation edited.",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "What was edited, for example D1@Sketch1."
+              },
+              "property": {
+                "type": "string",
+                "description": "Which of its properties: value, or suppressed."
+              },
+              "before": {
+                "type": "string",
+                "description": "Its value before, with its unit, for example 40 mm."
+              },
+              "after": {
+                "type": "string",
+                "description": "Its value after, with its unit."
+              }
+            },
+            "required": [
+              "name",
+              "property",
+              "before",
+              "after"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Each property written or deleted: name (with its configuration in brackets for a configuration's), property 'property', before and after as 'value (type)'; before is empty for a new one and after is 'deleted' for a deleted one."
+        }
+      },
+      "required": [
+        "document",
+        "changed"
+      ],
+      "additionalProperties": false,
+      "description": "What changed."
+    },
+    "scope": {
+      "type": "object",
+      "properties": {
+        "configuration": {
+          "type": "string",
+          "description": "The configuration they belong to; absent for the file's own properties (SOLIDWORKS' Custom tab)."
+        },
+        "properties": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "A custom property as SOLIDWORKS holds it.",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Its name, for example PartNo, Description or Weight."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text",
+                  "number",
+                  "date",
+                  "yes_no"
+                ],
+                "description": "Its type: text, number, date or yes_no. SOLIDWORKS' equation type reads as text."
+              },
+              "value": {
+                "type": "string",
+                "description": "Its value as written, links unresolved, for example \"SW-Mass@block.SLDPRT\" or $PRP:\"PartNo\"."
+              },
+              "resolved": {
+                "type": "string",
+                "description": "Its value as SOLIDWORKS resolves it, which BOMs and title blocks show."
+              },
+              "linked": {
+                "type": "boolean",
+                "description": "True when the value links another property ($PRP:\"name\", $PRPSHEET:\"name\") or something of a model (\"SW-Mass@block.SLDPRT\", \"D1@Sketch1@block.SLDPRT\")."
+              }
+            },
+            "required": [
+              "name",
+              "type",
+              "value",
+              "resolved",
+              "linked"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Every property of the scope, in SOLIDWORKS' order."
+        }
+      },
+      "required": [
+        "properties"
+      ],
+      "additionalProperties": false,
+      "description": "The scope changed, every property read back after the change."
+    }
+  },
+  "required": [
+    "change",
+    "scope"
+  ],
+  "additionalProperties": false
+}

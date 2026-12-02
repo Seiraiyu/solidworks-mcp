@@ -1,0 +1,51 @@
+{
+  "type": "object",
+  "description": "Writes custom properties of a part, an assembly or a drawing: the file's own (SOLIDWORKS' Custom tab) by default, or one configuration's with configuration (not for a drawing), without making that configuration active. Each typed: text (the default), number (12.5), date (yyyy-mm-dd) or yes_no; a value not of its type is refused before anything is written. A name the scope has, in any case, is overwritten; a new one is added. Text may link another property ($PRP:\"PartNo\") or something of a model (\"SW-Mass@block.SLDPRT\"). Checked: each property reads back with its value and type, and a value that is not empty resolves to something (a link to nothing is refused); no other open document is marked as changed. Otherwise each old value and type is put back and each new property deleted (rolled back). Nothing is rebuilt or saved. Busy with user_editing while the user is editing a sketch, has a command open, edits a component in an assembly's context or edits a drawing's sheet format.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The part, assembly or drawing: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "configuration": {
+      "type": "string",
+      "description": "A configuration's name: write its properties instead of the file's. Not for a drawing."
+    },
+    "properties": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A custom property to write.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name. One the scope has (in any case) is overwritten and keeps its own spelling; another is added."
+          },
+          "value": {
+            "type": "string",
+            "description": "Its value as text. A number with a point for decimals (12.5); a date as yyyy-mm-dd (2026-12-02); yes or no. Text may link another property ($PRP:\"PartNo\") or something of a model (\"SW-Mass@block.SLDPRT\"). Empty text clears it."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "number",
+              "date",
+              "yes_no"
+            ],
+            "description": "Its type: text (the default), number, date or yes_no. A property whose type changes is deleted and added again with the new one, as the Custom tab does."
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The properties to write, at least one, each name once."
+    }
+  },
+  "required": [
+    "properties"
+  ],
+  "additionalProperties": false
+}
