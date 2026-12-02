@@ -59,6 +59,7 @@ public abstract class ModelChangeOperation<TRequest, TResult> : Operation<TReque
         else ModelChangeGuard.Require(Services.SolidWorks, doc, Name);
         int bodiesBefore = doc.SolidBodyCount();
         double volumeBefore = Volume(doc, bodiesBefore);
+        int surfacesBefore = doc.SurfaceSummary().Count;
         BodiesBefore = bodiesBefore;
         VolumeBefore = volumeBefore;
         var errorsBefore = new HashSet<string>(doc.WhatsWrong().Where(i => !i.Warning).Select(i => i.Feature), StringComparer.Ordinal);
@@ -76,7 +77,7 @@ public abstract class ModelChangeOperation<TRequest, TResult> : Operation<TReque
         try
         {
             Check(doc, request, result);
-            result.Change = Evidence(doc, tx, bodiesBefore, volumeBefore);
+            result.Change = Evidence(doc, tx, bodiesBefore, volumeBefore, surfacesBefore);
         }
         catch (Exception e)
         {
@@ -110,10 +111,11 @@ public abstract class ModelChangeOperation<TRequest, TResult> : Operation<TReque
     /// <summary>The part's solid volume now, mm³: 0 with no solid body.</summary>
     protected static double Volume(ISwDocument doc, int bodies) => bodies == 0 ? 0 : doc.Mass()?.VolumeMm3 ?? 0;
 
-    static ModelChange Evidence(ISwDocument doc, ModelTransaction tx, int bodiesBefore, double volumeBefore)
+    static ModelChange Evidence(ISwDocument doc, ModelTransaction tx, int bodiesBefore, double volumeBefore, int surfacesBefore)
     {
         var problems = doc.WhatsWrong();
         int bodiesAfter = doc.SolidBodyCount();
+        var surfaces = doc.SurfaceSummary();
         return new ModelChange
         {
             Document = doc.Info(),
@@ -129,6 +131,9 @@ public abstract class ModelChangeOperation<TRequest, TResult> : Operation<TReque
             BodiesAfter = bodiesAfter,
             VolumeBeforeMm3 = volumeBefore,
             VolumeAfterMm3 = Volume(doc, bodiesAfter),
+            SurfaceBodiesBefore = surfacesBefore,
+            SurfaceBodiesAfter = surfaces.Count,
+            SurfaceAreaAfterMm2 = surfaces.AreaMm2,
             Box = bodiesAfter == 0 ? null : doc.BoundingBox(false),
         };
     }
