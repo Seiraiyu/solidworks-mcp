@@ -12,6 +12,8 @@ public abstract class SurfaceTestBase : FeatureTestBase
 {
     internal FeatureResult ExtrudeSurface(SurfaceExtrudeRequest request) => Run(new SurfaceExtrudeOperation(Services), request);
 
+    internal FeatureResult RevolveSurface(SurfaceRevolveRequest request) => Run(new SurfaceRevolveOperation(Services), request);
+
     /// <summary>An open line from (x0, y0) to (x1, y1), the next sketch.</summary>
     internal SketchCreateResult Line(double x0, double y0, double x1, double y1, string on = "front") =>
         Sketch(new SketchGeometry { Lines = new List<SketchLine> { new SketchLine { Id = "l", Start = P(x0, y0), End = P(x1, y1) } } }, on);
@@ -160,5 +162,90 @@ public class SurfaceExtrudeTests : SurfaceTestBase
         Assert.Equal("/direction2/up_to", F(R(r => { r.DepthMm = 5; r.Direction2 = new SurfaceExtrudeDirection { End = ExtrudeEnd.UpToVertex }; })));
         Assert.Equal("cap_ends", F(R(r => { r.DepthMm = 5; r.CapEnds = true; })));
         Assert.Empty(doc.SurfaceExtrudes);
+    }
+}
+
+public class SurfaceRevolveTests : SurfaceTestBase
+{
+    /// <summary>A 10 mm line 20 mm from a centerline on the y axis (Sketch2 after Part()).</summary>
+    internal SketchCreateResult Wall() => Sketch(new SketchGeometry
+    {
+        Lines = new List<SketchLine> { new SketchLine { Id = "l", Start = P(20, 0), End = P(20, 10) } },
+        CenterLines = new List<SketchCenterLine> { new SketchCenterLine { Id = "axis", Start = P(0, 0), End = P(0, 40) } },
+    });
+
+    internal static string Ref(SketchCreateResult sketch, string id) => sketch.Ids.Single(i => i.Id == id).References[0];
+
+    static string Area(double mm2) => FormattableString.Invariant($"its area is {mm2:0.######} mm²: Pappus'");
+
+    [Fact]
+    public void A_line_20_mm_from_the_axis_turned_a_full_turn_is_400_pi_mm2()
+    {
+        var doc = Part();
+        var wall = Wall();
+        var made = RevolveSurface(new SurfaceRevolveRequest { Sketch = "Sketch2", Axis = Ref(wall, "axis") });
+        Assert.Equal("Surface-Revolve1", made.Feature.Name);
+        Assert.Contains(made.Checks, c => c.StartsWith(Area(400 * Math.PI)));
+        Assert.DoesNotContain(made.Checks, c => c.Contains("open edges"));
+        var spec = doc.SurfaceRevolves.Single().Spec;
+        Assert.Equal((360.0, false), (spec.AngleDeg, spec.Reverse));
+    }
+
+    [Fact]
+    public void A_quarter_turn_is_100_pi_mm2_bounded_by_its_profile()
+    {
+        Part();
+        var wall = Wall();
+        var made = RevolveSurface(new SurfaceRevolveRequest { Sketch = "Sketch2", Axis = Ref(wall, "axis"), AngleDeg = 90, Reverse = true });
+        Assert.Contains(made.Checks, c => c.StartsWith(Area(100 * Math.PI)));
+        Assert.Contains("the profile lies on its open edges, to 1e-6 mm", made.Checks);
+    }
+
+    [Fact]
+    public void A_drawn_line_used_as_the_axis_is_not_revolved_and_a_reference_axis_is_measured_too()
+    {
+        var doc = Part();
+        var sketch = Sketch(new SketchGeometry
+        {
+            Lines = new List<SketchLine>
+            {
+                new SketchLine { Id = "l", Start = P(20, 0), End = P(20, 10) },
+                new SketchLine { Id = "a", Start = P(0, 0), End = P(0, 40) },
+            },
+        });
+        Assert.Contains(RevolveSurface(new SurfaceRevolveRequest { Sketch = "Sketch2", Axis = Ref(sketch, "a") }).Checks, c => c.StartsWith(Area(400 * Math.PI)));
+        var axis = doc.AddFeature("Axis1", "RefAxis", ReferenceKind.Axis);
+        axis.Info.Geometry = GeometryType.Line;
+        axis.Info.Origin = new Point3(0, 0, 0);
+        axis.Info.Axis = new Vector3(0, 1, 0);
+        Wall();
+        Assert.Contains(RevolveSurface(new SurfaceRevolveRequest { Sketch = "Sketch3", Axis = "Axis1", AngleDeg = 180 }).Checks, c => c.StartsWith(Area(200 * Math.PI)));
+    }
+
+    [Fact]
+    public void A_revolve_of_the_wrong_area_is_rolled_back()
+    {
+        var doc = Part();
+        var wall = Wall();
+        doc.SurfaceAreaError = 1;
+        Assert.Equal("surface_area", Check(Fails(() => RevolveSurface(new SurfaceRevolveRequest { Sketch = "Sketch2", Axis = Ref(wall, "axis") }))));
+        Assert.Equal((0, 0.0), doc.SurfaceSummary());
+        Assert.DoesNotContain(doc.Tree, f => f.Type == SurfaceFacts.RevolveType);
+    }
+
+    [Fact]
+    public void Requests_that_cannot_make_a_surface_revolve_name_their_field()
+    {
+        var doc = Part();
+        var wall = Wall();
+        var lone = Sketch(new SketchGeometry { Lines = new List<SketchLine> { new SketchLine { Id = "a", Start = P(0, 0), End = P(0, 40) } } });
+        var hole = Hole();
+        string F(SurfaceRevolveRequest r) => Field(Fails(() => RevolveSurface(r)));
+        Assert.Equal("angle_deg", F(new SurfaceRevolveRequest { Sketch = "Sketch2", Axis = Ref(wall, "axis"), AngleDeg = 0 }));
+        Assert.Equal("angle_deg", F(new SurfaceRevolveRequest { Sketch = "Sketch2", Axis = Ref(wall, "axis"), AngleDeg = 361 }));
+        Assert.Equal("axis", F(new SurfaceRevolveRequest { Sketch = "Sketch2", Axis = Ref(lone, "a") }));
+        Assert.Equal("axis", F(new SurfaceRevolveRequest { Sketch = hole.Sketch.Name, Axis = Ref(hole, "hole") }));
+        Assert.Equal("sketch", F(new SurfaceRevolveRequest { Sketch = lone.Sketch.Name, Axis = Ref(lone, "a") }));
+        Assert.Empty(doc.SurfaceRevolves);
     }
 }

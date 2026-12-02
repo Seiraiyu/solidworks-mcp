@@ -243,3 +243,71 @@ public sealed class SurfaceExtrudeOperation : SurfaceOperation<SurfaceExtrudeReq
         return spec;
     }
 }
+
+/// <summary>surface.revolve (design 1135, Surfaces): a sketch's profile revolved into a surface, checked by Pappus' area and its boundary.</summary>
+public sealed class SurfaceRevolveOperation : SurfaceOperation<SurfaceRevolveRequest>
+{
+    List<ModelCurve> _profile = new List<ModelCurve>();
+    double? _expected;
+    string _why = "";
+    bool _full;
+
+    public SurfaceRevolveOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "surface revolve";
+
+    protected override string Type => SurfaceFacts.RevolveType;
+
+    protected override string? DocumentOf(SurfaceRevolveRequest request) => request.Document;
+
+    protected override object Make(ISwDocument doc, SurfaceRevolveRequest request)
+    {
+        double angle = request.AngleDeg ?? 360;
+        if (double.IsNaN(angle) || !(angle > 0 && angle <= 360)) throw FeatureFacts.Invalid("angle_deg", "angle_deg must be more than 0 and at most 360 degrees");
+        var references = Services.References;
+        var (sketch, _) = references.Resolve(doc, request.Sketch, "sketch", ReferenceKind.Sketch);
+        var contents = CurveFacts.Sketch2d(doc, sketch, "sketch", What);
+        var (axis, kind) = references.Resolve(doc, request.Axis, "axis", ReferenceKind.SketchEntity, ReferenceKind.Axis, ReferenceKind.Edge);
+        var info = doc.Describe(axis);
+        if (kind == ReferenceKind.SketchEntity && info.Feature != contents.Name)
+            throw FeatureFacts.Invalid("axis", $"axis: that line is in {info.Feature}, not {contents.Name}; give a line or centerline of the sketch being revolved, a reference axis or a straight edge");
+        if (kind != ReferenceKind.Axis && info.Geometry != GeometryType.Line)
+            throw FeatureFacts.Invalid("axis", $"axis: a surface revolve turns about a straight line, and this is a {WireNames.ForEnum(info.Geometry)}");
+        _profile = SurfaceFacts.Drawn(doc, contents, except: axis);
+        if (_profile.Count == 0) throw FeatureFacts.Invalid("sketch", $"sketch: {contents.Name} holds only its axis; draw the profile to revolve beside it");
+        _full = angle >= 360;
+        _expected = null;
+        var line = AxisLine(doc, axis, kind, info);
+        if (line != null)
+        {
+            _expected = SurfaceAreas.Revolved(_profile, line.Value.Point, line.Value.Direction, contents.Normal, angle);
+            _why = FormattableString.Invariant($"Pappus' {angle:0.###}° × each piece's length × its centroid's distance from the axis");
+        }
+        var spec = new SurfaceRevolveSpec { Axis = axis, AngleDeg = angle, Reverse = request.Reverse == true };
+        return doc.SurfaceRevolve(sketch, spec)
+            ?? throw FeatureFacts.NotMade(doc, What, $"from {contents.Name}", "check that the profile lies wholly on one side of the axis");
+    }
+
+    /// <summary>The axis in the part: a line's or edge's start and direction (CurvesOf), or a reference axis's origin and direction; null when neither is known.</summary>
+    static (Point3 Point, Vector3 Direction)? AxisLine(ISwDocument doc, object axis, ReferenceKind kind, EntityInfo info)
+    {
+        if (kind == ReferenceKind.Axis)
+        {
+            if (info.Origin == null || info.Axis == null) return null;
+            return (info.Origin, info.Axis);
+        }
+        var curve = doc.CurvesOf(axis).FirstOrDefault(c => c.Kind == CurveKind.Line);
+        if (curve == null) return null;
+        return (curve.Start, SketchCurves.Minus(curve.End, curve.Start));
+    }
+
+    /// <summary>Pappus' area when it holds; less than a full turn, the profile on the open edges.</summary>
+    protected override void Measure(ISwDocument doc, SurfaceRevolveRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made)
+    {
+        if (_expected is double expected) SurfaceFacts.AreaIs(result, What, expected, made.Sum(b => b.AreaMm2), _why);
+        if (!_full) SurfaceFacts.Bounded(doc, result, What, made, _profile, "the profile");
+    }
+}
