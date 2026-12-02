@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using SwAgent.AddIn.Core;
 using SwAgent.Contracts;
 using SwAgent.Contracts.Serialization;
@@ -124,11 +125,11 @@ public sealed class PlatformExportOperation : Operation<PlatformExportRequest, P
                 return outcome;
             }
         }
-        catch (SwAgentException e)
+        catch (Exception e) when (e is SwAgentException || e is COMException)
         {
             context.Log.Warn($"platform.export: {plmId} failed: {e.Message}");
             outcome.Outcome = PlatformExportStatus.Failed;
-            outcome.Reason = e.Message;
+            outcome.Reason = Reason(e);
             return outcome;
         }
         finally
@@ -137,10 +138,21 @@ public sealed class PlatformExportOperation : Operation<PlatformExportRequest, P
             _services.SolidWorks.Close(doc);
         }
         // Checked once the item is closed, so SOLIDWORKS resolves the copy's references on disk, not to what it holds open.
-        var outside = Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
-            .Where(f => TypeOf(f) is DocumentType t && t != DocumentType.Part)
-            .SelectMany(f => PlatformExportRules.Outside(folder, _services.SolidWorks.ResolvedReferences(f)).Select(r => $"{Path.GetFileName(f)} -> {r}"))
-            .ToList();
+        List<string> outside;
+        try
+        {
+            outside = Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
+                .Where(f => TypeOf(f) is DocumentType t && t != DocumentType.Part)
+                .SelectMany(f => PlatformExportRules.Outside(folder, _services.SolidWorks.ResolvedReferences(f)).Select(r => $"{Path.GetFileName(f)} -> {r}"))
+                .ToList();
+        }
+        catch (COMException e)
+        {
+            context.Log.Warn($"platform.export: {plmId}'s references could not be checked: {e.Message}");
+            outcome.Outcome = PlatformExportStatus.Failed;
+            outcome.Reason = "the copy's references could not be checked: " + Reason(e);
+            return outcome;
+        }
         if (outside.Count > 0)
         {
             outcome.Outcome = PlatformExportStatus.Failed;
@@ -150,6 +162,10 @@ public sealed class PlatformExportOperation : Operation<PlatformExportRequest, P
         outcome.Outcome = PlatformExportStatus.Exported;
         return outcome;
     }
+
+    /// <summary>Why an item failed: swmcp's own message, or SOLIDWORKS' COM error with its HRESULT.</summary>
+    static string Reason(Exception e) =>
+        e is COMException com ? $"SOLIDWORKS failed: {e.Message} (HRESULT 0x{com.ErrorCode:X8})" : e.Message;
 
     static PlatformItemOutcome Skip(PlatformItemOutcome outcome, string reason)
     {
