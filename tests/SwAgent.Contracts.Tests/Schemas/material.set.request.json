@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "description": "Sets a part's material from SOLIDWORKS' material databases (material.list lists them): in every configuration, or in those named; with bodies, the named solid bodies' own material instead of the part's. An empty material removes it. The active configuration stays active: a configuration that is not active is written without activating it. database is needed only for a name two databases share; a name in no database is refused with the nearest names, before anything is written. Checked: each configuration (and each body named) reads its material back. In the active configuration, the mass is each body's volume times its material's database density, and with one material the density is the database's, both within 1e-6 relative, as model.mass checks. A configuration that is not active is checked by its material's name and database: SOLIDWORKS gives mass properties for the active configuration only, so activate it and call model.mass to weigh it. Otherwise every old material is put back (rolled back). The part is rebuilt, not saved. A material belongs to a part: an assembly is refused with its part files. Busy with user_editing while the user is editing a sketch or has a command open.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "material": {
+      "type": "string",
+      "description": "The material's name as material.list gives it (AISI 1020), case not mattering; empty to remove the material (with bodies, the bodies' own, so they take their configuration's again)."
+    },
+    "database": {
+      "type": "string",
+      "description": "The database the material is in (solidworks materials). Needed only when two databases have a material of that name."
+    },
+    "configurations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The configurations to set it in, each once. Every configuration when absent."
+    },
+    "bodies": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Solid bodies to give the material as their own, by name as material.get lists them, each once. The part's material when absent."
+    }
+  },
+  "required": [
+    "material"
+  ],
+  "additionalProperties": false
+}

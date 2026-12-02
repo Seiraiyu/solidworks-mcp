@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "description": "Lists the materials SOLIDWORKS offers, read from the material databases (.sldmat) it uses, the install's first: each with its database (as material.set takes it), classification, name and density in kg/m³. Filter by database, classification or part of the name (match); case does not matter. A database that cannot be read is listed in unreadable with the reason, and the others are still listed. Reads the files only: no document is touched.",
+  "properties": {
+    "database": {
+      "type": "string",
+      "description": "Only this database: its name as material.list gives it (solidworks materials), case not mattering. One SOLIDWORKS does not use is refused, with those it uses."
+    },
+    "classification": {
+      "type": "string",
+      "description": "Only this classification (Steel, Aluminium Alloys), whole, case not mattering."
+    },
+    "match": {
+      "type": "string",
+      "description": "Only materials whose name contains this (1020 finds AISI 1020), case not mattering."
+    }
+  },
+  "additionalProperties": false
+}

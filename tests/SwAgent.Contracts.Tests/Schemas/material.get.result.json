@@ -1,0 +1,117 @@
+{
+  "type": "object",
+  "description": "A part's materials, configuration by configuration.",
+  "properties": {
+    "document": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The document's title as SOLIDWORKS shows it."
+        },
+        "path": {
+          "type": "string",
+          "description": "The full path, absent while the document has never been saved."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "part",
+            "assembly",
+            "drawing"
+          ],
+          "description": "Part, assembly or drawing."
+        },
+        "dirty": {
+          "type": "boolean",
+          "description": "True when the document has unsaved changes."
+        },
+        "visible": {
+          "type": "boolean",
+          "description": "False for a document SOLIDWORKS loaded only because an open assembly uses it: it has no window of its own."
+        }
+      },
+      "required": [
+        "title",
+        "type",
+        "dirty",
+        "visible"
+      ],
+      "additionalProperties": false,
+      "description": "The part."
+    },
+    "configurations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A part configuration's material, and its solid bodies'.",
+        "properties": {
+          "configuration": {
+            "type": "string",
+            "description": "The configuration's name."
+          },
+          "material": {
+            "type": "string",
+            "description": "Its material's name; absent with none set."
+          },
+          "database": {
+            "type": "string",
+            "description": "Its material's database, as SOLIDWORKS names it."
+          },
+          "active": {
+            "type": "boolean",
+            "description": "True for the active configuration."
+          },
+          "bodies": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A solid body's material in one configuration.",
+              "properties": {
+                "body": {
+                  "type": "string",
+                  "description": "The body's name, as the Solid Bodies folder shows it; material.set takes it in bodies."
+                },
+                "material": {
+                  "type": "string",
+                  "description": "The material it is made of in this configuration: its own when it has one, else its configuration's; absent with none."
+                },
+                "database": {
+                  "type": "string",
+                  "description": "That material's database."
+                },
+                "own": {
+                  "type": "boolean",
+                  "description": "True when the body has a material of its own, which differs from its configuration's."
+                },
+                "volume_mm3": {
+                  "type": "number",
+                  "description": "Its volume in mm³, in the active configuration's geometry."
+                }
+              },
+              "required": [
+                "body",
+                "own",
+                "volume_mm3"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Each solid body of the active configuration's geometry, with its material in this configuration."
+          }
+        },
+        "required": [
+          "configuration",
+          "active",
+          "bodies"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Each configuration in SOLIDWORKS' order, with its material and its bodies'."
+    }
+  },
+  "required": [
+    "document",
+    "configurations"
+  ],
+  "additionalProperties": false
+}
