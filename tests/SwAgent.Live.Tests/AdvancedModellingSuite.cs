@@ -571,8 +571,15 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
     public Task Wrong_curve_requests_change_nothing() => _run.CaseAsync(28, "refusals: a helix on a line, a composite of edges that do not meet, a curve through one point; nothing made", async () =>
     {
         Skip.If(_curves == null, "case 20 made no part");
+        // Its own line: case 23's shadow sketch goes with the projected curve that absorbed it.
+        var straight = await Call<SketchCreateRequest, SketchCreateResult>(new SketchCreateRequest
+        {
+            Document = _curves, On = "front", Name = "straight",
+            Lines = new List<SketchLine> { new SketchLine { Id = "l", Start = new Point2(5, 5), End = new Point2(35, 15) } },
+        });
         int features = await TreeCount();
-        var helix = await Refused(() => Call<CurveHelixRequest, FeatureResult>(new CurveHelixRequest { Document = _curves, Sketch = "shadow", PitchMm = 5, Revolutions = 4 }));
+        var helix = await Refused(() => Call<CurveHelixRequest, FeatureResult>(new CurveHelixRequest { Document = _curves, Sketch = straight.Sketch.Name, PitchMm = 5, Revolutions = 4 }));
+        Assert.Contains("exactly one circle", helix.Message);
         string front = await FindOne(TopologyKind.Edge, Q(20, 0, 10)), back = await FindOne(TopologyKind.Edge, Q(20, 20, 0));
         var apart = await Refused(() => Call<CurveCompositeRequest, FeatureResult>(new CurveCompositeRequest { Document = _curves, Entities = new List<string> { front, back } }));
         var one = await Refused(() => Call<CurveThroughPointsRequest, FeatureResult>(new CurveThroughPointsRequest { Document = _curves, Points = new List<Point3> { Q(0, 0, 50) } }));
