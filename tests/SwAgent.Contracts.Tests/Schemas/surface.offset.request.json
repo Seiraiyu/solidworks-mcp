@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "description": "Offsets faces, of solid or surface bodies, into a new surface body at a distance along their normals, or copies them (distance_mm 0). Lengths in mm. Checked: the feature exists as an offset surface, rebuilds without error, made a new surface body with faces, and left the solid bodies and their volume unchanged; every point along its open edges lies distance_mm from the faces it offset, to 1e-6 mm; one planar face offset, or faces copied, keep their area, to 1e-6 relative. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "faces": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The faces to offset: their references (model.find kind face), of solid or surface bodies."
+    },
+    "distance_mm": {
+      "type": "number",
+      "description": "How far, mm, along the faces' normals: 0 copies the faces; at most 100000."
+    },
+    "reverse": {
+      "type": "boolean",
+      "description": "Offset to the faces' other side, against their normals. Not with distance_mm 0. Default false."
+    }
+  },
+  "required": [
+    "faces",
+    "distance_mm"
+  ],
+  "additionalProperties": false
+}
