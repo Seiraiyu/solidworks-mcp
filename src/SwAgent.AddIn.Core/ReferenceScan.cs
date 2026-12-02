@@ -75,11 +75,14 @@ public static class ReferenceStates
 /// <summary>
 /// When file.where_used stops reading (design 1125, Nothing hangs): at <paramref name="maxFiles"/> files read, or at
 /// <see cref="Share"/> of the time from the start to the request's deadline, so it answers with what it found instead
-/// of timing out.
+/// of timing out. Reading the users again afterwards shares the same deadline: it stops at <see cref="CheckShare"/>,
+/// leaving the rest for the read in flight and the answer, so scan and check together end before the deadline.
 /// </summary>
 public sealed class ScanBudget
 {
     public const double Share = 0.8;
+
+    public const double CheckShare = 0.95;
 
     readonly int _maxFiles;
     readonly Func<DateTime> _now;
@@ -88,10 +91,18 @@ public sealed class ScanBudget
     {
         _maxFiles = maxFiles;
         _now = now;
-        StopAtUtc = startUtc + TimeSpan.FromTicks((long)((deadlineUtc - startUtc).Ticks * Share));
+        var window = deadlineUtc - startUtc;
+        StopAtUtc = startUtc + TimeSpan.FromTicks((long)(window.Ticks * Share));
+        CheckStopAtUtc = startUtc + TimeSpan.FromTicks((long)(window.Ticks * CheckShare));
     }
 
     public DateTime StopAtUtc { get; }
+
+    /// <summary>When reading the users again must stop.</summary>
+    public DateTime CheckStopAtUtc { get; }
+
+    /// <summary>True when no user may be read again: the check's share of the deadline is spent.</summary>
+    public bool CheckMustStop() => _now() >= CheckStopAtUtc;
 
     /// <summary>max_files or deadline when the scan must stop before reading another file; null while it may go on.</summary>
     public string? StopReason(int filesRead) =>

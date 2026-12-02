@@ -12,8 +12,8 @@ namespace SwAgent.AddIn.Operations;
 /// <summary>
 /// file.where_used (design 1125, Where a file is used): open documents in the folders read in memory, then every
 /// SOLIDWORKS file in them read without opening it, one GetDocumentDependencies2 each (no traverse, no search), into a
-/// <see cref="ReferenceGraph"/>. It stops at max_files or at 80% of the deadline (<see cref="ScanBudget"/>) and answers
-/// with what it found, never a timeout. A file it cannot read is listed and the scan goes on. Changes nothing.
+/// <see cref="ReferenceGraph"/>. It stops at max_files or at 80% of the deadline, and reading the users again at 95%
+/// (<see cref="ScanBudget"/>), and answers with what it found, never a timeout. A file it cannot read is listed and the scan goes on. Changes nothing.
 /// </summary>
 public sealed class FileWhereUsedOperation : Operation<FileWhereUsedRequest, FileWhereUsedResult>
 {
@@ -80,7 +80,7 @@ public sealed class FileWhereUsedOperation : Operation<FileWhereUsedRequest, Fil
         }
         result.ElapsedMs = (long)(now() - start).TotalMilliseconds;
         result.MsPerFile = result.FilesRead == 0 ? 0 : Math.Round((double)result.ElapsedMs / result.FilesRead, 2);
-        Check(result);
+        Check(result, budget);
         context.Log.Info($"file.where_used: {path}: {result.Users.Count} user(s) in {result.OpenRead} open and {result.FilesRead} read file(s), " +
                          $"{result.Unreadable.Count} unreadable, {result.FilesNotReached} not reached{(result.Complete ? "" : $" (stopped by {result.StoppedBy})")}, {result.ElapsedMs} ms");
         return result;
@@ -118,7 +118,7 @@ public sealed class FileWhereUsedOperation : Operation<FileWhereUsedRequest, Fil
     /// What <paramref name="file"/> stores, read without opening it; or why it cannot be read: locked by another program,
     /// or SOLIDWORKS reads nothing from it. An empty answer is told apart from an unreadable file by its version history,
     /// read only then, so a readable file costs one SOLIDWORKS call. Measured on SOLIDWORKS 2027 SP0 (35.0.0): about
-    /// 3.6 ms per GetDocumentDependencies2 and 0.7 ms per VersionHistory (diagnostic pass, 200 files), 2.75 to 3.04 ms per
+    /// 3.6 ms per GetDocumentDependencies2 and 0.7 ms per VersionHistory (diagnostic pass, 200 files), 2.69 to 3.04 ms per
     /// file over the live suite's 1000-file scan; a text file named .SLDASM answers nothing to both, a part that uses
     /// nothing answers nothing but has a history.
     /// </summary>
@@ -147,11 +147,17 @@ public sealed class FileWhereUsedOperation : Operation<FileWhereUsedRequest, Fil
         }
     }
 
-    /// <summary>Every user, read again, still names the next file of its chain the way it was found; else verification_failed.</summary>
-    void Check(FileWhereUsedResult result)
+    /// <summary>
+    /// Every user, read again, still names the next file of its chain the way it was found; else verification_failed.
+    /// It shares the scan's deadline (<see cref="ScanBudget.CheckStopAtUtc"/>): users it has no time to read again stay
+    /// listed, the answer is not complete, stopped by deadline, and the check says how many were read again.
+    /// </summary>
+    void Check(FileWhereUsedResult result, ScanBudget budget)
     {
+        int reread = 0;
         foreach (var user in result.Users)
         {
+            if (budget.CheckMustStop()) break;
             var doc = user.Open ? LoadedFiles.Find(_services, user.File) : null;
             IReadOnlyList<string> now = doc != null ? doc.DirectReferences(search: false) : _services.SolidWorks.DirectReferences(user.File, search: false) ?? Array.Empty<string>();
             string next = user.Chain[1];
@@ -161,8 +167,17 @@ public sealed class FileWhereUsedOperation : Operation<FileWhereUsedRequest, Fil
                 throw new SwAgentException(ErrorCode.VerificationFailed, $"{user.File}, read again, no longer names {next}",
                     new JsonObject { ["check"] = "user_names_file", ["file"] = user.File, ["expected"] = next, ["measured"] = now.Select(s => (object?)s).ToList() });
             }
+            reread++;
         }
-        result.Checks.Add($"each of the {result.Users.Count} user(s), read again, still names the next file of its chain");
+        if (reread == result.Users.Count)
+        {
+            result.Checks.Add($"each of the {result.Users.Count} user(s), read again, still names the next file of its chain");
+            return;
+        }
+        result.Complete = false;
+        result.StoppedBy ??= "deadline";
+        result.Checks.Add($"{reread} of the {result.Users.Count} user(s), read again, still name the next file of their chain; " +
+                          $"{result.Users.Count - reread} not read again (the check stops at {(int)(ScanBudget.CheckShare * 100)}% of the deadline)");
     }
 
     /// <summary>The file asked about is still there.</summary>

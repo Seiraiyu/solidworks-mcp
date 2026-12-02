@@ -199,7 +199,7 @@ tools and their parameters.
   against the disk, `sw_assembly_components` and `sw_drawing_read`. A file on disk is read without opening it.
 - `sw_file_where_used`: the assemblies, drawings and parts in given folders that use a file, directly or through
   another, by stored path or by file name. Stops at `max_files` or 80% of the deadline with `complete: false`
-  instead of timing out; unreadable files are listed and skipped.
+  instead of timing out, and reading the users again stops at 95%; unreadable files are listed and skipped.
 - The README's upgrade note no longer names a protocol version; each release's entry here does.
 - The add-in and swmcp speak protocol 36.
 

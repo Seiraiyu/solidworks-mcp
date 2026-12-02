@@ -73,6 +73,19 @@ public class ReferenceScanTests
     }
 
     [Fact]
+    public void Reading_the_users_again_stops_at_95_percent_of_the_deadline()
+    {
+        var start = new DateTime(2026, 12, 2, 12, 0, 0, DateTimeKind.Utc);
+        var now = start;
+        var budget = new ScanBudget(start, start.AddSeconds(100), 3, () => now);
+        Assert.Equal(start.AddSeconds(95), budget.CheckStopAtUtc);
+        now = start.AddSeconds(94.9);
+        Assert.False(budget.CheckMustStop());
+        now = start.AddSeconds(95);
+        Assert.True(budget.CheckMustStop());
+    }
+
+    [Fact]
     public void Folders_give_assemblies_then_drawings_then_parts_each_once_without_lock_files()
     {
         string root = Path.Combine(Path.GetTempPath(), "swagent-tests", "folder-scan-" + Guid.NewGuid().ToString("N"));

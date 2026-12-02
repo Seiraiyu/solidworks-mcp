@@ -112,6 +112,56 @@ public class FileWhereUsedOperationTests : DocumentTestBase
         Assert.Equal((4, 6), (result.FilesRead, result.FilesNotReached));
         Assert.True(result.ElapsedMs >= 96_000);
         Assert.True(result.MsPerFile > 0);
+        Assert.Contains(result.Checks, c => c.Contains("0 of the 4 user(s)") && c.Contains("4 not read again"));
+    }
+
+    /// <summary>A clock that moves 1 s on every read; deadline 120 s after the start.</summary>
+    (FileWhereUsedResult Result, DateTime End, DateTime Deadline) WhereUsedAgainstTheClock(int users)
+    {
+        var now = new DateTime(2026, 12, 2, 12, 0, 0, DateTimeKind.Utc);
+        var deadline = now.AddSeconds(120);
+        var services = new AddInServices(Sw, "0.1.0-test", new AgentRuntime("0.1.0-test", 0, NullLog.Instance, () => now));
+        string plate = OnDisk("plate.SLDPRT");
+        for (int i = 0; i < users; i++) OnDisk($"asm{i:D3}.SLDASM", plate);
+        Sw.OnDirectRead = _ => now = now.AddSeconds(1);
+        IOperation op = new FileWhereUsedOperation(services);
+        var result = (FileWhereUsedResult)op.Run(new FileWhereUsedRequest { Path = plate, MaxFiles = MostFilesForTest }, new ClockContext(deadline));
+        return (result, now, deadline);
+    }
+
+    const int MostFilesForTest = 1000;
+
+    [Fact]
+    public void Reading_the_users_again_shares_the_deadline_so_scan_and_check_together_end_before_it()
+    {
+        var (result, end, deadline) = WhereUsedAgainstTheClock(200);
+        Assert.True(end < deadline, $"ended {(end - deadline).TotalSeconds} s past the deadline");
+        Assert.Equal(96, result.FilesRead);
+        Assert.Equal(96, result.Users.Count);
+        Assert.False(result.Complete);
+        Assert.Equal("deadline", result.StoppedBy);
+        Assert.Contains(result.Checks, c => c.Contains("18 of the 96 user(s)") && c.Contains("78 not read again"));
+    }
+
+    [Fact]
+    public void A_scan_that_read_everything_but_could_not_read_every_user_again_is_not_complete()
+    {
+        var (result, end, deadline) = WhereUsedAgainstTheClock(70);
+        Assert.True(end < deadline);
+        Assert.Equal((70, 0), (result.FilesRead, result.FilesNotReached));
+        Assert.False(result.Complete);
+        Assert.Equal("deadline", result.StoppedBy);
+        Assert.Contains(result.Checks, c => c.Contains("44 of the 70 user(s)") && c.Contains("26 not read again"));
+    }
+
+    [Fact]
+    public void A_scan_with_time_to_read_every_user_again_is_complete()
+    {
+        var (result, end, deadline) = WhereUsedAgainstTheClock(40);
+        Assert.True(end < deadline);
+        Assert.True(result.Complete);
+        Assert.Null(result.StoppedBy);
+        Assert.Contains(result.Checks, c => c.Contains("each of the 40 user(s)"));
     }
 
     [Fact]
