@@ -181,3 +181,121 @@ public sealed class TableAddRevisionOperation : DrawingChangeOperation<TableAddR
         result.PropertyValue = value;
     }
 }
+
+public sealed class TableHoleOperation : DrawingChangeOperation<TableHoleRequest, TableHoleResult>
+{
+    public TableHoleOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    string _sheet = "";
+    List<ExpectedHole> _expected = new List<ExpectedHole>();
+
+    protected override string? DocumentOf(TableHoleRequest request) => request.Document;
+
+    protected override TableHoleResult Change(ISwDocument doc, ISwDrawing drawing, TableHoleRequest request, ModelTransaction tx, IOperationContext context)
+    {
+        var refs = Services.References;
+        string view = View(doc, drawing, request.View, "/view");
+        var facts = drawing.ReadView(view)!;
+        _sheet = facts.Sheet;
+        var model = drawing.ModelOf(view) ?? throw ViewRequests.Invalid("/view", $"/view: {view} shows no model that is loaded");
+        if (model.Assembly() != null)
+            throw ViewRequests.Invalid("/view", $"/view: {view} shows {model.Info().Title}, an assembly; a hole table here lists a part's holes: make a view of the part and give that");
+        bool byHoles = request.Holes != null && request.Holes.Count > 0;
+        if (byHoles == (request.Face != null)) throw ViewRequests.Invalid("/holes", "/holes: give holes (the holes' circular edges or cylindrical faces) or face (a planar face whose holes are listed), one of them");
+        if (byHoles && TableRecipes.OptionGap("holes") is string holesGap) throw ViewRequests.Invalid("/holes", $"/holes: {holesGap}; give face");
+        if (!byHoles && TableRecipes.OptionGap("face") is string faceGap) throw ViewRequests.Invalid("/face", $"/face: {faceGap}; give holes");
+        var t = drawing.Transform(view) ?? throw new SwAgentException(ErrorCode.ApiError, $"SOLIDWORKS gives no transform for {view}");
+        var shown = new ShownEntities(refs, drawing);
+        var origin = ViewEntities.ResolveShown(shown, refs, doc, drawing, request.Origin, "/origin", ReferenceKind.Vertex);
+        if (!string.Equals(origin.View, view, StringComparison.Ordinal)) throw ViewRequests.Invalid("/origin/view", $"/origin/view: the origin must be shown by {view}, not {origin.View}");
+        var originAt = refs.Describe(origin.Model, origin.Own).Origin ?? throw ViewRequests.Invalid("/origin", "/origin: the vertex has no position");
+        var selected = new List<object>();
+        var holes = new List<(EntityInfo Info, string Field)>();
+        if (byHoles)
+        {
+            for (int i = 0; i < request.Holes!.Count; i++)
+            {
+                string field = $"/holes/{i}";
+                var e = ViewEntities.ResolveShown(shown, refs, doc, drawing, request.Holes[i], field, ReferenceKind.Edge, ReferenceKind.Face);
+                if (!string.Equals(e.View, view, StringComparison.Ordinal)) throw ViewRequests.Invalid(field + "/view", $"{field}/view: each hole must be shown by {view}, not {e.View}");
+                var info = refs.Describe(e.Model, e.Own);
+                if (!(info.Geometry == GeometryType.Circle || info.Geometry == GeometryType.Cylinder) || info.Origin == null || info.Axis == null || info.RadiusMm == null)
+                    throw ViewRequests.Invalid(field, $"{field}: a hole is named by its circular edge or its cylindrical face, and this is a {Core.EntityFilter.Describe(info)}");
+                selected.Add(e.Entity);
+                holes.Add((info, field));
+            }
+        }
+        else
+        {
+            var face = ViewEntities.ResolveShown(shown, refs, doc, drawing, request.Face!, "/face", ReferenceKind.Face);
+            if (!string.Equals(face.View, view, StringComparison.Ordinal)) throw ViewRequests.Invalid("/face/view", $"/face/view: the face must be shown by {view}, not {face.View}");
+            var info = refs.Describe(face.Model, face.Own);
+            if (info.Geometry != GeometryType.Plane) throw ViewRequests.Invalid("/face", $"/face: give a planar face; this is a {Core.EntityFilter.Describe(info)}");
+            var found = TableHoles.OnFace(refs, drawing, view, face.Model, info);
+            if (found.Count == 0) throw ViewRequests.Invalid("/face", $"/face: {view} shows no hole ending in this face (no circular edge in its plane)");
+            selected.Add(face.Entity);
+            holes.AddRange(found.Select(f => (f.Info, "/face")));
+        }
+        _expected = new List<ExpectedHole>();
+        foreach (var (info, field) in holes)
+        {
+            if (!HoleTableGeometry.EndOn(t, info.Axis!)) throw ViewRequests.Invalid(field, $"{field}: {view} does not see this hole end on (its axis is not along the view's line of sight); a hole table lists the holes a view looks into");
+            var e = HoleTableGeometry.Expected(t, originAt, info.Origin!, info.RadiusMm!.Value, info.Reference ?? Core.EntityFilter.Describe(info), TableRecipes.HoleXSign, TableRecipes.HoleYSign);
+            if (_expected.Any(x => Math.Abs(x.XMm - e.XMm) < 0.001 && Math.Abs(x.YMm - e.YMm) < 0.001))
+                throw ViewRequests.Invalid(field, $"{field}: the hole at ({e.XMm:0.###}, {e.YMm:0.###}) is named twice");
+            _expected.Add(e);
+        }
+        if (request.At != null) ViewRequests.OnSheet(request.At, drawing.ReadSheet(_sheet)!, "/at");
+        int recipe = TableCalls.Recipe(TableCallKind.HoleTable);
+        string name = drawing.InsertHoleTable(view, origin.Entity, selected, request.At, request.Anchor ?? TableAnchor.TopLeft, recipe)
+            ?? throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS made no hole table for {view} (SOLIDWORKS made nothing)", new JsonObject { ["view"] = view });
+        var made = DrawingTables.Read(drawing, _sheet, name)
+            ?? throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS answered with the table {name}, but {_sheet} has no table of that name", new JsonObject { ["table"] = name });
+        MadeTable(doc, drawing, tx, made);
+        if (made.Rows.Count == 0) throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS made the hole table {name} with no rows (SOLIDWORKS found no holes)", new JsonObject { ["table"] = name });
+        TableCalls.EndCommand(Services, drawing, _sheet, context, Name);
+        context.Log.Info($"table.hole: {name} of {view} ({TableRecipes.Say(TableCallKind.HoleTable, recipe)}): {made.Rows.Count} rows; expected {string.Join("; ", _expected)}");
+        return new TableHoleResult { Table = DescribeTable(doc, made) };
+    }
+
+    /// <summary>Read back: a hole table with tag, X, Y and size columns whose rows are exactly the holes asked, number by number; no command open.</summary>
+    protected override void Check(ISwDocument doc, ISwDrawing drawing, TableHoleRequest request, TableHoleResult result)
+    {
+        string name = result.Table.Name;
+        var table = DrawingTables.Read(drawing, _sheet, name) ?? throw Tabling.Failed(name, "exists", $"on {_sheet}", "no such table");
+        if (!table.Hole) throw Tabling.Failed(name, "kind", "a hole table", "another kind of table");
+        int[] needed = { TableRecipes.HoleTag, TableRecipes.HoleX, TableRecipes.HoleY, TableRecipes.HoleSize };
+        if (needed.Any(c => !table.ColumnTypes.Contains(c))) throw Tabling.Failed(name, "columns", "tag, X, Y and size columns", string.Join(", ", table.Columns));
+        var (unit, decimals) = drawing.LengthUnits();
+        if (TableCells.MmPer(unit) == null) throw Tabling.Failed(name, "units", "a unit whose numbers can be read", TableRecipes.UnitName(unit));
+        int precision = table.HolePrecision ?? decimals;
+        var rows = table.Rows.Select(r => new HoleCells(
+            (DrawingTables.Cell(table, r, TableRecipes.HoleTag) ?? "").Trim(),
+            TableCells.Read(DrawingTables.Cell(table, r, TableRecipes.HoleX), unit, precision),
+            TableCells.Read(DrawingTables.Cell(table, r, TableRecipes.HoleY), unit, precision),
+            TableCells.Diameter(DrawingTables.Cell(table, r, TableRecipes.HoleSize), unit))).ToList();
+        var (pairs, mismatch) = HoleTableGeometry.Match(_expected, rows);
+        if (mismatch != null)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                $"the table {name} failed its rows check: {mismatch} (read {string.Join("; ", table.Rows.Select(r => string.Join(" | ", r.Cells)))}, in {TableRecipes.UnitName(unit)})",
+                new JsonObject
+                {
+                    ["check"] = "rows", ["table"] = name,
+                    ["expected"] = _expected.Select(e => (object?)e.ToString()).ToList(),
+                    ["measured"] = table.Rows.Select(r => (object?)string.Join(" | ", r.Cells)).ToList(),
+                });
+        }
+        TableCalls.NoCommand(Services, name);
+        result.Table = DescribeTable(doc, table);
+        result.Units = TableRecipes.UnitName(unit);
+        result.Holes = pairs.Select(p => new HoleTableRow
+        {
+            Tag = rows[p.Row].Tag, XMm = rows[p.Row].X!.Mm, YMm = rows[p.Row].Y!.Mm, DiameterMm = rows[p.Row].Size!.Mm,
+            ExpectedXMm = _expected[p.Hole].XMm, ExpectedYMm = _expected[p.Hole].YMm, ExpectedDiameterMm = _expected[p.Hole].DiameterMm, Hole = _expected[p.Hole].Name,
+        }).ToList();
+    }
+}
