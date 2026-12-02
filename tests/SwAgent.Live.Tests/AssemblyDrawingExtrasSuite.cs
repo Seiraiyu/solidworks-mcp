@@ -21,8 +21,8 @@ public sealed class AssemblyDrawingExtrasSuiteRun : LiveRun
 }
 
 /// <summary>
-/// The assembly and drawing extras live suite (design 1142; plan 12.A covers the user's selection kept across changes and
-/// the advanced mates): every case drives seiraiyu2's SOLIDWORKS through SwAgent.Client exactly as swmcp serve does, in
+/// The assembly and drawing extras live suite (design 1142; plans 12.A and 12.B cover the user's selection kept across
+/// changes, the advanced mates and the mechanical mates, each driven or measured): every case drives seiraiyu2's SOLIDWORKS through SwAgent.Client exactly as swmcp serve does, in
 /// [Step] order. It builds its own blocks and one assembly of them, checks that a model change, an assembly change and a
 /// rebuild put the user's selection back (issue #52), and makes a limit, a symmetric and a profile-centre mate,
 /// each measured. It never ends SOLIDWORKS, stops the run if a document it did not create is open, and closes everything
@@ -44,6 +44,10 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
     }
 
     Supervisor Sw => _run.Supervisor;
+
+    static Mechanisms? _mech;
+
+    Mechanisms Mech => _mech ??= new Mechanisms(_run);
 
     Task<TResult> Call<TRequest, TResult>(TRequest request)
         where TRequest : class
@@ -229,8 +233,128 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
         return string.Join("; ", list.Mates.Select(m => $"{m.Name} {(m.Kind is MateKind k ? WireNames.ForEnum(k) : m.SolidWorksType)} ({m.Entities.Count} entities)"));
     });
 
+    static readonly Vector3 Z = new Vector3(0, 0, 1);
+
+    static string Said(AdvancedMateResult r) =>
+        $"{r.Mate.Name}: {string.Join(", ", r.Measured.Select(m => $"{m.Condition} {m.Measured:0.####} (want {m.Expected:0.####})"))}; drive: {r.Drive}";
+
+    /// <summary>When the kind was driven, the named condition was measured at both steps with the value expected.</summary>
+    static void DrivenAs(AdvancedMateResult r, string condition, double expected, int places)
+    {
+        if (!r.Drive!.StartsWith("driven", StringComparison.Ordinal)) return;
+        Assert.Equal(expected, r.Measured.Single(m => m.Condition == condition).Measured, places);
+        Assert.Contains(r.Measured, m => m.Condition == condition + "_back");
+    }
+
     [SkippableFact, Step(9)]
-    public Task Everything_the_suite_made_is_closed() => _run.CaseAsync(9, "the suite's documents closed", async () =>
+    public Task The_mechanisms_are_built() => _run.CaseAsync(9, "mechanisms.SLDASM: gears 20 and 40, rack and pinion, nut and bolt, cam and follower, knuckle, slotted plate and pin, each part on its shaft or guide", async () =>
+    {
+        await Mech.BuildAsync();
+        return string.Join(", ", Mech.Components.Select(c => $"{c.Key} {c.Value}"));
+    });
+
+    [SkippableFact, Step(10)]
+    public Task Two_gears_turn_at_half() => _run.CaseAsync(10, "gear 20:40 between gear20 and gear40: ratio 0.5 reads back; driven 10 degrees, gear40 turns 5", async () =>
+    {
+        var r = await Call<MateGearRequest, AdvancedMateResult>(new MateGearRequest
+        {
+            Document = Mech.Assembly, RatioA = 20, RatioB = 40,
+            Entities = { new MateEntity { Entity = await Mech.CylinderOf("gear20") }, new MateEntity { Entity = await Mech.CylinderOf("gear40") } },
+        });
+        Assert.Equal(0.5, r.Mate.Ratio!.Value, 9);
+        DrivenAs(r, "driven_turn_deg", 5, 2);
+        return Said(r);
+    });
+
+    [SkippableFact, Step(11)]
+    public Task A_rack_slides_as_the_pinion_turns() => _run.CaseAsync(11, "rack and pinion, pitch diameter 20: reads back 20 and pi x 20 per turn; driven 10 degrees, the rack slides pi x 20 / 36 = 1.745 mm", async () =>
+    {
+        var r = await Call<MateRackPinionRequest, AdvancedMateResult>(new MateRackPinionRequest
+        {
+            Document = Mech.Assembly, PinionDiameterMm = 20,
+            Rack = new MateEntity { Entity = await Mech.EdgeOf("rack", new Point3(0, 90, 10)) }, Pinion = new MateEntity { Entity = await Mech.CylinderOf("pinion") },
+        });
+        Assert.Equal(Math.PI * 20, r.Mate.DistancePerTurnMm!.Value, 3);
+        DrivenAs(r, "rack_slide_mm", Math.PI * 20 / 36, 3);
+        return Said(r);
+    });
+
+    [SkippableFact, Step(12)]
+    public Task A_nut_advances_on_its_bolt() => _run.CaseAsync(12, "screw 1.5 mm per turn between the nut's hole and the fixed bolt: concentric; driven 10 degrees, the nut advances 1.5 / 36 = 0.0417 mm", async () =>
+    {
+        var r = await Call<MateScrewRequest, AdvancedMateResult>(new MateScrewRequest
+        {
+            Document = Mech.Assembly, DistancePerTurnMm = 1.5,
+            Entities = { new MateEntity { Entity = await Mech.CylinderOf("nut") }, new MateEntity { Entity = await Mech.CylinderOf("bolt") } },
+        });
+        Assert.Equal(1.5, r.Mate.DistancePerTurnMm!.Value, 6);
+        DrivenAs(r, "screw_slide_mm", 1.5 / 36, 3);
+        return Said(r);
+    });
+
+    [SkippableFact, Step(13)]
+    public Task A_follower_rides_the_eccentric_cam() => _run.CaseAsync(13, "cam: the Ø30 cam's side and the follower's bottom; touching 0 at rest and at each drive step", async () =>
+    {
+        var r = await Call<MateCamRequest, AdvancedMateResult>(new MateCamRequest
+        {
+            Document = Mech.Assembly,
+            CamFaces = { new MateEntity { Entity = await Mech.CylinderOf("cam", new Point3(20, 300, 5)) } },
+            Follower = new MateEntity { Entity = await Mech.FaceOf("follower", new Vector3(0, -1, 0)) },
+        });
+        Assert.Equal(0, r.Measured.Single(m => m.Condition == "touching_mm").Measured, 3);
+        DrivenAs(r, "touching_mm_driven", 0, 3);
+        return Said(r);
+    });
+
+    [SkippableFact, Step(14)]
+    public Task A_knuckle_hinges_on_its_shaft_with_limits() => _run.CaseAsync(14, "hinge: the knuckle's hole on shaft5, its bottom on the front plane, limited 0 to 90 between its front face and the top plane; both conditions measured, the limits read back", async () =>
+    {
+        var r = await Call<MateHingeRequest, AdvancedMateResult>(new MateHingeRequest
+        {
+            Document = Mech.Assembly, MinDeg = 0, MaxDeg = 90,
+            Concentric = { new MateEntity { Entity = await Mech.CylinderOf("knuckle") }, new MateEntity { Entity = await Mech.CylinderOf("shaft5") } },
+            Coincident = { new MateEntity { Entity = await Mech.FaceOf("knuckle", new Vector3(0, 0, -1)) }, new MateEntity { Entity = "front" } },
+            Angle = new List<MateEntity> { new MateEntity { Entity = await Mech.FaceOf("knuckle", new Vector3(0, -1, 0)) }, new MateEntity { Entity = "top" } },
+        });
+        Assert.Equal((0.0, 90.0), (Math.Round(r.Mate.MinDeg!.Value, 6), Math.Round(r.Mate.MaxDeg!.Value, 6)));
+        return Said(r);
+    });
+
+    [SkippableFact, Step(15)]
+    public Task A_pin_sits_centred_in_the_slot() => _run.CaseAsync(15, "slot centred: the slot's end and the pin; the pin's axis at (0, 500), the slot's middle, to 0.001 mm", async () =>
+    {
+        var r = await Call<MateSlotRequest, AdvancedMateResult>(new MateSlotRequest
+        {
+            Document = Mech.Assembly, Option = WidthOption.Centred,
+            Slot = new MateEntity { Entity = await Mech.CylinderOf("slotplate", new Point3(25, 500, 5)) }, Other = new MateEntity { Entity = await Mech.CylinderOf("pin") },
+        });
+        var pin = await Mech.TransformOf("pin");
+        Assert.Equal(0, pin.Origin.X, 3);
+        Assert.Equal(500, pin.Origin.Y, 3);
+        return $"{Said(r)}; pin at ({pin.Origin.X:0.###}, {pin.Origin.Y:0.###})";
+    });
+
+    [SkippableFact, Step(16)]
+    public Task Every_mechanical_mate_reads_in_full_and_one_suppresses() => _run.CaseAsync(16, "mate.list in mechanisms: all six kinds with their values; mate.edit suppresses and unsuppresses the gear; the selection recipe of each from the add-in log", async () =>
+    {
+        var list = await Call<MateListRequest, MateListResult>(new MateListRequest { Document = Mech.Assembly });
+        foreach (var kind in new[] { MateKind.Gear, MateKind.RackPinion, MateKind.Screw, MateKind.Cam, MateKind.Hinge, MateKind.Slot })
+        {
+            if (!list.Mates.Any(m => m.Kind == kind))
+                throw new Xunit.Sdk.XunitException($"mate.list has no {WireNames.ForEnum(kind)} mate (listed: {string.Join(", ", list.Mates.Select(m => m.Name))})");
+        }
+        string gear = list.Mates.First(m => m.Kind == MateKind.Gear).Name;
+        Assert.True((await Call<MateEditRequest, MateEditResult>(new MateEditRequest { Document = Mech.Assembly, Mate = gear, Suppressed = true })).Mate.Suppressed);
+        Assert.False((await Call<MateEditRequest, MateEditResult>(new MateEditRequest { Document = Mech.Assembly, Mate = gear, Suppressed = false })).Mate.Suppressed);
+        var recipes = new List<string>();
+        foreach (var op in new[] { "mate.gear", "mate.rack_pinion", "mate.screw", "mate.cam", "mate.hinge", "mate.slot" })
+            recipes.Add(await AddinLog.LastLineAsync($"{op}: selection recipe", Started) ?? $"{op}: no recipe line in the add-in log");
+        return string.Join("; ", list.Mates.Where(m => m.Kind != null).Select(m => $"{m.Name} {WireNames.ForEnum(m.Kind!.Value)} ratio {m.Ratio} per turn {m.DistancePerTurnMm} option {m.Option} limits {m.MinDeg}..{m.MaxDeg}"))
+            + " || " + string.Join(" | ", recipes);
+    });
+
+    [SkippableFact, Step(17)]
+    public Task Everything_the_suite_made_is_closed() => _run.CaseAsync(17, "the suite's documents closed", async () =>
     {
         var state = await _run.RequireOnlyOwnDocumentsAsync();
         int closed = 0;
