@@ -73,4 +73,126 @@ public class PropertyOperationTests : DocumentTestBase
         Assert.Single(List(all: true, document: drawing.Document.Path).Scopes);
         Assert.Equal(ErrorCode.InvalidArgument, Fails(() => List("Default", document: drawing.Document.Path)).Code);
     }
+
+    PropertyChangeResult Set(string? configuration, params (string Name, string Value, CustomPropertyType? Type)[] properties) =>
+        Set(Block, configuration, properties);
+
+    PropertyChangeResult Set(string document, string? configuration, params (string Name, string Value, CustomPropertyType? Type)[] properties) =>
+        Run(new PropertySetOperation(Services), new PropertySetRequest
+        {
+            Document = document,
+            Configuration = configuration,
+            Properties = properties.Select(p => new CustomPropertyValue { Name = p.Name, Value = p.Value, Type = p.Type }).ToList(),
+        });
+
+    [Fact]
+    public void Typed_properties_are_written_to_a_configuration_and_the_file_is_untouched()
+    {
+        var r = Set("Long", ("Material code", "6082", null), ("Length", "12.5", CustomPropertyType.Number), ("Released", "2026-12-02", CustomPropertyType.Date), ("Purchased", "NO", CustomPropertyType.YesNo));
+        Assert.Equal("Long", r.Scope.Configuration);
+        Assert.Equal(new[] { "Description", "Material code", "Length", "Released", "Purchased" }, r.Scope.Properties.Select(p => p.Name));
+        Assert.Equal("No", r.Scope.Properties.Single(p => p.Name == "Purchased").Value);
+        Assert.Equal(CustomPropertyType.Date, r.Scope.Properties.Single(p => p.Name == "Released").Type);
+        var length = r.Change.Changed.Single(c => c.Name == "Length (Long)");
+        Assert.Equal(("property", "", "12.5 (number)"), (length.Property, length.Before, length.After));
+        Assert.Equal(new[] { "PartNo", "Revision" }, _part.CustomProps[""].Select(p => p.Name));
+        Assert.Equal("Default", _part.Active);
+    }
+
+    [Fact]
+    public void A_name_in_another_case_overwrites_and_keeps_its_spelling_and_a_new_type_is_recorded()
+    {
+        var r = Set(null, ("revision", "B", null));
+        var changed = Assert.Single(r.Change.Changed);
+        Assert.Equal(("Revision", "3 (number)", "B (text)"), (changed.Name, changed.Before, changed.After));
+        Assert.Equal(CustomPropertyType.Text, _part.CustomProps[""].Single(p => p.Name == "Revision").Type);
+    }
+
+    [Fact]
+    public void Links_read_back_resolved()
+    {
+        var r = Set(null, ("Title", "$PRP:\"PartNo\" block", null), ("Weight", "\"SW-Mass@block.SLDPRT\"", null));
+        Assert.Equal("BLK-001 block", r.Scope.Properties.Single(p => p.Name == "Title").Resolved);
+        var weight = r.Scope.Properties.Single(p => p.Name == "Weight");
+        Assert.Equal("63.20", weight.Resolved);
+        Assert.True(weight.Linked);
+    }
+
+    [Theory]
+    [InlineData("12,5", CustomPropertyType.Number)]
+    [InlineData("02/12/2026", CustomPropertyType.Date)]
+    [InlineData("maybe", CustomPropertyType.YesNo)]
+    public void A_value_not_of_its_type_is_refused_before_anything_is_written(string value, CustomPropertyType type)
+    {
+        var e = Fails(() => Set(null, ("PartNo", "BLK-002", null), ("X", value, type)));
+        Assert.Equal("/properties/1/value", e.Error.Details!["field"]);
+        Assert.Empty(_part.CustomCalls);
+    }
+
+    [Fact]
+    public void Names_that_are_empty_or_repeated_and_an_empty_list_are_refused()
+    {
+        Assert.Equal("/properties/0/name", Fails(() => Set(null, (" ", "X", null))).Error.Details!["field"]);
+        Assert.Equal("/properties/1/name", Fails(() => Set(null, ("A", "1", null), ("a", "2", null))).Error.Details!["field"]);
+        Assert.Equal("properties", Fails(() => Set(null)).Error.Details!["field"]);
+        Assert.Empty(_part.CustomCalls);
+    }
+
+    [Fact]
+    public void A_write_SOLIDWORKS_refuses_puts_old_values_back_and_deletes_new_ones()
+    {
+        _part.CustomWriteRefused = "Weight";
+        var e = Fails(() => Set(null, ("PartNo", "BLK-002", null), ("Finish", "anodised", null), ("Weight", "1", null)));
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.Equal("swCustomInfoAddResult_GenericFail", e.Error.Details!["result"]);
+        Assert.Equal("BLK-001", _part.CustomProps[""].Single(p => p.Name == "PartNo").Value);
+        Assert.DoesNotContain(_part.CustomProps[""], p => p.Name == "Finish");
+    }
+
+    [Fact]
+    public void A_value_that_does_not_read_back_is_refused()
+    {
+        _part.CustomIgnored = true;
+        var e = Fails(() => Set(null, ("PartNo", "BLK-002", null)));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Equal("value", e.Error.Details!["check"]);
+    }
+
+    [Fact]
+    public void A_link_that_resolves_to_nothing_is_rolled_back()
+    {
+        var e = Fails(() => Set(null, ("Title", "$PRP:\"NoSuch\"", null)));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Equal("resolved", e.Error.Details!["check"]);
+        Assert.DoesNotContain(_part.CustomProps[""], p => p.Name == "Title");
+    }
+
+    [Fact]
+    public void A_write_that_marks_another_document_as_changed_is_rolled_back()
+    {
+        var other = Sw.Track(FakeDocument.Part("other.SLDPRT", PathOf("other.SLDPRT")));
+        _part.OnCustomWrite = () => other.Document.Dirty = true;
+        var e = Fails(() => Set(null, ("PartNo", "BLK-002", null)));
+        Assert.Equal("other_documents", e.Error.Details!["check"]);
+        Assert.Equal("BLK-001", _part.CustomProps[""].Single(p => p.Name == "PartNo").Value);
+    }
+
+    [Fact]
+    public void Nothing_is_written_while_the_user_edits_a_sketch()
+    {
+        _part.EditingSketchName = "Sketch1";
+        var e = Fails(() => Set(null, ("PartNo", "BLK-002", null)));
+        Assert.Equal(ErrorCode.Busy, e.Code);
+        Assert.Empty(_part.CustomCalls);
+    }
+
+    [Fact]
+    public void An_assembly_and_a_drawing_take_properties_too()
+    {
+        var asm = Sw.Track(FakeDocument.NewAssembly("stand.SLDASM", PathOf("stand.SLDASM")));
+        Assert.Equal("Default", Set(asm.Document.Path!, "Default", ("PartNo", "STD-001", null)).Scope.Configuration);
+        var drawing = Sw.Track(FakeDocument.NewDrawing("block.SLDDRW", PathOf("block.SLDDRW")));
+        Assert.Null(Set(drawing.Document.Path!, null, ("Title", "BLOCK", null)).Scope.Configuration);
+        Assert.Equal(ErrorCode.InvalidArgument, Fails(() => Set(drawing.Document.Path!, "Default", ("Title", "X", null))).Code);
+    }
 }

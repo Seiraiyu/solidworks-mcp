@@ -109,3 +109,18 @@ public sealed class PropertyListResult
     [Description("Each scope listed: the file's own first (no configuration), then each configuration's.")]
     public List<CustomPropertyScope> Scopes { get; set; } = new List<CustomPropertyScope>();
 }
+
+[Operation("property.set", typeof(PropertyChangeResult))]
+[Description("Writes custom properties of a part, an assembly or a drawing: the file's own (SOLIDWORKS' Custom tab) by default, or one configuration's with configuration (not for a drawing), without making that configuration active. Each typed: text (the default), number (12.5), date (yyyy-mm-dd) or yes_no; a value not of its type is refused before anything is written. A name the scope has, in any case, is overwritten; a new one is added. Text may link another property ($PRP:\"PartNo\") or something of a model (\"SW-Mass@block.SLDPRT\"). Checked: each property reads back with its value and type, and a value that is not empty resolves to something (a link to nothing is refused); no other open document is marked as changed. Otherwise each old value and type is put back and each new property deleted (rolled back). Nothing is rebuilt or saved. Busy with user_editing while the user is editing a sketch, has a command open, edits a component in an assembly's context or edits a drawing's sheet format.")]
+public sealed class PropertySetRequest
+{
+    [Description("The part, assembly or drawing: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
+    public string? Document { get; set; }
+
+    [Description("A configuration's name: write its properties instead of the file's. Not for a drawing.")]
+    public string? Configuration { get; set; }
+
+    [Required]
+    [Description("The properties to write, at least one, each name once.")]
+    public List<CustomPropertyValue> Properties { get; set; } = new List<CustomPropertyValue>();
+}

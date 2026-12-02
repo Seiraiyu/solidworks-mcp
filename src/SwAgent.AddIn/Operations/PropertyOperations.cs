@@ -82,3 +82,96 @@ public sealed class PropertyListOperation : Operation<PropertyListRequest, Prope
         }
     }
 }
+
+public sealed class PropertySetOperation : PropertyChangeOperation<PropertySetRequest>
+{
+    public PropertySetOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string? DocumentOf(PropertySetRequest request) => request.Document;
+
+    protected override string? ConfigurationOf(PropertySetRequest request) => request.Configuration;
+
+    protected override void Validate(PropertySetRequest request)
+    {
+        var list = request.Properties ?? new List<CustomPropertyValue>();
+        if (list.Count == 0) throw FeatureFacts.Invalid("properties", "properties: give at least one property to write");
+        for (int i = 0; i < list.Count; i++)
+        {
+            string name = (list[i].Name ?? "").Trim();
+            if (name.Length == 0) throw FeatureFacts.Invalid($"/properties/{i}/name", $"/properties/{i}/name: a property needs a name");
+            if (list.Take(i).Any(p => string.Equals((p.Name ?? "").Trim(), name, StringComparison.OrdinalIgnoreCase)))
+                throw FeatureFacts.Invalid($"/properties/{i}/name", $"/properties/{i}/name: {name} is named twice");
+            if (list[i].Value == null) throw FeatureFacts.Invalid($"/properties/{i}/value", $"/properties/{i}/value: give a value (empty text clears it)");
+            if (PropertyValues.Normalise(list[i].Type ?? CustomPropertyType.Text, list[i].Value, out string? why) == null)
+                throw FeatureFacts.Invalid($"/properties/{i}/value", $"/properties/{i}/value: {why}");
+        }
+    }
+
+    protected override void Change(ISwDocument doc, string configuration, PropertySetRequest request, ModelTransaction tx, IOperationContext context)
+    {
+        var before = doc.CustomProperties(configuration);
+        foreach (var p in request.Properties)
+        {
+            var type = p.Type ?? CustomPropertyType.Text;
+            string value = PropertyValues.Normalise(type, p.Value, out _)!;
+            var had = PropertyScopes.Named(before, p.Name.Trim());
+            string name = had?.Name ?? p.Name.Trim();
+            string? refused = doc.WriteCustomProperty(configuration, name, type, value);
+            if (refused != null)
+            {
+                throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not write the property {PropertyScopes.Label(configuration, name)}: {refused}",
+                    new JsonObject { ["property"] = name, ["result"] = refused });
+            }
+            tx.Edited(new ChangedItem
+            {
+                Name = PropertyScopes.Label(configuration, name),
+                Property = "property",
+                Before = had == null ? "" : PropertyScopes.Shown(had.Type, had.Value),
+                After = PropertyScopes.Shown(type, value),
+            }, () =>
+            {
+                string? back = had != null ? doc.WriteCustomProperty(configuration, had.Name, had.Type, had.Value) : doc.DeleteCustomProperty(configuration, name);
+                if (back != null)
+                {
+                    throw new SwAgentException(ErrorCode.OperationFailed, had != null
+                        ? $"SOLIDWORKS did not give {had.Name} its old value back ({back})"
+                        : $"SOLIDWORKS did not delete the new property {name} ({back})");
+                }
+            });
+        }
+        context.Log.Info($"property.set: wrote {string.Join(", ", request.Properties.Select(p => p.Name.Trim()))} in {(configuration.Length == 0 ? "the file" : configuration)} of {doc.Info().Title}");
+    }
+
+    /// <summary>Design 1123: each property reads back with its value and type, and a value that is not empty resolves to something.</summary>
+    protected override void Check(ISwDocument doc, string configuration, PropertySetRequest request, IReadOnlyList<CustomPropertyFacts> now)
+    {
+        foreach (var p in request.Properties)
+        {
+            var type = p.Type ?? CustomPropertyType.Text;
+            string expected = PropertyValues.Normalise(type, p.Value, out _)!;
+            string name = p.Name.Trim();
+            var read = PropertyScopes.Named(now, name);
+            if (read == null || !PropertyValues.Same(type, expected, read.Value))
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    $"the property {name} failed its value check: expected '{expected}', read back {(read == null ? "no such property" : $"'{read.Value}'")}",
+                    new JsonObject { ["check"] = "value", ["property"] = name, ["expected"] = expected, ["measured"] = read?.Value });
+            }
+            if (read.Type != type)
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    $"the property {name} failed its type check: expected {WireNames.ForEnum(type)}, read back {WireNames.ForEnum(read.Type)}",
+                    new JsonObject { ["check"] = "type", ["property"] = name, ["expected"] = WireNames.ForEnum(type), ["measured"] = WireNames.ForEnum(read.Type) });
+            }
+            if (expected.Trim().Length > 0 && read.Resolved.Trim().Length == 0)
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    $"SOLIDWORKS resolves the property {name} ('{expected}') to nothing: a link in it names a property or something of a model that it cannot find",
+                    new JsonObject { ["check"] = "resolved", ["property"] = name, ["expected"] = expected });
+            }
+        }
+    }
+}
