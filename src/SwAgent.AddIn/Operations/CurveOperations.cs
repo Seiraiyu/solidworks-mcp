@@ -80,6 +80,36 @@ public static class CurveFacts
             .ToList();
         return (frame, chain, SketchCurves.Exact(chain));
     }
+
+    /// <summary>
+    /// A sweep's path, or a sweep's or loft's guide: a sketch, a curve (a feature SOLIDWORKS gives curve segments: CurveEdges),
+    /// or, with <paramref name="edges"/>, a model edge; invalid_argument for any other feature.
+    /// </summary>
+    public static (object Entity, ReferenceKind Kind) PathOrGuide(ReferenceService references, ISwDocument doc, string text, string field, bool edges)
+    {
+        var kinds = edges
+            ? new[] { ReferenceKind.Sketch, ReferenceKind.Feature, ReferenceKind.Edge }
+            : new[] { ReferenceKind.Sketch, ReferenceKind.Feature };
+        var (entity, kind) = references.Resolve(doc, text, field, kinds);
+        if (kind == ReferenceKind.Feature && doc.CurveEdges(entity).Count == 0)
+            throw FeatureFacts.Invalid(field, $"{field}: {doc.Describe(entity).Name} is a feature but not a curve; give a sketch, a curve (curve.helix, curve.through_points, curve.projected, curve.composite){(edges ? " or an edge" : "")}");
+        return (entity, kind);
+    }
+
+    /// <summary>Guide curves: sketches or curves, each once; fields /guides/i.</summary>
+    public static List<object> Guides(ReferenceService references, ISwDocument doc, IReadOnlyList<string>? texts)
+    {
+        var list = new List<object>();
+        if (texts == null) return list;
+        for (int i = 0; i < texts.Count; i++)
+        {
+            string at = $"/guides/{i}";
+            int seen = texts.Take(i).ToList().IndexOf(texts[i]);
+            if (seen >= 0) throw FeatureFacts.Invalid(at, $"{at} names the same sketch or curve as /guides/{seen}");
+            list.Add(PathOrGuide(references, doc, texts[i], at, edges: false).Entity);
+        }
+        return list;
+    }
 }
 
 /// <summary>curve.helix (design 1135, Curves): a helix or spiral from a sketch's one circle, checked by its ends and, without taper, its length.</summary>

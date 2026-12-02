@@ -392,3 +392,53 @@ public class CurveSplitLineTests : FeatureTestBase
         Assert.Empty(doc.SplitLines);
     }
 }
+
+public class CurveSweepTests : FeatureTestBase
+{
+    FeatureResult Sweep(FeatureSweepRequest request) => Run(new FeatureSweepOperation(Services), request);
+
+    /// <summary>Part()'s 40 x 20 rectangle (Sketch1, 800 mm²), a 10 mm circle (Sketch2) and a helix on it, pitch 5, 4 turns.</summary>
+    double Spring(FakeDocument doc)
+    {
+        Sketch(new SketchGeometry { Circles = new List<SketchCircle> { new SketchCircle { Id = "c", Center = P(0, 0), RadiusMm = 10 } } });
+        Run(new CurveHelixOperation(Services), new CurveHelixRequest { Sketch = "Sketch2", PitchMm = 5, Revolutions = 4 });
+        return 4 * Math.Sqrt(Math.Pow(20 * Math.PI, 2) + 25);
+    }
+
+    [Fact]
+    public void A_helix_is_a_sweeps_path()
+    {
+        var doc = Part();
+        double length = Spring(doc);
+        var made = Sweep(new FeatureSweepRequest { Profile = "Sketch1", Path = "Helix/Spiral1" });
+        Assert.Equal(800 * length, made.Change.VolumeAfterMm3, 6);
+        Assert.Equal("Helix/Spiral1", ((FakeEntity)doc.Sweeps.Single().Spec.Path).Info.Name);
+    }
+
+    [Fact]
+    public void Curves_are_sweep_and_loft_guides()
+    {
+        var doc = Part();
+        Run(new CurveThroughPointsOperation(Services), new CurveThroughPointsRequest { Points = new List<Point3> { new Point3(0, 0, 0), new Point3(0, 5, 30) } });
+        Run(new SketchCreate3dOperation(Services), new SketchCreate3dRequest { Lines = new List<Sketch3dLine> { new Sketch3dLine { Id = "p", Start = new Point3(0, 0, 0), End = new Point3(0, 0, 30) } } });
+        Sweep(new FeatureSweepRequest { Profile = "Sketch1", Path = "3DSketch1", Guides = new List<string> { "Curve1" } });
+        Assert.Equal("Curve1", ((FakeEntity)doc.Sweeps.Single().Spec.Guides.Single()).Info.Name);
+        Sketch(new SketchGeometry { Rectangles = new List<SketchRectangle> { new SketchRectangle { Id = "r", Corner1 = P(0, 0), Corner2 = P(20, 10) } } }, on: "top");
+        Run(new FeatureLoftOperation(Services), new FeatureLoftRequest { Profiles = new List<string> { "Sketch1", "Sketch2" }, Guides = new List<string> { "Curve1" }, Merge = false });
+        Assert.Equal("Curve1", ((FakeEntity)doc.Lofts.Single().Guides.Single()).Info.Name);
+    }
+
+    [Fact]
+    public void A_feature_that_is_not_a_curve_is_no_path_or_guide()
+    {
+        var doc = Part();
+        Block();
+        Sketch(new SketchGeometry { Rectangles = new List<SketchRectangle> { new SketchRectangle { Id = "r", Corner1 = P(0, 0), Corner2 = P(5, 5) } } });
+        Run(new SketchCreate3dOperation(Services), new SketchCreate3dRequest { Lines = new List<Sketch3dLine> { new Sketch3dLine { Id = "p", Start = new Point3(0, 0, 10), End = new Point3(0, 0, 40) } } });
+        var path = Fails(() => Sweep(new FeatureSweepRequest { Profile = "Sketch2", Path = "Boss-Extrude1" }));
+        Assert.Equal("path", path.Error.Details!["field"]);
+        Assert.Contains("not a curve", path.Message);
+        var guide = Fails(() => Sweep(new FeatureSweepRequest { Profile = "Sketch2", Path = "3DSketch1", Guides = new List<string> { "Boss-Extrude1" } }));
+        Assert.Equal("/guides/0", guide.Error.Details!["field"]);
+    }
+}

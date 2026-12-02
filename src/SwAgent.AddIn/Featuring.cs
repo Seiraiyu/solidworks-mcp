@@ -105,10 +105,10 @@ public sealed class SweepSpec
 {
     public bool Cut { get; set; }
 
-    /// <summary>A sketch, or a model edge.</summary>
+    /// <summary>A sketch, a curve feature, or a model edge.</summary>
     public object Path { get; set; } = new object();
 
-    /// <summary>Guide curve sketches, in order.</summary>
+    /// <summary>Guide sketches or curve features, in order.</summary>
     public System.Collections.Generic.List<object> Guides { get; } = new System.Collections.Generic.List<object>();
 
     public bool Merge { get; set; } = true;
@@ -122,6 +122,8 @@ public sealed class LoftSpec
 {
     public bool Cut { get; set; }
     public System.Collections.Generic.List<object> Profiles { get; } = new System.Collections.Generic.List<object>();
+
+    /// <summary>Guide sketches or curve features, in order.</summary>
     public System.Collections.Generic.List<object> Guides { get; } = new System.Collections.Generic.List<object>();
     public bool Merge { get; set; } = true;
 

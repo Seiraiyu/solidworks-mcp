@@ -15,10 +15,10 @@ public sealed class FeatureSweepRequest
     public string Profile { get; set; } = "";
 
     [Required]
-    [Description("What the profile follows: a sketch, 2D or 3D (sketch.create_3d), by name or reference, whose segments run end to end, or an edge's reference exactly as a result gave it. It meets the profile's plane where the profile is.")]
+    [Description("What the profile follows: a sketch, 2D or 3D (sketch.create_3d), by name or reference, whose segments run end to end; a curve (curve.helix, curve.through_points, curve.projected, curve.composite) by name or reference; or an edge's reference exactly as a result gave it. It meets the profile's plane where the profile is.")]
     public string Path { get; set; } = "";
 
-    [Description("Guide curves the profile follows as it sweeps: sketches, 2D or 3D, by name or reference, each touching the profile.")]
+    [Description("Guide curves the profile follows as it sweeps: sketches, 2D or 3D, or curves (curve.*), by name or reference, each touching the profile.")]
     public List<string>? Guides { get; set; }
 
     [Description("boss (adds material) or cut (removes it). Default boss.")]
@@ -42,7 +42,7 @@ public sealed class FeatureLoftRequest
     [Description("The profiles, in the order the loft passes through them: at least two sketches, by name or reference, each a closed profile on its own plane.")]
     public List<string> Profiles { get; set; } = new List<string>();
 
-    [Description("Guide curves the loft follows between its profiles: sketches, 2D or 3D, by name or reference, each touching every profile.")]
+    [Description("Guide curves the loft follows between its profiles: sketches, 2D or 3D, or curves (curve.*), by name or reference, each touching every profile.")]
     public List<string>? Guides { get; set; }
 
     [Description("boss (adds material) or cut (removes it). Default boss.")]

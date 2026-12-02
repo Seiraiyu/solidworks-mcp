@@ -22,7 +22,9 @@ sealed partial class FakeDocument
         var path = (FakeEntity)spec.Path;
         double length = path.Kind == ReferenceKind.Edge
             ? path.Info.LengthMm ?? 10
-            : ReadSketch(path).Segments.Where(x => !x.Construction).Sum(x => x.LengthMm > 0 ? x.LengthMm : Length(x));
+            : path.Kind == ReferenceKind.Feature
+                ? CurveLength(path)
+                : ReadSketch(path).Segments.Where(x => !x.Construction).Sum(x => x.LengthMm > 0 ? x.LengthMm : Length(x));
         return Scoped(MakeFeature(spec.Cut ? "Cut-Sweep" : "Sweep", spec.Cut ? "SweepCut" : "Sweep", (spec.Cut ? -1 : 1) * area * length, contents.Segments.Count + 2), spec.ScopeBodies);
     }
 
