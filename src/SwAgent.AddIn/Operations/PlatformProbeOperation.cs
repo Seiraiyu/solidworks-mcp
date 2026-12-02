@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using SwAgent.AddIn.Core;
@@ -123,7 +124,10 @@ public sealed class DiagPlatformProbeOperation : Operation<DiagPlatformProbeRequ
         return result;
     }
 
-    /// <summary>The returned path, the files under <paramref name="dir"/>, and for each assembly or drawing how many of its stored references are inside it.</summary>
+    /// <summary>
+    /// The returned path, the files under <paramref name="dir"/>, and for each assembly or drawing how many of its
+    /// references are inside it, stored and as SOLIDWORKS resolves them (plan 8.B: they differ for a Pack and Go copy).
+    /// </summary>
     string Written(string? returned, string dir)
     {
         var files = Directory.Exists(dir) ? Directory.GetFiles(dir, "*", SearchOption.AllDirectories) : new string[0];
@@ -133,8 +137,9 @@ public sealed class DiagPlatformProbeOperation : Operation<DiagPlatformProbeRequ
             .Select(f =>
             {
                 var stored = _services.SolidWorks.StoredReferences(f);
-                int inside = stored.Count(s => Path.GetFullPath(s).StartsWith(root, StringComparison.OrdinalIgnoreCase));
-                return $"{Path.GetFileName(f)}: {inside}/{stored.Count} references inside";
+                var resolved = _services.SolidWorks.ResolvedReferences(f);
+                int Inside(IReadOnlyList<string> refs) => refs.Count(s => Path.GetFullPath(s).StartsWith(root, StringComparison.OrdinalIgnoreCase));
+                return $"{Path.GetFileName(f)}: {Inside(stored)}/{stored.Count} stored references inside, {Inside(resolved)}/{resolved.Count} resolved inside";
             })
             .ToList();
         return $"returned {(returned == null ? "nothing" : returned.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? "a path inside the folder" : "a path elsewhere")}; " +

@@ -989,6 +989,8 @@ abstract class DelegatingSolidWorks : ISolidWorksApplication
     public virtual void Close(ISwDocument document) => Inner.Close(document);
     public System.Collections.Generic.IReadOnlyList<string> StoredReferences(string path) => Inner.StoredReferences(path);
 
+    public System.Collections.Generic.IReadOnlyList<string> ResolvedReferences(string path) => Inner.ResolvedReferences(path);
+
     public System.Collections.Generic.IReadOnlyList<string> MaterialDatabases() => Inner.MaterialDatabases();
     public object ApiObject() => Inner.ApiObject();
 }

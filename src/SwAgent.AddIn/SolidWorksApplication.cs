@@ -71,6 +71,13 @@ public interface ISolidWorksApplication
     IReadOnlyList<string> StoredReferences(string path);
 
     /// <summary>
+    /// The full paths SOLIDWORKS finds for the documents the file at <paramref name="path"/> uses, nested ones included,
+    /// searching as it does when it opens the file (ISldWorks.GetDocumentDependencies2 with search on), without opening
+    /// it. Plan 8.B: a Pack and Go copy keeps its source's stored paths, yet opens from its own folder.
+    /// </summary>
+    IReadOnlyList<string> ResolvedReferences(string path);
+
+    /// <summary>
     /// The full paths of the material databases SOLIDWORKS uses, in its order: the install's, then those of Tools >
     /// Options > File Locations > Material Databases (ISldWorks.GetMaterialDatabases). Design 1123, Material.
     /// </summary>
@@ -201,11 +208,15 @@ internal sealed class SolidWorksApplication : ISolidWorksApplication
     public IReadOnlyList<string> MaterialDatabases() =>
         _sw.GetMaterialDatabases() is object[] paths ? paths.OfType<string>().Where(p => p.Length > 0).ToList() : new List<string>();
 
-    public IReadOnlyList<string> StoredReferences(string path)
+    public IReadOnlyList<string> StoredReferences(string path) => Dependencies(path, search: false);
+
+    public IReadOnlyList<string> ResolvedReferences(string path) => Dependencies(path, search: true);
+
+    IReadOnlyList<string> Dependencies(string path, bool search)
     {
         var paths = new List<string>();
         // Pairs of file name and full path, in turns (4.A live run: GetDependencies2 answers the same way).
-        if (!(_sw.GetDocumentDependencies2(path, true, false, false) is object[] pairs)) return paths;
+        if (!(_sw.GetDocumentDependencies2(path, true, search, false) is object[] pairs)) return paths;
         for (int i = 1; i < pairs.Length; i += 2)
         {
             if (pairs[i] is string stored && stored.Length > 0 && !paths.Exists(p => string.Equals(p, stored, StringComparison.OrdinalIgnoreCase))) paths.Add(stored);

@@ -125,4 +125,21 @@ public class PlatformProbeTests : IDisposable
         Assert.Contains("swmcp-assembly.SLDASM", _sw.ClosedTitles);
         Assert.DoesNotContain("swmcp-part.SLDPRT", _sw.ClosedTitles);
     }
+
+    [Fact]
+    public void It_reports_a_copys_references_both_as_stored_and_as_SOLIDWORKS_resolves_them()
+    {
+        Online();
+        var assembly = new FakeDocument("swmcp-assembly.SLDASM", @"C:\work\swmcp-assembly.SLDASM", DocumentType.Assembly);
+        assembly.Document.Platform = new DocumentPlatform { PlmId = Assembly, ModelType = PlatformModelType.Standard };
+        assembly.Uses.Add(@"C:\work\swmcp-part.SLDPRT");
+        _sw.PlatformItems[Assembly] = assembly;
+        string copy = Path.Combine(_target, "pack-assembly", "swmcp-assembly.SLDASM");
+        _sw.Stored[copy] = new System.Collections.Generic.List<string> { @"C:\work\swmcp-part.SLDPRT" };
+        _sw.Resolved[copy] = new System.Collections.Generic.List<string> { Path.Combine(_target, "pack-assembly", "swmcp-part.SLDPRT") };
+
+        var result = Probe(Services(), new DiagPlatformProbeRequest { PartPlmId = Part, AssemblyPlmId = Assembly, Target = _target });
+
+        Assert.Contains("swmcp-assembly.SLDASM: 0/1 stored references inside, 1/1 resolved inside", Step(result, "pack_and_go_assembly").Value);
+    }
 }

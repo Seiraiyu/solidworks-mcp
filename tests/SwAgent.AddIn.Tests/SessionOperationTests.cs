@@ -120,6 +120,13 @@ sealed class FakeSolidWorks : ISolidWorksApplication
     public System.Collections.Generic.IReadOnlyList<string> StoredReferences(string path) =>
         Stored.TryGetValue(path, out var paths) ? paths : new System.Collections.Generic.List<string>();
 
+    /// <summary>What ResolvedReferences finds for each file, by path; nothing when not listed.</summary>
+    public System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>> Resolved { get; } =
+        new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>>(System.StringComparer.OrdinalIgnoreCase);
+
+    public System.Collections.Generic.IReadOnlyList<string> ResolvedReferences(string path) =>
+        Resolved.TryGetValue(path, out var paths) ? paths : new System.Collections.Generic.List<string>();
+
     /// <summary>When set, opening a document leaves this one active instead (an older SOLIDWORKS leaving a drawing's model active).</summary>
     public FakeDocument? OpenLeavesActive { get; set; }
 
