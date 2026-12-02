@@ -38,13 +38,15 @@ internal sealed partial class SolidWorksDocument
         return list;
     }
 
-    public object? InsertDxf(object planeOrFace, string path, DxfUnits units, Point2 origin)
+    public object? InsertDxf(object planeOrFace, string path, DxfUnits units)
     {
         if (!(_sw.GetImportFileData(path) is IImportDxfDwgData data)) return null;
         // Sheet "" is the DXF's model space (a DXF has no sheets of its own); the plan's live run proves it on 2027.
         data.set_ImportMethod("", (int)swImportDxfDwg_ImportMethod_e.swImportDxfDwg_ImportToExistingPart);
         data.set_LengthUnit("", LengthUnit(units));
-        data.SetPosition("", (int)swDwgImportEntitiesPositioning_e.swDwgEntitiesSpecifyPosition, origin.X / Mm, origin.Y / Mm);
+        // The DXF's origin at the sketch origin. 10.B live run (2027 SP0): a position of (5, 5) mm was ignored, the DXF
+        // came in at 0, 0, so the operation moves the DXF itself for an origin (DxfShift) and asks for 0, 0 here.
+        data.SetPosition("", (int)swDwgImportEntitiesPositioning_e.swDwgEntitiesSpecifyPosition, 0, 0);
         data.set_ImportDimensions("", false);
         data.set_ImportHatch("", false);
         Doc.ClearSelection2(true);

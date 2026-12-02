@@ -173,10 +173,12 @@ public interface ISwDocument
 
     /// <summary>
     /// Brings the ASCII DXF at <paramref name="path"/> into a new sketch on <paramref name="planeOrFace"/>, read in
-    /// <paramref name="units"/> with its origin at <paramref name="origin"/> (sketch mm): IFeatureManager.InsertDwgOrDxfFile2
-    /// with IImportDxfDwgData set to import to this part (sketch.import_dxf). The new sketch feature, or null when SOLIDWORKS made none.
+    /// <paramref name="units"/> with the DXF's origin at the sketch origin: IFeatureManager.InsertDwgOrDxfFile2 with
+    /// IImportDxfDwgData set to import to this part (sketch.import_dxf). SOLIDWORKS 2027 SP0 ignored any other position
+    /// (10.B live run), so an origin is applied by moving the DXF first (<see cref="SwAgent.AddIn.Core.DxfShift"/>). The new
+    /// sketch feature, or null when SOLIDWORKS made none.
     /// </summary>
-    object? InsertDxf(object planeOrFace, string path, DxfUnits units, Point2 origin);
+    object? InsertDxf(object planeOrFace, string path, DxfUnits units);
 
     /// <summary>
     /// Renames a sketch feature without opening it (sketch.import_dxf): IFeature.Name, read back. On SOLIDWORKS 2027 SP0

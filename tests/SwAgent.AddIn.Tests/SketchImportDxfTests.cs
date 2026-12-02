@@ -67,6 +67,18 @@ public class SketchImportDxfTests : DocumentTestBase
     }
 
     [Fact]
+    public void Origin_is_applied_even_when_SOLIDWORKS_ignores_the_position()
+    {
+        // 10.B live run, SOLIDWORKS 2027 SP0: SetPosition was ignored (the inch plate on the face at (5, 5) came in at 0, 0).
+        var doc = Plate();
+        var result = Import(new SketchImportDxfRequest { Path = Dxf("plate-in.dxf", 1, scale: 25.4), On = "front", Origin = new Point2(5, 5) });
+        Assert.Equal(5, result.MeasuredExtents!.Min.X, 9);
+        Assert.Equal(5, result.MeasuredExtents.Min.Y, 9);
+        Assert.Equal(105, result.MeasuredExtents.Max.X, 9);
+        Assert.Equal(65, result.MeasuredExtents.Max.Y, 9);
+    }
+
+    [Fact]
     public void A_unitless_DXF_is_refused_without_units_and_read_in_the_units_given()
     {
         Plate();

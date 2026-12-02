@@ -55,7 +55,7 @@ public sealed class SketchImportDxfOperation : ModelChangeOperation<SketchImport
         _mmPerUnit = MmPer(units);
         _origin = request.Origin ?? new Point2(0, 0);
 
-        var sketch = doc.InsertDxf(on, path, units, _origin)
+        var sketch = InsertAtOrigin(doc, on, path, units)
             ?? throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS made no sketch from {path}", new JsonObject { ["path"] = path });
         var made = new CreatedItem { Name = doc.ReadSketch(sketch).Name, Kind = ReferenceKind.Sketch };
         tx.Made(made, () =>
@@ -83,6 +83,28 @@ public sealed class SketchImportDxfOperation : ModelChangeOperation<SketchImport
         made.Reference = result.Sketch.Reference;
         context.Log.Info($"sketch.import_dxf: {path} in {WireNames.ForEnum(units)} ({from}) as {contents.Name}: {measured.Counts}");
         return result;
+    }
+
+    /// <summary>
+    /// The DXF brought in with its origin at the request's origin. SOLIDWORKS 2027 SP0 ignored the position asked of it
+    /// (10.B live run: the inch plate asked at (5, 5) came in at 0, 0), so for an origin a copy of the DXF moved by it (in
+    /// the DXF's units) is brought in instead, then deleted; the extents check proves where it landed. The file's bytes
+    /// are kept as they are (ISO-8859-1 both ways), apart from the moved coordinates.
+    /// </summary>
+    object? InsertAtOrigin(ISwDocument doc, object on, string path, DxfUnits units)
+    {
+        if (_origin.X == 0 && _origin.Y == 0) return doc.InsertDxf(on, path, units);
+        var bytes = System.Text.Encoding.GetEncoding(28591);
+        string moved = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"swmcp-dxf-{Guid.NewGuid():N}.dxf");
+        System.IO.File.WriteAllText(moved, DxfShift.Translate(System.IO.File.ReadAllText(path, bytes), _origin.X / _mmPerUnit, _origin.Y / _mmPerUnit), bytes);
+        try
+        {
+            return doc.InsertDxf(on, moved, units);
+        }
+        finally
+        {
+            try { System.IO.File.Delete(moved); } catch (System.IO.IOException) { }
+        }
     }
 
     /// <summary>The sketch is on the plane or face asked, solved, and holds the DXF's lines, arcs and circles where the DXF has them.</summary>

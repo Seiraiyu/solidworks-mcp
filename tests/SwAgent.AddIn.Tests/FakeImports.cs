@@ -16,8 +16,8 @@ sealed partial class FakeDocument
     public IReadOnlyList<BodyCheck> BodyChecks() =>
         BodyCheckList.Count > 0 ? BodyCheckList.ToList() : Enumerable.Range(1, SolidBodyCount()).Select(i => new BodyCheck($"Imported{i}", true, 0)).ToList();
 
-    /// <summary>Each InsertDxf call: the DXF, the units and origin asked, and the plane or face.</summary>
-    public List<(string Path, DxfUnits Units, Point2 Origin, object On)> DxfInserts { get; } = new List<(string, DxfUnits, Point2, object)>();
+    /// <summary>Each InsertDxf call: the DXF, the units asked, and the plane or face.</summary>
+    public List<(string Path, DxfUnits Units, object On)> DxfInserts { get; } = new List<(string, DxfUnits, object)>();
 
     /// <summary>InsertDxf makes no sketch (SOLIDWORKS answering null).</summary>
     public bool DxfInsertMakesNothing { get; set; }
@@ -30,11 +30,11 @@ sealed partial class FakeDocument
 
     /// <summary>
     /// As SOLIDWORKS brings a DXF into a part: a new sketch on the plane or face holding the DXF's LINEs and CIRCLEs,
-    /// scaled from <paramref name="units"/> to mm and moved by <paramref name="origin"/>.
+    /// scaled from <paramref name="units"/> to mm, the DXF's origin at the sketch origin (as SOLIDWORKS 2027 SP0 does whatever position is asked).
     /// </summary>
-    public object? InsertDxf(object planeOrFace, string path, DxfUnits units, Point2 origin)
+    public object? InsertDxf(object planeOrFace, string path, DxfUnits units)
     {
-        DxfInserts.Add((path, units, origin, planeOrFace));
+        DxfInserts.Add((path, units, planeOrFace));
         if (DxfInsertMakesNothing) return null;
         double mm = DxfInsertIgnoresUnits ? 1 : units switch
         {
@@ -44,7 +44,7 @@ sealed partial class FakeDocument
             DxfUnits.Ft => 304.8,
             _ => 1,
         };
-        Point2 At(double x, double y) => new Point2(x * mm + origin.X, y * mm + origin.Y);
+        Point2 At(double x, double y) => new Point2(x * mm, y * mm);
         var editor = NewSketch(planeOrFace);
         foreach (var (type, codes) in DxfEntities(File.ReadAllText(path)))
         {

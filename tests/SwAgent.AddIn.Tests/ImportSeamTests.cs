@@ -54,14 +54,14 @@ public class ImportSeamTests
         File.WriteAllText(path, DxfText.Of(1, DxfText.Line(0, 0, 1, 0), DxfText.Circle(0.5, 0.5, 0.25)));
         var doc = FakeDocument.Part("plate");
         var front = doc.StandardPlane(0)!;
-        var sketch = doc.InsertDxf(front, path, DxfUnits.In, new Point2(10, 0))!;
+        var sketch = doc.InsertDxf(front, path, DxfUnits.In)!;
         var c = doc.ReadSketch(sketch);
         var line = c.Segments.Single(s => s.Kind == SketchSegmentKind.Line);
-        Assert.Equal(10, line.Start!.X, 9);
-        Assert.Equal(35.4, line.End!.X, 9);
+        Assert.Equal(0, line.Start!.X, 9);
+        Assert.Equal(25.4, line.End!.X, 9);
         Assert.Equal(6.35, c.Segments.Single(s => s.Kind == SketchSegmentKind.Circle).RadiusMm!.Value, 9);
         Assert.Same(front, doc.Sketches.Single().On);
         doc.DxfInsertMakesNothing = true;
-        Assert.Null(doc.InsertDxf(front, path, DxfUnits.In, new Point2(0, 0)));
+        Assert.Null(doc.InsertDxf(front, path, DxfUnits.In));
     }
 }
