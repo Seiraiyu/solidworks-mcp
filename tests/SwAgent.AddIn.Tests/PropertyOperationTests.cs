@@ -195,4 +195,52 @@ public class PropertyOperationTests : DocumentTestBase
         Assert.Null(Set(drawing.Document.Path!, null, ("Title", "BLOCK", null)).Scope.Configuration);
         Assert.Equal(ErrorCode.InvalidArgument, Fails(() => Set(drawing.Document.Path!, "Default", ("Title", "X", null))).Code);
     }
+
+    PropertyChangeResult Delete(string? configuration, params string[] names) =>
+        Run(new PropertyDeleteOperation(Services), new PropertyDeleteRequest { Document = Block, Configuration = configuration, Names = names.ToList() });
+
+    [Fact]
+    public void Deleted_properties_are_gone_and_recorded_and_the_others_stay()
+    {
+        var r = Delete(null, "revision");
+        Assert.Equal(new[] { "PartNo" }, r.Scope.Properties.Select(p => p.Name));
+        var changed = Assert.Single(r.Change.Changed);
+        Assert.Equal(("Revision", "3 (number)", "deleted"), (changed.Name, changed.Before, changed.After));
+        Assert.Equal("long block", _part.CustomProps["Long"].Single().Value);
+    }
+
+    [Fact]
+    public void A_name_the_scope_does_not_have_is_refused_with_those_it_has_and_nothing_is_deleted()
+    {
+        var e = Fails(() => Delete(null, "PartNo", "Finish"));
+        Assert.Equal(ErrorCode.InvalidArgument, e.Code);
+        Assert.Equal("/names/1", e.Error.Details!["field"]);
+        Assert.Contains("PartNo, Revision", e.Error.Message);
+        Assert.Empty(_part.CustomCalls);
+    }
+
+    [Fact]
+    public void A_delete_SOLIDWORKS_refuses_adds_back_those_already_deleted()
+    {
+        _part.CustomDeleteRefused = "Revision";
+        var e = Fails(() => Delete(null, "PartNo", "Revision"));
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.Equal("BLK-001", _part.CustomProps[""].Single(p => p.Name == "PartNo").Value);
+    }
+
+    [Fact]
+    public void A_delete_that_does_not_take_is_refused()
+    {
+        _part.CustomIgnored = true;
+        var e = Fails(() => Delete("Long", "Description"));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Equal("deleted", e.Error.Details!["check"]);
+    }
+
+    [Fact]
+    public void An_empty_or_repeated_name_is_refused()
+    {
+        Assert.Equal("names", Fails(() => Delete(null)).Error.Details!["field"]);
+        Assert.Equal("/names/1", Fails(() => Delete(null, "PartNo", "partno")).Error.Details!["field"]);
+    }
 }

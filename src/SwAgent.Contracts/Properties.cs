@@ -124,3 +124,18 @@ public sealed class PropertySetRequest
     [Description("The properties to write, at least one, each name once.")]
     public List<CustomPropertyValue> Properties { get; set; } = new List<CustomPropertyValue>();
 }
+
+[Operation("property.delete", typeof(PropertyChangeResult))]
+[Description("Deletes custom properties of a part, an assembly or a drawing: the file's own by default, or one configuration's with configuration (not for a drawing). A name the scope does not have is refused, with those it has, before anything is deleted. Checked: each is gone, every other property of the scope is as it was, and no other open document is marked as changed. Otherwise each deleted property is added back with its old type and value (rolled back; it then comes last in SOLIDWORKS' order). Nothing is rebuilt or saved. Busy with user_editing as property.set is.")]
+public sealed class PropertyDeleteRequest
+{
+    [Description("The part, assembly or drawing: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
+    public string? Document { get; set; }
+
+    [Description("A configuration's name: delete from its properties instead of the file's. Not for a drawing.")]
+    public string? Configuration { get; set; }
+
+    [Required]
+    [Description("The names of the properties to delete, at least one, each once; case does not matter.")]
+    public List<string> Names { get; set; } = new List<string>();
+}

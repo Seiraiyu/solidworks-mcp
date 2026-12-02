@@ -175,3 +175,84 @@ public sealed class PropertySetOperation : PropertyChangeOperation<PropertySetRe
         }
     }
 }
+
+public sealed class PropertyDeleteOperation : PropertyChangeOperation<PropertyDeleteRequest>
+{
+    IReadOnlyList<CustomPropertyFacts> _before = Array.Empty<CustomPropertyFacts>();
+
+    public PropertyDeleteOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string? DocumentOf(PropertyDeleteRequest request) => request.Document;
+
+    protected override string? ConfigurationOf(PropertyDeleteRequest request) => request.Configuration;
+
+    protected override void Validate(PropertyDeleteRequest request)
+    {
+        var names = request.Names ?? new List<string>();
+        if (names.Count == 0) throw FeatureFacts.Invalid("names", "names: give at least one property to delete");
+        for (int i = 0; i < names.Count; i++)
+        {
+            string name = (names[i] ?? "").Trim();
+            if (name.Length == 0) throw FeatureFacts.Invalid($"/names/{i}", $"/names/{i}: a property needs a name");
+            if (names.Take(i).Any(n => string.Equals((n ?? "").Trim(), name, StringComparison.OrdinalIgnoreCase)))
+                throw FeatureFacts.Invalid($"/names/{i}", $"/names/{i}: {name} is named twice");
+        }
+    }
+
+    protected override void Change(ISwDocument doc, string configuration, PropertyDeleteRequest request, ModelTransaction tx, IOperationContext context)
+    {
+        _before = doc.CustomProperties(configuration);
+        var found = new List<CustomPropertyFacts>();
+        for (int i = 0; i < request.Names.Count; i++)
+        {
+            string name = request.Names[i].Trim();
+            var had = PropertyScopes.Named(_before, name);
+            if (had == null)
+            {
+                string scope = configuration.Length == 0 ? doc.Info().Title : $"the configuration {configuration} of {doc.Info().Title}";
+                throw FeatureFacts.Invalid($"/names/{i}", $"/names/{i}: {scope} has no property '{name}'; it has {(_before.Count == 0 ? "none" : string.Join(", ", _before.Select(b => b.Name)))}");
+            }
+            found.Add(had);
+        }
+        foreach (var had in found)
+        {
+            string? refused = doc.DeleteCustomProperty(configuration, had.Name);
+            if (refused != null)
+            {
+                throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not delete the property {PropertyScopes.Label(configuration, had.Name)}: {refused}",
+                    new JsonObject { ["property"] = had.Name, ["result"] = refused });
+            }
+            tx.Edited(new ChangedItem { Name = PropertyScopes.Label(configuration, had.Name), Property = "property", Before = PropertyScopes.Shown(had.Type, had.Value), After = "deleted" }, () =>
+            {
+                string? back = doc.WriteCustomProperty(configuration, had.Name, had.Type, had.Value);
+                if (back != null) throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not add the property {had.Name} back ({back})");
+            });
+        }
+        context.Log.Info($"property.delete: deleted {string.Join(", ", found.Select(f => f.Name))} in {(configuration.Length == 0 ? "the file" : configuration)} of {doc.Info().Title}");
+    }
+
+    /// <summary>Design 1123: each is gone, and every other property of the scope is as it was.</summary>
+    protected override void Check(ISwDocument doc, string configuration, PropertyDeleteRequest request, IReadOnlyList<CustomPropertyFacts> now)
+    {
+        foreach (string name in request.Names.Select(n => n.Trim()))
+        {
+            if (PropertyScopes.Named(now, name) != null)
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed, $"the property {name} is still there after it was deleted",
+                    new JsonObject { ["check"] = "deleted", ["property"] = name });
+            }
+        }
+        foreach (var kept in _before.Where(b => !request.Names.Any(n => string.Equals(n.Trim(), b.Name, StringComparison.OrdinalIgnoreCase))))
+        {
+            var read = PropertyScopes.Named(now, kept.Name);
+            if (read == null || read.Value != kept.Value || read.Type != kept.Type)
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed, $"the property {kept.Name}, which was not to be deleted, changed",
+                    new JsonObject { ["check"] = "kept", ["property"] = kept.Name, ["expected"] = kept.Value, ["measured"] = read?.Value });
+            }
+        }
+    }
+}
