@@ -80,49 +80,6 @@ internal sealed partial class SolidWorksDocument
         return items is object[] array ? array.ToList() : new List<object>();
     }
 
-    public bool SetFeatureScope(object feature, IReadOnlyList<object> bodies)
-    {
-        var f = (IFeature)feature;
-        object scope = bodies.Select(FolderBody).Cast<object>().ToArray();
-        switch (f.GetDefinition())
-        {
-            case IExtrudeFeatureData2 d:
-                if (!d.AccessSelections(Doc, null)) return false;
-                d.FeatureScope = true;
-                d.AutoSelect = false;
-                d.FeatureScopeBodies = scope;
-                return Modified(f, d, d.ReleaseSelectionAccess);
-            case IRevolveFeatureData2 d:
-                if (!d.AccessSelections(Doc, null)) return false;
-                d.FeatureScope = true;
-                d.AutoSelect = false;
-                d.FeatureScopeBodies = scope;
-                return Modified(f, d, d.ReleaseSelectionAccess);
-            case ISweepFeatureData d:
-                if (!d.AccessSelections(Doc, null)) return false;
-                d.FeatureScope = true;
-                d.AutoSelect = false;
-                d.FeatureScopeBodies = scope;
-                return Modified(f, d, d.ReleaseSelectionAccess);
-            case ILoftFeatureData d:
-                if (!d.AccessSelections(Doc, null)) return false;
-                d.FeatureScope = true;
-                d.AutoSelect = false;
-                d.FeatureScopeBodies = scope;
-                return Modified(f, d, d.ReleaseSelectionAccess);
-            default:
-                return false;
-        }
-    }
-
-    /// <summary>ModifyDefinition, releasing the selections it accessed when SOLIDWORKS refuses (a definition taken is released by ModifyDefinition itself).</summary>
-    bool Modified(IFeature f, object definition, Action release)
-    {
-        bool done = f.ModifyDefinition(definition, Doc, null);
-        if (!done) release();
-        return done;
-    }
-
     /// <summary>
     /// The body of the Solid Bodies or Surface Bodies folder with this body's name, else the body itself. 9.B's live run
     /// on 2027 SP0 found a body from IPartDoc.GetBodies2 ignored where the folder's body was taken, so every feature that
@@ -135,6 +92,20 @@ internal sealed partial class SolidWorksDocument
         var folder = TopFeatures().Where(f => f.GetTypeName2() == "SolidBodyFolder" || f.GetTypeName2() == "SurfaceBodyFolder")
             .SelectMany(f => (f.GetSpecificFeature2() as IBodyFolder)?.GetBodies() as object[] ?? new object[0]).OfType<IBody2>();
         return folder.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.Ordinal)) ?? b;
+    }
+
+    /// <summary>
+    /// The selection mark SOLIDWORKS reads a feature's scope bodies with when the feature is made with UseFeatScope on and
+    /// UseAutoSelect off: 8 (11.A's diagnostic pass on 2027 SP0, FeatureCut4 with marks 0, 1, 2 and 4 made nothing, 8 cut
+    /// only the body selected). Measured for an extrude cut; the revolve, sweep and loft take the same.
+    /// </summary>
+    const int ScopeMark = 8;
+
+    /// <summary>Selects a feature's scope bodies (the Solid Bodies folder's) with <see cref="ScopeMark"/>, appended to what the feature already selected.</summary>
+    void PickScope(IReadOnlyList<object>? bodies)
+    {
+        if (bodies == null) return;
+        foreach (var body in bodies) Pick(FolderBody(body), append: true, mark: ScopeMark);
     }
 
     static int BooleanCode(BodyBoolean op) => op switch
@@ -170,11 +141,16 @@ internal sealed partial class SolidWorksDocument
 
     public object? Combine(BodyBoolean op, object main, IReadOnlyList<object> tools)
     {
+        // 11.A's diagnostic pass on 2027 SP0: InsertCombineFeature makes nothing from body arguments (a main body and an
+        // array of tools, for any of the three operations). It takes preselected bodies: subtract's main with mark 1 and
+        // the bodies taken from it with mark 2; add's and common's bodies all with mark 2; MainBody and ToolVar null.
         Doc.ClearSelection2(true);
         try
         {
-            object toolArray = tools.Select(FolderBody).Cast<object>().ToArray();
-            return Doc.FeatureManager.InsertCombineFeature(BooleanCode(op), (Body2)FolderBody(main), toolArray);
+            bool subtract = op == BodyBoolean.Subtract;
+            Pick(FolderBody(main), append: false, mark: subtract ? 1 : 2);
+            foreach (var tool in tools) Pick(FolderBody(tool), append: true, mark: 2);
+            return Doc.FeatureManager.InsertCombineFeature(BooleanCode(op), null, null);
         }
         finally
         {
@@ -194,11 +170,26 @@ internal sealed partial class SolidWorksDocument
                 Pick(tool is IBody2 b ? FolderBody(b) : tool, append: !first, mark: 0);
                 first = false;
             }
-            // PreSplitBody2 splits every body the selected tools cross and returns the pieces; PostSplitBody2 keeps them all
-            // in the part (no files saved). Its return is measured by 11.A's live run (case 8): a feature, or an array.
+            // PreSplitBody2 splits every body the selected tools cross and returns the pieces (11.A's diagnostic pass: a plane
+            // selected with mark 0 gave the 4 pieces of the two cubes); PostSplitBody2 keeps them all in the part, no files
+            // saved. Which argument shapes PostSplitBody2 takes is measured by 11.A's live run (case 8): each is tried in turn.
             if (!(Doc.FeatureManager.PreSplitBody2() is object[] pieces) || pieces.Length == 0) return null;
-            var made = Doc.FeatureManager.PostSplitBody2(pieces, false, null, null, "");
-            return made as IFeature ?? (made as object[])?.OfType<IFeature>().FirstOrDefault() ?? NewestFeature(before);
+            var tried = new List<string>();
+            foreach (var (what, origins, paths) in new (string, object?, object?)[]
+            {
+                ("no origins, an empty path per piece", null, pieces.Select(_ => "").ToArray()),
+                ("an empty origin and path per piece", new object?[pieces.Length], pieces.Select(_ => "").ToArray()),
+                ("no origins or paths", null, null),
+            })
+            {
+                var made = Doc.FeatureManager.PostSplitBody2(pieces, false, origins, paths, "");
+                var feature = made as IFeature ?? (made as object[])?.OfType<IFeature>().FirstOrDefault() ?? NewestFeature(before);
+                if (feature != null) return feature;
+                tried.Add(what);
+            }
+            throw new SwAgentException(ErrorCode.OperationFailed,
+                $"SOLIDWORKS' PreSplitBody2 gave {pieces.Length} pieces, and PostSplitBody2 made no split feature from them ({string.Join("; ", tried)})",
+                new SwAgent.Contracts.Serialization.JsonObject { ["pieces"] = pieces.Length });
         }
         finally
         {
@@ -215,8 +206,10 @@ internal sealed partial class SolidWorksDocument
         var point = rotate?.Point ?? new Point3(0, 0, 0);
         double angle = (rotate?.AngleDeg ?? 0) * Rad;
         double ax = rotate?.Axis == BodyAxis.X ? angle : 0, ay = rotate?.Axis == BodyAxis.Y ? angle : 0, az = rotate?.Axis == BodyAxis.Z ? angle : 0;
-        // Which mark InsertMoveCopyBody2 reads its bodies with is measured by 11.A's live run (cases 9 and 10): 1, else 0.
-        foreach (int mark in new[] { 1, 0 })
+        // 11.A's diagnostic pass on 2027 SP0: InsertMoveCopyBody2 reads its bodies with mark 1, and its three angles turn
+        // right-handed about the part's axes through the rotation point in the reverse of their names: RotAngleX turns
+        // about z, RotAngleY about y, RotAngleZ about x (a quarter turn in RotAngleX took (10, 10, 10) to (-10, 10, 10)).
+        foreach (int mark in new[] { 1 })
         {
             Doc.ClearSelection2(true);
             try
@@ -227,7 +220,7 @@ internal sealed partial class SolidWorksDocument
                     Pick(FolderBody(body), append: !first, mark: mark);
                     first = false;
                 }
-                var made = Doc.FeatureManager.InsertMoveCopyBody2(tx, ty, tz, 0, point.X / Mm, point.Y / Mm, point.Z / Mm, ax, ay, az, copy, copy ? 1 : 0);
+                var made = Doc.FeatureManager.InsertMoveCopyBody2(tx, ty, tz, 0, point.X / Mm, point.Y / Mm, point.Z / Mm, az, ay, ax, copy, copy ? 1 : 0);
                 if (made != null) return made;
             }
             finally

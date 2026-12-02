@@ -29,10 +29,10 @@ public sealed class FeatureExtrudeOperation : ModelChangeOperation<FeatureExtrud
         if (request.UpTo != null) spec.UpTo = UpTo(doc, request.UpTo, spec.End, "up_to");
         if (request.Direction2?.UpTo != null) spec.Direction2!.UpTo = UpTo(doc, request.Direction2.UpTo, spec.Direction2.End, "/direction2/up_to");
         var profile = FeatureFacts.Profile(doc, sketch, "sketch", What(request));
+        spec.ScopeBodies = _scope?.Bodies;
         var feature = doc.Extrude(sketch, spec)
             ?? throw FeatureFacts.NotMade(doc, What(request), $"from {profile.Name}", "check that its profile is closed and that the end can be reached");
         var made = FeatureFacts.Made(references, doc, feature, tx);
-        _scope?.Apply(doc, feature, What(request));
         return made;
     }
 
@@ -158,10 +158,10 @@ public sealed class FeatureRevolveOperation : ModelChangeOperation<FeatureRevolv
         if (kind != ReferenceKind.Axis && info.Geometry != GeometryType.Line)
             throw FeatureFacts.Invalid("axis", $"axis: a revolve turns about a straight line, and this is a {WireNames.ForEnum(info.Geometry)}");
         var spec = new RevolveSpec { Cut = cut, Axis = axis, AngleDeg = angle, Reverse = request.Reverse == true, Merge = request.Merge ?? true };
+        spec.ScopeBodies = _scope?.Bodies;
         var feature = doc.Revolve(sketch, spec)
             ?? throw FeatureFacts.NotMade(doc, What(request), $"from {profile.Name}", "check that its profile is closed and lies wholly on one side of the axis");
         var made = FeatureFacts.Made(references, doc, feature, tx);
-        _scope?.Apply(doc, feature, What(request));
         return made;
     }
 

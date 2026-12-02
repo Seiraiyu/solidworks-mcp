@@ -37,10 +37,10 @@ public sealed class FeatureSweepOperation : ModelChangeOperation<FeatureSweepReq
                 throw FeatureFacts.Invalid($"/guides/{i}", $"/guides/{i} is the profile or the path; a guide is a sketch of its own");
         }
         spec.Guides.AddRange(guides);
+        spec.ScopeBodies = _scope?.Bodies;
         var feature = doc.Sweep(profile, spec)
             ?? throw FeatureFacts.NotMade(doc, What(request), $"of {contents.Name}", "check that the path starts on the profile's plane and that the profile does not cross itself as it follows the path");
         var made = FeatureFacts.Made(references, doc, feature, tx);
-        _scope?.Apply(doc, feature, What(request));
         return made;
     }
 
@@ -104,10 +104,10 @@ public sealed class FeatureLoftOperation : ModelChangeOperation<FeatureLoftReque
                 throw FeatureFacts.Invalid($"/guides/{i}", $"/guides/{i} is one of the profiles; a guide is a sketch of its own");
         }
         spec.Guides.AddRange(guides);
+        spec.ScopeBodies = _scope?.Bodies;
         var feature = doc.Loft(spec)
             ?? throw FeatureFacts.NotMade(doc, What(request), $"through {spec.Profiles.Count} profiles", "check that each profile is closed and on its own plane, and that every guide touches every profile");
         var made = FeatureFacts.Made(references, doc, feature, tx);
-        _scope?.Apply(doc, feature, What(request));
         return made;
     }
 

@@ -61,8 +61,9 @@ public sealed class BodyListOperation : Operation<BodyListRequest, BodyListResul
 }
 
 /// <summary>
-/// A feature's scope (design 1135, Bodies): the solid bodies a cut cuts or a merging boss merges into, applied by
-/// editing the feature's definition just after it is made, and checked by every other solid body keeping its volume.
+/// A feature's scope (design 1135, Bodies): the solid bodies a cut cuts or a merging boss merges into, selected when the
+/// feature is made (11.A's live run on 2027 SP0: editing the definition afterwards was ignored), and checked by every
+/// other solid body keeping its volume.
 /// </summary>
 public sealed class BodyScope
 {
@@ -94,16 +95,8 @@ public sealed class BodyScope
 
     string Names(IEnumerable<BodyFacts> bodies) => string.Join(", ", bodies.Select(b => b.Name));
 
-    /// <summary>Limits <paramref name="feature"/> to the scope; operation_failed when SOLIDWORKS refuses (the caller's transaction deletes the feature).</summary>
-    public void Apply(ISwDocument doc, object feature, string what)
-    {
-        if (!doc.SetFeatureScope(feature, Scoped.Select(b => b.Body).ToList()))
-        {
-            throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not limit the {what} to {Names(Scoped)}",
-                new JsonObject { ["bodies"] = Scoped.Select(b => (object?)b.Name).ToList() });
-        }
-        doc.Rebuild(false);
-    }
+    /// <summary>The scope's bodies as SOLIDWORKS takes them: selected when the feature is made, its feature scope on and auto-select off.</summary>
+    public IReadOnlyList<object> Bodies => Scoped.Select(b => b.Body).ToList();
 
     /// <summary>Every solid body outside the scope is still there with its volume (within 1e-9 relative: an untouched body measures the same).</summary>
     public void Check(ISwDocument doc, FeatureResult result, string what)
@@ -352,7 +345,9 @@ public sealed class BodyMoveCopyOperation : ModelChangeOperation<BodyMoveCopyReq
         {
             int i = missing[0];
             string which = i < _moved.Count ? $"{_moved[i].Name} is not where the transform puts it ({Text(expected[i].Centroid)})" : "a body that should not have moved did";
-            throw new SwAgentException(ErrorCode.VerificationFailed, $"after the {What(request)}, {which}", new JsonObject { ["check"] = "position" });
+            string measured = string.Join("; ", now.Select(n => $"{n.Name} at {Text(n.Centroid)}"));
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"after the {What(request)}, {which}; the bodies are now: {measured}",
+                new JsonObject { ["check"] = "position", ["measured"] = measured });
         }
         var landed = now.Where(n => expected.Take(_moved.Count).Any(e => e.Kind == n.Kind && BodyChecks.SamePoint(e.Centroid, n.Centroid) && BodyChecks.SameVolume(e.Size, n.Signature.Size))).ToList();
         if (request.TranslateMm is Vector3 t)

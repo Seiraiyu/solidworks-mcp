@@ -266,12 +266,6 @@ public interface ISwDocument
     System.Collections.Generic.IReadOnlyList<object> TopologyOf(object body, TopologyKind kind);
 
     /// <summary>
-    /// Limits a feature just made (an extrude, revolve, sweep or loft) to <paramref name="bodies"/>: its feature scope on,
-    /// auto-select off, those bodies its scope; false when SOLIDWORKS refused the definition or the feature has no scope.
-    /// </summary>
-    bool SetFeatureScope(object feature, System.Collections.Generic.IReadOnlyList<object> bodies);
-
-    /// <summary>
     /// What SOLIDWORKS' modeller gives for <paramref name="op"/> on temporary copies of the bodies (IBody2.Copy and
     /// Operations2), with no change to the part: the result's total volume and how many bodies it is; null when the modeller
     /// gives nothing (add: when the bodies do not make one).

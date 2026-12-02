@@ -76,21 +76,22 @@ sealed partial class FakeDocument
     public IReadOnlyList<object> TopologyOf(object body, TopologyKind kind) =>
         kind == TopologyKind.Face ? ShapeOf(body).Faces.Cast<object>().ToList() : new List<object>();
 
-    /// <summary>Every SetFeatureScope call: the feature's name and the bodies' names.</summary>
+    /// <summary>Every feature made with a scope: the feature's name and the bodies' names.</summary>
     public List<(string Feature, List<string> Bodies)> Scopes { get; } = new List<(string, List<string>)>();
 
-    /// <summary>SetFeatureScope returns false (SOLIDWORKS refusing the definition).</summary>
+    /// <summary>A feature with a scope is not made (SOLIDWORKS refusing the scope).</summary>
     public bool ScopeRefused { get; set; }
 
-    /// <summary>Run when a scope is set: a test changes a body outside the scope here (SOLIDWORKS ignoring the scope).</summary>
+    /// <summary>Run when a feature with a scope is made: a test changes a body outside the scope here (SOLIDWORKS ignoring the scope).</summary>
     public Action? OnScope { get; set; }
 
-    public bool SetFeatureScope(object feature, IReadOnlyList<object> bodies)
+    /// <summary>Records the scope of a feature just made, as SOLIDWORKS takes it at creation.</summary>
+    object? Scoped(object? made, IReadOnlyList<object>? bodies)
     {
-        Scopes.Add((((FakeEntity)feature).Info.Name ?? "?", bodies.Select(b => ShapeOf(b).Name).ToList()));
-        if (ScopeRefused) return false;
+        if (made == null || bodies == null) return made;
+        Scopes.Add((((FakeEntity)made).Info.Name ?? "?", bodies.Select(x => ShapeOf(x).Name).ToList()));
         OnScope?.Invoke();
-        return true;
+        return made;
     }
 
     /// <summary>What TryBoolean reports (the modeller's truth); null for a modeller that gives nothing.</summary>
