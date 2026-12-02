@@ -1,6 +1,6 @@
 {
   "type": "object",
-  "description": "Deletes custom properties of a part, an assembly or a drawing: the file's own by default, or one configuration's with configuration (not for a drawing). A name the scope does not have is refused, with those it has, before anything is deleted. Checked: each is gone, every other property of the scope is as it was, and no other open document is marked as changed. Otherwise each deleted property is added back with its old type and value (rolled back; it then comes last in SOLIDWORKS' order). Nothing is rebuilt or saved. Busy with user_editing as property.set is.",
+  "description": "Deletes custom properties of a part, an assembly or a drawing: the file's own by default, or one configuration's with configuration (not for a drawing). A name the scope does not have is refused, with those it has, before anything is deleted. Checked: each is gone, every other property of the scope is as it was, and no other open document is marked as changed. Otherwise each deleted property is added back with its old type and value (rolled back; it then comes last in SOLIDWORKS' order). With cut_list_item, a part's cut-list item's properties (weldment.cut_list lists the items). Nothing is rebuilt or saved. Busy with user_editing as property.set is.",
   "properties": {
     "document": {
       "type": "string",
@@ -9,6 +9,10 @@
     "configuration": {
       "type": "string",
       "description": "A configuration's name: delete from its properties instead of the file's. Not for a drawing."
+    },
+    "cut_list_item": {
+      "type": "string",
+      "description": "A cut-list item of a part, by its name or reference as weldment.cut_list gives them: its properties instead of the file's. Not with configuration (or all_configurations)."
     },
     "names": {
       "type": "array",

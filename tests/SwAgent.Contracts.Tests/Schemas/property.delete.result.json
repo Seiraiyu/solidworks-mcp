@@ -117,6 +117,10 @@
           "type": "string",
           "description": "The configuration they belong to; absent for the file's own properties (SOLIDWORKS' Custom tab)."
         },
+        "cut_list_item": {
+          "type": "string",
+          "description": "The cut-list item they belong to (weldment.cut_list names them); absent for the file's or a configuration's."
+        },
         "properties": {
           "type": "array",
           "items": {

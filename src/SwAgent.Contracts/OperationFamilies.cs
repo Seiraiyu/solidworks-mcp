@@ -47,6 +47,7 @@ public static class OperationFamilies
         ["file"] = TimeSpan.FromSeconds(120),
         ["curve"] = TimeSpan.FromSeconds(60),
         ["surface"] = TimeSpan.FromSeconds(60),
+        ["weldment"] = TimeSpan.FromSeconds(120),
     };
 
     public static bool TryGetDefault(string family, out TimeSpan deadline) => Defaults.TryGetValue(family, out deadline);

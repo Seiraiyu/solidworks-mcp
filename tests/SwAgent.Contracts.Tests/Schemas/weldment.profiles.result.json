@@ -1,0 +1,96 @@
+{
+  "type": "object",
+  "description": "The weldment profiles SOLIDWORKS offers.",
+  "properties": {
+    "folders": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The profile folders read, in order: the preference's that exist, or the fallback."
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The preference's folders that do not exist."
+    },
+    "fallback": {
+      "type": "string",
+      "description": "The running version's own profile folder, read because none of the preference's exists; absent otherwise."
+    },
+    "standards": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Every standard the folders hold."
+    },
+    "types": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A profile type of a standard: its library file and, when a standard was asked, its sizes.",
+        "properties": {
+          "standard": {
+            "type": "string",
+            "description": "The standard, as its folder is named (iso, ansi inch)."
+          },
+          "type": {
+            "type": "string",
+            "description": "The type, as its library file is named (square tube)."
+          },
+          "path": {
+            "type": "string",
+            "description": "Its library feature file (.sldlfp), or the folder holding one file per size."
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A weldment profile size as the profile folders hold it.",
+              "properties": {
+                "size": {
+                  "type": "string",
+                  "description": "Its size, as SOLIDWORKS names it (40 x 40 x 4): the library feature's configuration, or the file's name for a type kept as one file per size."
+                },
+                "area_mm2": {
+                  "type": "number",
+                  "description": "The profile's area, mm², from SOLIDWORKS' weldment_profiles_data.json; absent when the data file does not list the size."
+                },
+                "width_mm": {
+                  "type": "number",
+                  "description": "The profile's width, mm (its box, from the data file)."
+                },
+                "height_mm": {
+                  "type": "number",
+                  "description": "The profile's height, mm (its box, from the data file)."
+                }
+              },
+              "required": [
+                "size"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Its sizes, in the data file's order (else the library's); listed only when the request names a standard."
+          }
+        },
+        "required": [
+          "standard",
+          "type",
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The types: of every standard (without sizes), or of the standard asked (with sizes), or the one type asked."
+    }
+  },
+  "required": [
+    "folders",
+    "missing",
+    "standards",
+    "types"
+  ],
+  "additionalProperties": false
+}

@@ -20,7 +20,7 @@ public sealed class AdvancedModellingSuiteRun : LiveRun
 
 /// <summary>
 /// The advanced-modelling live suite (design 1135, Testing; plan 11.A covers bodies, cases 1 to 12 without 8 (body.split, deferred), and the closing case
-/// 100; plan 11.B 3D sketches, converts and offsets, cases 13 to 19; plan 11.C curves and cosmetic threads, cases 20 to 28 without 25 (curve.split_line, out: #73); plan 11.D surfaces from sketches, cases 29 to 36 without 31 (cap_ends, out: #78); plan 11.E surface editing, cases 37 to 43 without 40 (surface.trim, out: #81); plan 11.F adds its own between them). Every case drives seiraiyu2's SOLIDWORKS through
+/// 100; plan 11.B 3D sketches, converts and offsets, cases 13 to 19; plan 11.C curves and cosmetic threads, cases 20 to 28 without 25 (curve.split_line, out: #73); plan 11.D surfaces from sketches, cases 29 to 36 without 31 (cap_ends, out: #78); plan 11.E surface editing, cases 37 to 43 without 40 (surface.trim, out: #81); plan 11.F weldments, cases 44 to 50). Every case drives seiraiyu2's SOLIDWORKS through
 /// SwAgent.Client exactly as swmcp serve does, in [Step] order, and checks values exactly. Its part has two 20 mm cubes
 /// overlapping by 10 mm: A from x 0 to 20 (the scratch block), B from x 10 to 30. Every change a case makes is deleted
 /// again before the next, so each starts from the two cubes. Skipped unless SWMCP_LIVE=1.
@@ -904,11 +904,194 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
         return $"refused: {one.Message} | {solid.Message} | {negative.Message}";
     });
 
+    /// <summary>The part for the weldment cases (44 on): empty, then a 400 × 300 frame of ISO square tube 40 x 40 x 4 in a 3D sketch at z 0, mitred.</summary>
+    static string? _weld;
+
+    /// <summary>The frame's segments (bottom, right, top, left) and its member feature, made by case 45.</summary>
+    static List<string>? _frame;
+    static string? _frameMember;
+
+    /// <summary>ISO square tube 40 x 40 x 4's area, mm², as SOLIDWORKS' weldment_profiles_data.json gives it.</summary>
+    const double TubeMm2 = 534.796;
+
+    static WeldmentStructuralMemberRequest Tube(IEnumerable<string> segments, CornerTreatment? corner = null) => new WeldmentStructuralMemberRequest
+    {
+        Document = _weld, Standard = "iso", Type = "square tube", Size = "40 x 40 x 4", Corner = corner,
+        Groups = new List<StructuralMemberGroup> { new StructuralMemberGroup { Segments = segments.ToList() } },
+    };
+
+    async Task<string> WeldFace(double x, double y, double z)
+    {
+        var found = await Call<ModelFindRequest, ModelFindResult>(new ModelFindRequest { Document = _weld, Kind = TopologyKind.Face, Near = new Point3(x, y, z), MaxDistanceMm = 0.01, Limit = 1 });
+        return found.Entities.Single().Reference!;
+    }
+
+    async Task<int> WeldFeatures() => (await Call<ModelTreeRequest, ModelTreeResult>(new ModelTreeRequest { Document = _weld })).Features.Count;
+
+    async Task WeldDrop(params string[] features) =>
+        await Call<FeatureDeleteRequest, FeatureDeleteResult>(new FeatureDeleteRequest { Document = _weld, Features = features.ToList() });
+
+    [SkippableFact, Step(44)]
+    public Task The_profile_library_holds_iso_square_tube() => _run.CaseAsync(44, "weldment.profiles: ISO square tube 40 x 40 x 4 is 534.796 mm²; the folders read, missing and fallen back to", async () =>
+    {
+        await _run.RequireOnlyOwnDocumentsAsync();
+        var all = await Call<WeldmentProfilesRequest, WeldmentProfilesResult>(new WeldmentProfilesRequest());
+        Assert.Contains("iso", all.Standards, StringComparer.OrdinalIgnoreCase);
+        var tube = await Call<WeldmentProfilesRequest, WeldmentProfilesResult>(new WeldmentProfilesRequest { Standard = "iso", Type = "square tube" });
+        var size = tube.Types.Single().Sizes!.Single(s => s.Size == "40 x 40 x 4");
+        Near(TubeMm2, size.AreaMm2!.Value, "40 x 40 x 4's area", 1e-9);
+        Near(40, size.WidthMm!.Value, "its width", 1e-9);
+        return $"folders {string.Join("; ", all.Folders)}; missing {(all.Missing.Count == 0 ? "none" : string.Join("; ", all.Missing))}; fallback {all.Fallback ?? "none"}; {all.Standards.Count} standards, {all.Types.Count} types; 40 x 40 x 4 is {size.AreaMm2} mm²";
+    });
+
+    [SkippableFact, Step(45)]
+    public Task A_mitred_frame_is_its_area_times_its_lengths() => _run.CaseAsync(45, "a 400 × 300 3D-sketch frame of ISO square tube 40 x 40 x 4, mitred: four members of 534.796 mm² × their lengths, two cut-list items of two", async () =>
+    {
+        await _run.RequireOnlyOwnDocumentsAsync();
+        string path = New("weldment", ".SLDPRT");
+        _weld = (await Call<DiagScratchPartRequest, DocumentInfo>(new DiagScratchPartRequest { Path = path })).Path!;
+        var frame = await Call<SketchCreate3dRequest, SketchCreateResult>(new SketchCreate3dRequest
+        {
+            Document = _weld, Name = "frame",
+            Lines = new List<Sketch3dLine>
+            {
+                new Sketch3dLine { Id = "a", Start = Q(0, 0, 0), End = Q(400, 0, 0) },
+                new Sketch3dLine { Id = "b", Start = Q(400, 0, 0), End = Q(400, 300, 0) },
+                new Sketch3dLine { Id = "c", Start = Q(400, 300, 0), End = Q(0, 300, 0) },
+                new Sketch3dLine { Id = "d", Start = Q(0, 300, 0), End = Q(0, 0, 0) },
+            },
+        });
+        _frame = new[] { "a", "b", "c", "d" }.Select(id => frame.Ids.Single(i => i.Id == id).References.Single()).ToList();
+        var made = await Call<WeldmentStructuralMemberRequest, WeldmentResult>(Tube(_frame, CornerTreatment.EndMiter));
+        _frameMember = made.Feature.Name;
+        Assert.Equal(4, made.Bodies.Count);
+        var lengths = new[] { 400.0, 300, 400, 300 };
+        for (int i = 0; i < 4; i++) Near(TubeMm2 * lengths[i], made.Bodies[i].VolumeMm3, $"{made.Bodies[i].Name}'s volume", 1e-4);
+        Assert.Equal(_frame, made.Bodies.Select(b => b.Segment));
+        var items = made.Bodies.GroupBy(b => b.CutListItem).ToList();
+        Assert.Equal(2, items.Count);
+        Assert.All(items, g => Assert.Equal(2, g.Count()));
+        Assert.Equal(4, made.Change.BodiesAfter);
+        return $"{made.Feature.Name}: {string.Join("; ", made.Checks)}";
+    });
+
+    [SkippableFact, Step(46)]
+    public Task End_caps_close_a_straight_member() => _run.CaseAsync(46, "a 100 mm member along a line on front, both ends capped 5 mm: each cap its end's outline, corners squared, × 5 mm = 8000 mm³", async () =>
+    {
+        Skip.If(_weld == null, "case 45 made no part");
+        var line = await Call<SketchCreateRequest, SketchCreateResult>(new SketchCreateRequest
+        {
+            Document = _weld, On = "front", Name = "straight",
+            Lines = new List<SketchLine> { new SketchLine { Id = "s", Start = new Point2(500, 0), End = new Point2(600, 0) } },
+        });
+        var member = await Call<WeldmentStructuralMemberRequest, WeldmentResult>(Tube(new[] { line.Ids.Single().References.Single() }));
+        Near(TubeMm2 * 100, member.Bodies.Single().VolumeMm3, "the member's volume", 1e-4);
+        var caps = await Call<WeldmentEndCapRequest, WeldmentResult>(new WeldmentEndCapRequest
+        {
+            Document = _weld, Faces = new List<string> { await WeldFace(500, 0, 18), await WeldFace(600, 0, 18) }, ThicknessMm = 5,
+        });
+        Assert.Equal(2, caps.Bodies.Count);
+        await WeldDrop(caps.Feature.Name!);
+        // SOLIDWORKS 2027 caps the tube's end with its rounded outer corners made square: 40 × 40 × 5 (Task 13, run 20261202-150754-372).
+        foreach (var b in caps.Bodies) Near(8000, b.VolumeMm3, $"{b.Name}'s volume");
+        Assert.Equal(2, caps.Checks.Count(c => c.Contains("its face's outline") && c.EndsWith("to 1e-6 relative")));
+        return $"{member.Feature.Name}: {member.Checks.First()} | {caps.Feature.Name}: {string.Join("; ", caps.Checks)}";
+    });
+
+    [SkippableFact, Step(47)]
+    public Task A_member_trimmed_to_a_plane_ends_on_it() => _run.CaseAsync(47, "the 100 mm member trimmed to a plane at x 580: 534.796 mm² × 80 mm, its end on the plane", async () =>
+    {
+        Skip.If(_weld == null, "case 45 made no part");
+        var member = (await Call<BodyListRequest, BodyListResult>(new BodyListRequest { Document = _weld, Kind = BodyKind.Solid })).Bodies
+            .Single(b => b.Box != null && b.Box.Min.X > 450 && b.Name.StartsWith("Square tube", StringComparison.Ordinal));
+        var plane = await Call<RefgeomPlaneRequest, FeatureResult>(new RefgeomPlaneRequest { Document = _weld, Mode = PlaneMode.Offset, From = "right", DistanceMm = 580 });
+        var trim = await Call<WeldmentTrimExtendRequest, WeldmentResult>(new WeldmentTrimExtendRequest
+        {
+            Document = _weld, Members = new List<string> { member.Reference! }, Boundary = new List<string> { plane.Feature.Name! },
+        });
+        Near(TubeMm2 * 80, trim.Bodies.Single().VolumeMm3, "the trimmed member's volume", 1e-4);
+        Assert.Contains(trim.Checks, c => c.Contains($"lies on {plane.Feature.Name}"));
+        await WeldDrop(trim.Feature.Name!, plane.Feature.Name!);
+        var straight = (await Call<ModelTreeRequest, ModelTreeResult>(new ModelTreeRequest { Document = _weld })).Features.Last(f => f.Type == "WeldMemberFeat");
+        await WeldDrop(straight.Name);
+        return $"{trim.Feature.Name}: {string.Join("; ", trim.Checks)}";
+    });
+
+    [SkippableFact, Step(48)]
+    public Task A_gusset_in_the_frames_corner() => _run.CaseAsync(48, "a gusset in the frame's corner at the origin, legs 50 mm, 5 mm thick: 6250 mm³; legs 40 and 20 mm at the edge's start: 2000 mm³", async () =>
+    {
+        Skip.If(_frame == null, "case 45 made no frame");
+        var faces = new List<string> { await WeldFace(200, 20, 0), await WeldFace(20, 150, 0) };
+        var plain = await Call<WeldmentGussetRequest, WeldmentResult>(new WeldmentGussetRequest
+        {
+            Document = _weld, Faces = faces, ThicknessMm = 5, Profile = new GussetProfile { D1Mm = 50, D2Mm = 50 },
+        });
+        Near(6250, plain.Bodies.Single().VolumeMm3, "the gusset's volume");
+        await WeldDrop(plain.Feature.Name!);
+        var start = await Call<WeldmentGussetRequest, WeldmentResult>(new WeldmentGussetRequest
+        {
+            Document = _weld, Faces = faces, ThicknessMm = 5, Profile = new GussetProfile { D1Mm = 40, D2Mm = 20 }, Location = GussetLocation.Start,
+        });
+        Near(2000, start.Bodies.Single().VolumeMm3, "the second gusset's volume");
+        await WeldDrop(start.Feature.Name!);
+        return $"{string.Join("; ", plain.Checks)} | {string.Join("; ", start.Checks)}";
+    });
+
+    [SkippableFact, Step(49)]
+    public Task The_cut_list_is_read_and_an_items_property_written() => _run.CaseAsync(49, "the frame's cut list: two items of two; PartNo written on the first reads back, lists, and is deleted", async () =>
+    {
+        Skip.If(_frame == null, "case 45 made no frame");
+        var cut = await Call<WeldmentCutListRequest, WeldmentCutListResult>(new WeldmentCutListRequest { Document = _weld });
+        Assert.Equal(new[] { 2, 2 }, cut.Items.Select(i => i.Quantity));
+        var first = cut.Items[0];
+        var set = await Call<PropertySetRequest, PropertyChangeResult>(new PropertySetRequest
+        {
+            Document = _weld, CutListItem = first.Reference, Properties = new List<CustomPropertyValue> { new CustomPropertyValue { Name = "PartNo", Value = "FR-001" } },
+        });
+        Assert.Equal(first.Name, set.Scope.CutListItem);
+        Assert.Equal("FR-001", set.Scope.Properties.Single(p => p.Name == "PartNo").Resolved);
+        var list = await Call<PropertyListRequest, PropertyListResult>(new PropertyListRequest { Document = _weld, CutListItem = first.Name });
+        Assert.Contains(list.Scopes.Single().Properties, p => p.Name == "PartNo" && p.Value == "FR-001");
+        var file = await Call<PropertyListRequest, PropertyListResult>(new PropertyListRequest { Document = _weld });
+        Assert.DoesNotContain(file.Scopes.Single().Properties, p => p.Name == "PartNo");
+        await Call<PropertyDeleteRequest, PropertyChangeResult>(new PropertyDeleteRequest { Document = _weld, CutListItem = first.Name, Names = new List<string> { "PartNo" } });
+        string props = string.Join(", ", first.Properties.Select(p => $"{p.Name} = {p.Resolved}"));
+        return $"{string.Join("; ", cut.Items.Select(i => $"{i.Name} ×{i.Quantity}"))}; {first.Name}: {props}";
+    });
+
+    [SkippableFact, Step(50)]
+    public Task Wrong_weldment_requests_change_nothing() => _run.CaseAsync(50, "refusals: a size the library lacks (naming the nearest), a cap of no thickness, a cut-list item on a part without a cut list; nothing made", async () =>
+    {
+        Skip.If(_frame == null, "case 45 made no frame");
+        int features = await WeldFeatures();
+        var request = Tube(_frame);
+        request.Size = "40 x 40 x 5";
+        var size = await Refused(() => Call<WeldmentStructuralMemberRequest, WeldmentResult>(request));
+        Assert.Contains("40 x 40 x 4", size.Message);
+        string face = await WeldFace(200, 20, 0);
+        var thin = await Refused(() => Call<WeldmentEndCapRequest, WeldmentResult>(new WeldmentEndCapRequest { Document = _weld, Faces = new List<string> { face }, ThicknessMm = 0 }));
+        Skip.If(_cubes == null, "case 2 made no cubes");
+        var none = await Refused(() => Call<PropertySetRequest, PropertyChangeResult>(new PropertySetRequest
+        {
+            Document = _cubes, CutListItem = "Cut-List-Item1", Properties = new List<CustomPropertyValue> { new CustomPropertyValue { Name = "PartNo", Value = "X" } },
+        }));
+        Assert.All(new[] { size, thin, none }, e => Assert.Equal(ErrorCode.InvalidArgument, e.Code));
+        Assert.Equal(features, await WeldFeatures());
+        return $"refused: {size.Message} | {thin.Message} | {none.Message}";
+    });
+
     [SkippableFact, Step(100)]
     public Task Everything_the_suite_made_is_closed() => _run.CaseAsync(100, "the suite's documents closed", async () =>
     {
-        var state = await _run.RequireOnlyOwnDocumentsAsync();
+        // A weldment part keeps its profile's library feature (…\weldment profiles\iso\square tube.sldlfp) open in
+        // SOLIDWORKS, unseen, until the part closes (11.F's live run 20261202-152811-746): close the part first.
         int closed = 0;
+        if (_weld != null && (await _run.AddinStateAsync()).Documents.Any(o => o.Path == _weld))
+        {
+            await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = _weld, Discard = true, UsersDocument = true });
+            closed++;
+        }
+        var state = await _run.RequireOnlyOwnDocumentsAsync();
         foreach (var d in state.Documents.Where(d => d.Path != null && d.Visible).OrderBy(d => d.Type == DocumentType.Drawing ? 0 : d.Type == DocumentType.Assembly ? 1 : 2))
         {
             if (!(await _run.AddinStateAsync()).Documents.Any(o => o.Path == d.Path)) continue;

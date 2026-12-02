@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "description": "Trims or extends structural members to a boundary: faces, reference planes or other members. type end_trim (the default) ends the members at the boundary; end_miter, end_butt1 and end_butt2 treat the corner the members make with boundary members. A weld gap at the boundary is not offered: SOLIDWORKS 2027 keeps no trim made with one (issue #87). Checked: the feature exists as a trim/extend and reads back with the type asked; the part has as many solid bodies as before; each member changed, and an edge of each lies on the boundary, to 1e-6 mm; with end_trim every other body keeps its volume and centre. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "members": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The members to trim or extend: solid bodies, by reference or by name as body.list gives them."
+    },
+    "boundary": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What they end at: faces (references), reference planes (names or references) or other members (bodies, by reference or name), not one of members."
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "end_trim",
+        "end_miter",
+        "end_butt1",
+        "end_butt2"
+      ],
+      "description": "end_trim (the default), end_miter, end_butt1 or end_butt2."
+    }
+  },
+  "required": [
+    "members",
+    "boundary"
+  ],
+  "additionalProperties": false
+}

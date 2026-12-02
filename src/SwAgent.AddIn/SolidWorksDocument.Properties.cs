@@ -13,10 +13,16 @@ internal sealed partial class SolidWorksDocument
 {
     ICustomPropertyManager? PropertyManager(string configuration) => Doc.Extension.get_CustomPropertyManager(configuration);
 
-    public IReadOnlyList<CustomPropertyFacts> CustomProperties(string configuration)
+    public IReadOnlyList<CustomPropertyFacts> CustomProperties(string configuration) => ReadProperties(PropertyManager(configuration));
+
+    public string? WriteCustomProperty(string configuration, string name, CustomPropertyType type, string value) => WriteProperty(PropertyManager(configuration), name, type, value);
+
+    public string? DeleteCustomProperty(string configuration, string name) => DeleteProperty(PropertyManager(configuration), name);
+
+    /// <summary>Every property of a manager in SOLIDWORKS' order, as written and resolved (a file's, a configuration's or a cut-list item's).</summary>
+    static IReadOnlyList<CustomPropertyFacts> ReadProperties(ICustomPropertyManager? cpm)
     {
         var list = new List<CustomPropertyFacts>();
-        var cpm = PropertyManager(configuration);
         if (cpm == null || !(cpm.GetNames() is object[] names)) return list;
         foreach (string name in names.OfType<string>())
         {
@@ -28,9 +34,8 @@ internal sealed partial class SolidWorksDocument
         return list;
     }
 
-    public string? WriteCustomProperty(string configuration, string name, CustomPropertyType type, string value)
+    static string? WriteProperty(ICustomPropertyManager? cpm, string name, CustomPropertyType type, string value)
     {
-        var cpm = PropertyManager(configuration);
         if (cpm == null) return "no_custom_property_manager";
         bool has = cpm.GetNames() is object[] names && names.OfType<string>().Any(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
         if (has && TypeOf(cpm.GetType2(name)) == type)
@@ -43,9 +48,8 @@ internal sealed partial class SolidWorksDocument
         return added == (int)swCustomInfoAddResult_e.swCustomInfoAddResult_AddedOrChanged ? null : ((swCustomInfoAddResult_e)added).ToString();
     }
 
-    public string? DeleteCustomProperty(string configuration, string name)
+    static string? DeleteProperty(ICustomPropertyManager? cpm, string name)
     {
-        var cpm = PropertyManager(configuration);
         if (cpm == null) return "no_custom_property_manager";
         int deleted = cpm.Delete2(name);
         return deleted == (int)swCustomInfoDeleteResult_e.swCustomInfoDeleteResult_OK ? null : ((swCustomInfoDeleteResult_e)deleted).ToString();
