@@ -78,4 +78,17 @@ public class MateLimitTests : MateTestBase
         Assert.Equal("min_mm", e.Error.Details!["check"]);
         Assert.Empty(Asm.MateItems);
     }
+
+    [Fact]
+    public void The_fake_drag_moves_a_component_and_says_so()
+    {
+        var to = MateDriveTarget(Block, 5);
+        var outcome = Asm.Drag(Block.Entity, to);
+        Assert.True(outcome.Moved);
+        Assert.Equal(5, Block.Info.Transform.Origin.X, 9);
+        Assert.Contains("drag block-1", Asm.Calls);
+    }
+
+    static Transform MateDriveTarget(FakeComponent c, double dx) =>
+        SwAgent.AddIn.Core.MateDrive.Translated(c.Info.Transform, new Vector3(dx, 0, 0));
 }

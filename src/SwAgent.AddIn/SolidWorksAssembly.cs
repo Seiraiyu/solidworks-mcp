@@ -683,6 +683,47 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
 
     public void Rebuild() => _doc.EditRebuild3();
 
+    /// <summary>
+    /// IDragOperator.TransformType is a short with no enum in the 2027 interop, and the help could not be read when 12.A
+    /// was planned. The candidates are tried in order, each with an absolute target, and the first that moves the component
+    /// is kept; DragOutcome.How names it, and 12.A's live run pins it here (design 1142's drive check).
+    /// </summary>
+    static readonly short[] DragTransformTypes = { 2, 0, 1 };
+
+    public DragOutcome Drag(object component, Transform to)
+    {
+        var c = (IComponent2)component;
+        var math = (IMathUtility)_sw.GetMathUtility();
+        var tried = new List<string>();
+        foreach (short type in DragTransformTypes)
+        {
+            var before = Read(component).Transform;
+            bool dragged = false;
+            var drag = _asm.GetDragOperator() as IDragOperator;
+            if (drag == null) return new DragOutcome(false, "IAssemblyDoc.GetDragOperator gave nothing");
+            try
+            {
+                drag.TransformType = type;
+                drag.UseAbsoluteTransform = true;
+                drag.CollisionDetectionEnabled = false;
+                if (drag.AddComponent(c, false) && drag.BeginDrag())
+                {
+                    dragged = drag.Drag((MathTransform)math.CreateTransform(Placement.ToArray(to)));
+                    drag.EndDrag();
+                }
+            }
+            catch (COMException e)
+            {
+                tried.Add($"TransformType {type}: {e.Message}");
+                continue;
+            }
+            bool moved = Placement.Moved(before, Read(component).Transform);
+            tried.Add($"TransformType {type}: Drag {(dragged ? "true" : "false")}, {(moved ? "moved" : "did not move")}");
+            if (moved) return new DragOutcome(true, string.Join("; ", tried));
+        }
+        return new DragOutcome(false, string.Join("; ", tried));
+    }
+
     public bool EditInContext(object component)
     {
         _doc.ClearSelection2(true);
