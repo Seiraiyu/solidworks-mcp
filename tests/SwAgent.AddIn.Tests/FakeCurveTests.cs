@@ -28,22 +28,6 @@ public class FakeCurveTests : FeatureTestBase
     }
 
     [Fact]
-    public void A_fake_split_line_halves_each_face_and_puts_them_back_when_deleted()
-    {
-        var doc = Part();
-        Block();
-        var face = doc.Add(ReferenceKind.Face, new EntityInfo { Geometry = GeometryType.Plane, AreaMm2 = 800 });
-        Sketch(new SketchGeometry { Lines = new List<SketchLine> { new SketchLine { Id = "l", Start = P(20, -5), End = P(20, 25) } } });
-        int faces = doc.Topology(TopologyKind.Face).Count;
-        var split = (FakeEntity)doc.SplitLine(doc.FeatureByName("Sketch2")!, new List<object> { face }, false, false)!;
-        Assert.Equal(faces + 1, doc.Topology(TopologyKind.Face).Count);
-        Assert.Equal(400, face.Info.AreaMm2);
-        doc.Delete(split, children: false, absorbed: false);
-        Assert.Equal(faces, doc.Topology(TopologyKind.Face).Count);
-        Assert.Equal(800, face.Info.AreaMm2);
-    }
-
-    [Fact]
     public void A_fake_cosmetic_thread_reads_back_what_it_was_given()
     {
         var doc = Part();

@@ -20,7 +20,7 @@ public sealed class AdvancedModellingSuiteRun : LiveRun
 
 /// <summary>
 /// The advanced-modelling live suite (design 1135, Testing; plan 11.A covers bodies, cases 1 to 12 without 8 (body.split, deferred), and the closing case
-/// 100; plan 11.B 3D sketches, converts and offsets, cases 13 to 19; plan 11.C curves and cosmetic threads, cases 20 to 28; plans 11.D to 11.F add theirs between them). Every case drives seiraiyu2's SOLIDWORKS through
+/// 100; plan 11.B 3D sketches, converts and offsets, cases 13 to 19; plan 11.C curves and cosmetic threads, cases 20 to 28 without 25 (curve.split_line, out: #73); plans 11.D to 11.F add theirs between them). Every case drives seiraiyu2's SOLIDWORKS through
 /// SwAgent.Client exactly as swmcp serve does, in [Step] order, and checks values exactly. Its part has two 20 mm cubes
 /// overlapping by 10 mm: A from x 0 to 20 (the scratch block), B from x 10 to 30. Every change a case makes is deleted
 /// again before the next, so each starts from the two cubes. Skipped unless SWMCP_LIVE=1.
@@ -529,24 +529,6 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
         Assert.Contains("it is one chain 60 mm long, as long as its 2 entities together", curve.Checks);
         await Call<FeatureDeleteRequest, FeatureDeleteResult>(new FeatureDeleteRequest { Document = _curves, Features = new List<string> { curve.Feature.Name! } });
         return string.Join("; ", curve.Checks);
-    });
-
-    [SkippableFact, Step(25)]
-    public Task A_split_line_splits_the_top_in_two() => _run.CaseAsync(25, "a line at x 20 split onto the top face: one more face, the same area", async () =>
-    {
-        Skip.If(_curves == null, "case 20 made no part");
-        var line = await Call<SketchCreateRequest, SketchCreateResult>(new SketchCreateRequest
-        {
-            Document = _curves, On = "front", Name = "cut_line",
-            Lines = new List<SketchLine> { new SketchLine { Id = "l", Start = new Point2(20, -5), End = new Point2(20, 25) } },
-        });
-        string top = await FindOne(TopologyKind.Face, Q(10, 10, 10));
-        var split = await Call<CurveSplitLineRequest, FeatureResult>(new CurveSplitLineRequest { Document = _curves, Sketch = line.Sketch.Name, Faces = new List<string> { top } });
-        Assert.Contains(split.Checks, c => c.Contains(", 1 more, with the same"));
-        var halves = await Call<ModelFindRequest, ModelFindResult>(new ModelFindRequest { Document = _curves, Kind = TopologyKind.Face, Direction = new Vector3(0, 0, 1) });
-        Assert.Equal(2, halves.Entities.Count);
-        await Call<FeatureDeleteRequest, FeatureDeleteResult>(new FeatureDeleteRequest { Document = _curves, Features = new List<string> { split.Feature.Name! } });
-        return string.Join("; ", split.Checks);
     });
 
     [SkippableFact, Step(26)]

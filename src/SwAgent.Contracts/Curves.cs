@@ -98,25 +98,3 @@ public sealed class CurveCompositeRequest
     [Description("What to join, each once: edges' and sketch segments' references (model.find, sketch.read), and curves by name or reference. Their ends must meet.")]
     public List<string> Entities { get; set; } = new List<string>();
 }
-
-[Operation("curve.split_line", typeof(FeatureResult))]
-[Description("Splits faces along a sketch projected onto them (a projection split line): each face the sketch's shadow crosses becomes two or more. Checked: the feature exists as a split line, rebuilds without error, the part has more faces than before and the same total face area to 1e-6 relative, more of its edges lie over the sketch (seen along its normal, to 1e-6 mm) than before, and its volume is unchanged. Otherwise the split line is deleted and the part is as it was (rolled back); the sketch stays. Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
-public sealed class CurveSplitLineRequest
-{
-    [Description("The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
-    public string? Document { get; set; }
-
-    [Required]
-    [Description("The 2D sketch: its name or reference.")]
-    public string Sketch { get; set; } = "";
-
-    [Required]
-    [Description("The faces to split: their references (model.find kind face).")]
-    public List<string> Faces { get; set; } = new List<string>();
-
-    [Description("Project both ways from the sketch's plane, not only along its normal. Default false.")]
-    public bool? BothDirections { get; set; }
-
-    [Description("Project against the sketch's normal instead of along it. Default false. Not with both_directions.")]
-    public bool? Reverse { get; set; }
-}

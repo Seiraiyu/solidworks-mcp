@@ -339,60 +339,6 @@ public class CurveCompositeTests : FeatureTestBase
     }
 }
 
-public class CurveSplitLineTests : FeatureTestBase
-{
-    internal FeatureResult Split(CurveSplitLineRequest request) => Run(new CurveSplitLineOperation(Services), request);
-
-    /// <summary>The block's top face and a line across it at x 20 on front (Sketch2).</summary>
-    internal FakeEntity Setup(FakeDocument doc, out string top)
-    {
-        Block();
-        var face = doc.Add(ReferenceKind.Face, new EntityInfo { Geometry = GeometryType.Plane, AreaMm2 = 800, Normal = new Vector3(0, 0, 1), Feature = "Boss-Extrude1" });
-        top = Services.References.Describe(doc, face).Reference!;
-        Sketch(new SketchGeometry { Lines = new List<SketchLine> { new SketchLine { Id = "l", Start = P(20, -5), End = P(20, 25) } } });
-        return face;
-    }
-
-    [Fact]
-    public void A_split_line_adds_a_face_keeps_the_area_and_lays_an_edge_over_the_sketch()
-    {
-        var doc = Part();
-        var face = Setup(doc, out var top);
-        var made = Split(new CurveSplitLineRequest { Sketch = "Sketch2", Faces = new List<string> { top } });
-        Assert.Equal("Split Line1", made.Feature.Name);
-        Assert.Contains(made.Checks, c => c.StartsWith("the part has ") && c.Contains("1 more, with the same") && c.EndsWith("1 new edges lie over Sketch2"));
-        Assert.Equal((false, false), (doc.SplitLines.Single().Both, doc.SplitLines.Single().Reverse));
-        Assert.Equal(400, face.Info.AreaMm2);
-    }
-
-    [Fact]
-    public void A_split_line_that_loses_area_or_makes_no_edge_is_rolled_back()
-    {
-        var doc = Part();
-        var face = Setup(doc, out var top);
-        doc.SplitAreaError = 1;
-        Assert.Equal("face_area", Fails(() => Split(new CurveSplitLineRequest { Sketch = "Sketch2", Faces = new List<string> { top } })).Error.Details!["check"]);
-        Assert.Equal(800, face.Info.AreaMm2);
-        doc.SplitAreaError = 0;
-        doc.SplitMakesNoEdges = true;
-        Assert.Equal("split_edges", Fails(() => Split(new CurveSplitLineRequest { Sketch = "Sketch2", Faces = new List<string> { top } })).Error.Details!["check"]);
-        Assert.DoesNotContain(doc.Tree, f => f.Type == CurveFacts.SplitLineType);
-    }
-
-    [Fact]
-    public void Requests_that_cannot_split_name_their_field()
-    {
-        var doc = Part();
-        Setup(doc, out var top);
-        Run(new SketchCreate3dOperation(Services), new SketchCreate3dRequest { Lines = new List<Sketch3dLine> { new Sketch3dLine { Id = "l", Start = new Point3(0, 0, 0), End = new Point3(0, 0, 30) } } });
-        string Field(CurveSplitLineRequest r) => (string)Fails(() => Split(r)).Error.Details!["field"]!;
-        Assert.Equal("reverse", Field(new CurveSplitLineRequest { Sketch = "Sketch2", Faces = new List<string> { top }, BothDirections = true, Reverse = true }));
-        Assert.Equal("faces", Field(new CurveSplitLineRequest { Sketch = "Sketch2", Faces = new List<string>() }));
-        Assert.Equal("sketch", Field(new CurveSplitLineRequest { Sketch = "3DSketch1", Faces = new List<string> { top } }));
-        Assert.Empty(doc.SplitLines);
-    }
-}
-
 public class CurveSweepTests : FeatureTestBase
 {
     FeatureResult Sweep(FeatureSweepRequest request) => Run(new FeatureSweepOperation(Services), request);

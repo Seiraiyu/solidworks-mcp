@@ -16,8 +16,6 @@ internal sealed partial class SolidWorksDocument
 
     public object? CompositeCurve(IReadOnlyList<object> entities) => throw NotYet("a composite curve");
 
-    public object? SplitLine(object sketch, IReadOnlyList<object> faces, bool bothDirections, bool reverse) => throw NotYet("a split line");
-
     public IReadOnlyList<object> CurveEdges(object feature) => new List<object>();
 
     public ThreadSite? ThreadSiteOf(object edge) => null;

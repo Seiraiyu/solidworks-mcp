@@ -334,9 +334,6 @@ public interface ISwDocument
     /// <summary>Edges, sketch segments and curve features joined into one curve; the new feature, or null when SOLIDWORKS made none.</summary>
     object? CompositeCurve(System.Collections.Generic.IReadOnlyList<object> entities);
 
-    /// <summary>A projection split line of a sketch on faces; the new feature, or null when SOLIDWORKS made none.</summary>
-    object? SplitLine(object sketch, System.Collections.Generic.IReadOnlyList<object> faces, bool bothDirections, bool reverse);
-
     /// <summary>
     /// The edges a curve feature is (a helix, projected, composite or through-points curve: SOLIDWORKS' IReferenceCurve),
     /// in its order; empty for any feature that is not a curve. <see cref="CurvesOf"/> measures each.

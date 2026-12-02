@@ -19,7 +19,7 @@ It offers these tools:
 - Equations: `sw_equation_list` lists a part's or an assembly's equations and global variables with what they evaluate to, `sw_equation_set` adds or changes them in every configuration or in those named, and `sw_equation_delete` deletes them. Each change is checked by the dimensions it drives. See **Equations**.
 - Appearances: `sw_appearance_list` reads the colour and transparency of a part or assembly and of each body, feature, face or component with its own, `sw_appearance_set` sets them per configuration, and `sw_appearance_clear` removes them. See **Appearances**.
 - Bodies: `sw_body_list` lists a part's solid and surface bodies with references, volumes and centres; `sw_body_combine` (add, subtract, common), `sw_body_move_copy` and `sw_body_delete` change them, each checked by the bodies' measured volumes and centres. Extrudes, revolves, sweeps and lofts take `bodies`, the bodies they act on. See **Bodies**.
-- Curves: `sw_curve_helix` (helices and spirals), `sw_curve_through_points`, `sw_curve_projected`, `sw_curve_composite` and `sw_curve_split_line`, each checked by measuring the curve; sweeps take curves as paths and guides, lofts as guides. `sw_feature_cosmetic_thread` threads holes and shafts by ISO or ANSI metric size. See **Curves**.
+- Curves: `sw_curve_helix` (helices and spirals), `sw_curve_through_points`, `sw_curve_projected` and `sw_curve_composite`, each checked by measuring the curve; sweeps take curves as paths and guides, lofts as guides. `sw_feature_cosmetic_thread` threads holes and shafts by ISO or ANSI metric size. See **Curves**.
 - Assemblies: `sw_assembly_insert` puts a part or subassembly in as a component, `sw_assembly_components` lists them with their placement and state, `sw_component_place` moves one, `sw_component_set` fixes, floats, suppresses, resolves, hides it or changes its configuration, and `sw_component_delete` deletes components (and component patterns). `sw_model_find`, `sw_model_measure`, `sw_model_mass`, `sw_model_bounding_box`, `sw_model_rebuild_status`, `sw_selection_get` and the configuration tools take assemblies too. See **Assemblies**.
 - `sw_selection_get` reads what is selected in a part.
 - Sketches: `sw_sketch_create` draws a whole sketch in one call (lines, centerlines, arcs, circles, rectangles, polygons, slots, splines and points, then relations, then named driving dimensions), `sw_sketch_read` reads one back and `sw_sketch_modify` adds to or removes from one.
@@ -229,9 +229,9 @@ Curves are features: `sw_model_tree` lists them, `sw_feature_delete` takes them 
 - `sw_curve_through_points` runs a curve through points in the part, open or closed; every point must lie on it, to 1e-6 mm.
 - `sw_curve_projected` projects a sketch onto faces (every point of the curve must lie on one of them) or onto another sketch on a plane at an angle (the curve must lie over both).
 - `sw_curve_composite` joins edges, sketch segments and curves whose ends meet into one curve, as long as they are together. Entities that do not meet are refused before anything is made.
-- `sw_curve_split_line` splits faces along a sketch's shadow: the part must have more faces, the same total face area, and new edges over the sketch.
+- Split lines are not offered yet: on SOLIDWORKS 2027 no call shape of its API made one (issue #73).
 
-A curve, split line or cosmetic thread never changes the part's volume; if it does, it is rolled back.
+A curve or cosmetic thread never changes the part's volume; if it does, it is rolled back.
 
 ### Closing documents
 

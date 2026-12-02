@@ -11,7 +11,7 @@ namespace SwAgent.AddIn.Tests;
 /// Curves and cosmetic threads of a <see cref="FakeDocument"/> (plan 11.C): each curve is a feature with edges of its
 /// own whose curves are what SOLIDWORKS would build (a helix along HelixShape, a curve through points as their
 /// polyline, a projection as its sketch's curves), so the operations' checks can be proven; the knobs make them wrong.
-/// Deleting the feature takes its edges and its split faces back.
+/// Deleting the feature takes its edges back.
 /// </summary>
 sealed partial class FakeDocument
 {
@@ -22,7 +22,6 @@ sealed partial class FakeDocument
     public List<(List<Point3> Points, bool Closed)> PointCurves { get; } = new List<(List<Point3>, bool)>();
     public List<(object Sketch, List<object> Faces, object? OntoSketch, bool Reverse)> Projections { get; } = new List<(object, List<object>, object?, bool)>();
     public List<List<object>> Composites { get; } = new List<List<object>>();
-    public List<(object Sketch, List<object> Faces, bool Both, bool Reverse)> SplitLines { get; } = new List<(object, List<object>, bool, bool)>();
     public List<CosmeticThreadSpec> CosmeticThreads { get; } = new List<CosmeticThreadSpec>();
 
     /// <summary>A curve's last point lands this far along x from where it should (a curve that is not what was asked).</summary>
@@ -34,7 +33,7 @@ sealed partial class FakeDocument
     /// <summary>A helix comes out this much longer than its shape, mm.</summary>
     public double HelixLengthError { get; set; }
 
-    /// <summary>The volume a curve, split line or cosmetic thread changes the part by, mm³ (none should).</summary>
+    /// <summary>The volume a curve or cosmetic thread changes the part by, mm³ (none should).</summary>
     public double CurveVolumeMm3 { get; set; }
 
     /// <summary>The curves a projection makes; the projected sketch's own curves when null.</summary>
@@ -42,12 +41,6 @@ sealed partial class FakeDocument
 
     /// <summary>A composite's last piece is moved this far along x (the chain broken).</summary>
     public double CompositeGapMm { get; set; }
-
-    /// <summary>A split line adds this much area to each face it splits (area not kept).</summary>
-    public double SplitAreaError { get; set; }
-
-    /// <summary>A split line makes no edge over its sketch.</summary>
-    public bool SplitMakesNoEdges { get; set; }
 
     /// <summary>Each circular edge's cylinder, for ThreadSiteOf.</summary>
     public Dictionary<object, ThreadSite> ThreadSites { get; } = new Dictionary<object, ThreadSite>();
@@ -147,38 +140,6 @@ sealed partial class FakeDocument
             curves[curves.Count - 1] = moved;
         }
         return WithEdges(MakeFeature("CompCurve", CurveFacts.CompositeType, CurveVolumeMm3, 0), curves);
-    }
-
-    /// <summary>Halves each face (the other half a new face), and adds an edge over each of the sketch's lines, ThroughMm along its normal.</summary>
-    public object? SplitLine(object sketch, IReadOnlyList<object> faces, bool bothDirections, bool reverse)
-    {
-        SplitLines.Add((sketch, faces.ToList(), bothDirections, reverse));
-        Refusing("a split line");
-        if (FeatureRefuses) return null;
-        var feature = MakeFeature("Split Line", CurveFacts.SplitLineType, CurveVolumeMm3, 0);
-        var made = new List<FakeEntity>();
-        foreach (var face in faces.Cast<FakeEntity>())
-        {
-            double area = face.Info.AreaMm2 ?? 0;
-            face.Info.AreaMm2 = area / 2;
-            made.Add(Add(ReferenceKind.Face, new EntityInfo { Feature = feature.Info.Name, Geometry = face.Info.Geometry, AreaMm2 = area / 2 + SplitAreaError, Normal = face.Info.Normal }));
-            Undo(feature, () => face.Info.AreaMm2 = area);
-        }
-        if (!SplitMakesNoEdges)
-        {
-            var s = FakeSketchOf(sketch);
-            var n = s.PlaneFrame().Normal;
-            Point3 Up(Point3 p) => new Point3(p.X + n.X * ThroughMm, p.Y + n.Y * ThroughMm, p.Z + n.Z * ThroughMm);
-            foreach (var r in s.Segments.Where(x => !x.Construction && x.Kind == SketchSegmentKind.Line))
-            {
-                var c = s.ToModel(r);
-                var edge = Add(ReferenceKind.Edge, new EntityInfo { Feature = feature.Info.Name, Geometry = GeometryType.Line, LengthMm = c.LengthMm });
-                Curves[edge] = new List<ModelCurve> { ModelCurve.Line(Up(c.Start), Up(c.End)) };
-                made.Add(edge);
-            }
-        }
-        Undo(feature, () => Entities.RemoveAll(made.Contains));
-        return feature;
     }
 
     public IReadOnlyList<object> CurveEdges(object feature) =>
