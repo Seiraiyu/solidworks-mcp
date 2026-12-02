@@ -12,14 +12,14 @@
     },
     "path": {
       "type": "string",
-      "description": "The path: a sketch (its name or reference) whose segments run end to end, or a model edge's reference. It meets the profile's plane where the profile is."
+      "description": "What the profile follows: a sketch, 2D or 3D (sketch.create_3d), by name or reference, whose segments run end to end, or an edge's reference exactly as a result gave it. It meets the profile's plane where the profile is."
     },
     "guides": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "description": "Guide curves the profile follows as it sweeps: sketches, by name or reference, each touching the profile."
+      "description": "Guide curves the profile follows as it sweeps: sketches, 2D or 3D, by name or reference, each touching the profile."
     },
     "mode": {
       "type": "string",

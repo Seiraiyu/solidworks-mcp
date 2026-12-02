@@ -1,6 +1,6 @@
 {
   "type": "object",
-  "description": "Reads a sketch back: every segment (its kind, geometry in mm in the sketch, whether it is construction geometry, and its reference), every sketch point (the ends and centres of segments included), every relation (its type and what it relates), every dimension (full name, value, driving or driven), how far it is defined, and where its plane is in the part. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "description": "Reads a sketch back: every segment (its kind, geometry in mm in the sketch, whether it is construction geometry, and its reference), every sketch point (the ends and centres of segments included), every relation (its type and what it relates), every dimension (full name, value, driving or driven), how far it is defined, and where its plane is in the part. A 3D sketch reads with three_d true, and its segments and points in the part's coordinates (start3, end3, center3, at3) instead of the sketch's. References are opaque: pass one back exactly as it was given, and never build or change one.",
   "properties": {
     "document": {
       "type": "string",

@@ -21,11 +21,13 @@ internal sealed class SolidWorksSketchEditor : ISketchEditor
     readonly ISketchManager _manager;
     readonly bool _addToDb;
     readonly bool _display;
+    readonly bool _threeD;
     bool _closed;
 
-    SolidWorksSketchEditor(IModelDoc2 doc, IFeature sketch)
+    SolidWorksSketchEditor(IModelDoc2 doc, IFeature sketch, bool threeD = false)
     {
         _doc = doc;
+        _threeD = threeD;
         _manager = doc.SketchManager;
         Feature = sketch;
         _addToDb = _manager.AddToDB;
@@ -59,6 +61,24 @@ internal sealed class SolidWorksSketchEditor : ISketchEditor
         doc.ClearSelection2(true);
         return new SolidWorksSketchEditor(doc, feature);
     }
+
+    /// <summary>
+    /// Opens a new 3D sketch. Plan 11.B Task 10 (runs 20261202-093137-211 and 20261202-093501-912, SOLIDWORKS 2027 SP0):
+    /// the 3D-sketch toggle with true opens one whose Is3D is true and whose ModelToSketchTransform is the identity, so
+    /// every coordinate is the part's own, in metres. That toggle is used here to open a 3D sketch and nowhere else:
+    /// using it a second time to close a 3D sketch crashed SOLIDWORKS (exit 1, fault module swcefcomwrapper), while
+    /// InsertSketch(true) closes one safely (<see cref="Close"/>). SketchCallGuardTests keeps it that way.
+    /// </summary>
+    public static SolidWorksSketchEditor Open3d(IModelDoc2 doc)
+    {
+        doc.ClearSelection2(true);
+        doc.SketchManager.Insert3DSketch(true);
+        if (!(doc.SketchManager.ActiveSketch is ISketch sketch) || !sketch.Is3D() || !(sketch is IFeature feature))
+            throw new SwAgentException(ErrorCode.ApiError, "SOLIDWORKS did not open a 3D sketch");
+        return new SolidWorksSketchEditor(doc, feature, threeD: true);
+    }
+
+    public bool ThreeD => _threeD;
 
     /// <summary>The point through the sketch's ModelToSketchTransform (row vectors: p · R + t, as TextLocation reads its inverse).</summary>
     public Point2 ToSketch(Point3 model)
@@ -107,6 +127,62 @@ internal sealed class SolidWorksSketchEditor : ISketchEditor
 
     public object Point(Point2 at) => (object?)_manager.CreatePoint(at.X / M, at.Y / M, 0) ?? throw Refused("point");
 
+    public object Line3d(Point3 start, Point3 end, bool construction)
+    {
+        var line = construction
+            ? _manager.CreateCenterLine(start.X / M, start.Y / M, start.Z / M, end.X / M, end.Y / M, end.Z / M)
+            : _manager.CreateLine(start.X / M, start.Y / M, start.Z / M, end.X / M, end.Y / M, end.Z / M);
+        return line ?? throw Refused("line");
+    }
+
+    public object Spline3d(IReadOnlyList<Point3> points)
+    {
+        var xyz = points.SelectMany(p => new[] { p.X / M, p.Y / M, p.Z / M }).ToArray();
+        return (object?)_manager.CreateSpline2(xyz, false) ?? throw Refused("spline");
+    }
+
+    public object Point3d(Point3 at) => (object?)_manager.CreatePoint(at.X / M, at.Y / M, at.Z / M) ?? throw Refused("point");
+
+    /// <summary>
+    /// SketchUseEdge3 (no chain, no inner loops) with the entities selected with mark 0: the segments it added. Plan 11.B
+    /// Task 10: a face selected with mark 0 converts its outer loop (four lines for a block's top, related "offsetedge"),
+    /// and an edge with mark 1 converts (related "useedge"). Another sketch's segment is measured in Task 14's live run.
+    /// </summary>
+    public IReadOnlyList<SketchSegmentRecord> Convert(IReadOnlyList<object> entities) =>
+        Made(() =>
+        {
+            Select(entities);
+            bool done = _manager.SketchUseEdge3(false, false);
+            _doc.ClearSelection2(true);
+            return done;
+        });
+
+    /// <summary>
+    /// SketchOffset2 with the entities selected with mark 0: no caps, nothing made construction, no dimensions. Plan 11.B
+    /// Task 10: on a converted 40 × 20 loop, +5 mm made a 50 × 30 loop (outward), -5 mm a 30 × 10 loop (inward), and both
+    /// directions made both; so a positive distance goes outside a closed loop, and reverse flips it. A face selected
+    /// directly is not offset (SketchOffset2 returned false): convert it first. Its new segments read back ahead of their
+    /// sources, so <see cref="Made"/> finds them by the ids that were not there before.
+    /// </summary>
+    public IReadOnlyList<SketchSegmentRecord> Offset(IReadOnlyList<object> entities, double distanceMm, bool reverse, bool bothDirections, bool chain) =>
+        Made(() =>
+        {
+            Select(entities);
+            double signed = (reverse ? -1 : 1) * distanceMm / M;
+            bool done = _manager.SketchOffset2(signed, bothDirections, chain, (int)swSkOffsetCapEndType_e.swSkOffsetNoCaps,
+                (int)swSkOffsetMakeConstructionType_e.swSkOffsetDontMakeConstruction, false);
+            _doc.ClearSelection2(true);
+            return done;
+        });
+
+    /// <summary>The segments a call added (construction ones too), found by the segment ids it left behind, read as the reader reads them.</summary>
+    IReadOnlyList<SketchSegmentRecord> Made(Func<bool> call)
+    {
+        var before = new HashSet<string>(AllSegments().Select(Id));
+        if (!call()) return new SketchSegmentRecord[0];
+        return AllSegments().Where(s => !before.Contains(Id(s))).Select(s => SolidWorksSketchReader.Segment(s, _threeD)).ToList();
+    }
+
     public (Point2 Start, Point2 End) Ends(object line)
     {
         var l = (ISketchLine)line;
@@ -137,6 +213,7 @@ internal sealed class SolidWorksSketchEditor : ISketchEditor
     public object? Relate(SketchRelationType type, IReadOnlyList<object> entities)
     {
         bool points = entities.All(e => e is ISketchPoint || e is IVertex || e is SketchOrigin);
+        if (AlongFallback(type) is string fallback) return Constrain(ConstraintName(type, points), entities) ?? Constrain(fallback, entities);
         if (type != SketchRelationType.Coincident || !points) return Constrain(ConstraintName(type, points), entities);
         var sketchPoints = entities.OfType<ISketchPoint>().ToList();
         if (sketchPoints.Count == entities.Count && sketchPoints.Select(PointId).Distinct().Count() == 1) return Joined.Instance;
@@ -230,6 +307,10 @@ internal sealed class SolidWorksSketchEditor : ISketchEditor
         if (!deleted) throw new SwAgentException(ErrorCode.ApiError, "SOLIDWORKS did not delete the sketch entity");
     }
 
+    /// <summary>
+    /// Ends editing by toggling InsertSketch, for a 3D sketch too: plan 11.B Task 10 measured that InsertSketch(true)
+    /// closes a 3D sketch, and that the 3D-sketch toggle used to close one crashed SOLIDWORKS 2027 (see <see cref="Open3d"/>).
+    /// </summary>
     public void Close()
     {
         if (_closed) return;
@@ -254,7 +335,7 @@ internal sealed class SolidWorksSketchEditor : ISketchEditor
         doc.EditSketch();
         if (doc.SketchManager.ActiveSketch == null) throw new SwAgentException(ErrorCode.ApiError, $"SOLIDWORKS did not open {sketch.Name} for editing");
         doc.ClearSelection2(true);
-        return new SolidWorksSketchEditor(doc, sketch);
+        return new SolidWorksSketchEditor(doc, sketch, threeD: ((ISketch)sketch.GetSpecificFeature2()).Is3D());
     }
 
     void Select(IReadOnlyList<object> entities)
@@ -267,6 +348,7 @@ internal sealed class SolidWorksSketchEditor : ISketchEditor
                 ISketchSegment s => s.Select4(true, null),
                 ISketchPoint p => p.Select4(true, null),
                 SketchOrigin _ => SelectOrigin(),
+                IFeature plane => plane.Select2(true, 0),
                 IEntity model => model.Select4(true, null),
                 _ => false,
             };
@@ -293,6 +375,16 @@ internal sealed class SolidWorksSketchEditor : ISketchEditor
     /// <summary>Where a dimension's text goes, in model space: 5 mm off the first entity's middle, in the sketch.</summary>
     double[] TextLocation(IReadOnlyList<object> entities)
     {
+        if (_threeD)
+        {
+            var p = entities[0] switch
+            {
+                ISketchLine l => Mid3((ISketchPoint)l.GetStartPoint2(), (ISketchPoint)l.GetEndPoint2()),
+                ISketchPoint q => new[] { q.X, q.Y, q.Z },
+                _ => new[] { 0.0, 0, 0 },
+            };
+            return new[] { p[0] + 5 / M, p[1] + 5 / M, p[2] + 5 / M };
+        }
         Point2 at = entities[0] switch
         {
             ISketchLine l => Middle(Mm((ISketchPoint)l.GetStartPoint2()), Mm((ISketchPoint)l.GetEndPoint2())),
@@ -327,6 +419,21 @@ internal sealed class SolidWorksSketchEditor : ISketchEditor
 
     static Point2 Middle(Point2 a, Point2 b) => new Point2((a.X + b.X) / 2, (a.Y + b.Y) / 2);
 
+    static double[] Mid3(ISketchPoint a, ISketchPoint b) => new[] { (a.X + b.X) / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2 };
+
+    /// <summary>
+    /// The string SketchAddConstraints takes for an along relation when the first is refused. Plan 11.B Task 10: in a 3D
+    /// sketch "sgALONGX3D" added an along-x relation (read back as alongx3d) and "sgALONGX" added none; the interop has
+    /// ALONGX3D and ALONGY3D but no ALONGZ3D, so along z falls back to "sgALONGZ" (measured in Task 14).
+    /// </summary>
+    static string? AlongFallback(SketchRelationType type) => type switch
+    {
+        SketchRelationType.AlongX => "sgALONGX",
+        SketchRelationType.AlongY => "sgALONGY",
+        SketchRelationType.AlongZ => "sgALONGZ",
+        _ => null,
+    };
+
     static SwAgentException Refused(string what) => new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not draw the {what}");
 
     static string ConstraintName(SketchRelationType type, bool points) => type switch
@@ -342,6 +449,13 @@ internal sealed class SolidWorksSketchEditor : ISketchEditor
         SketchRelationType.Midpoint => "sgATMIDDLE",
         SketchRelationType.Collinear => "sgCOLINEAR",
         SketchRelationType.Symmetric => "sgSYMMETRIC",
+        SketchRelationType.AlongX => "sgALONGX3D",
+        SketchRelationType.AlongY => "sgALONGY3D",
+        SketchRelationType.AlongZ => "sgALONGZ3D",
+        // Plan 11.B Task 10: "sgONPLANE" added nothing; "sgCOINCIDENT" with a 3D sketch point and a plane selected added a
+        // relation that moved the point onto the plane, read back as coincident. RelationManager.AddRelation is never
+        // used: it failed with an access violation inside SOLIDWORKS (SketchCallGuardTests).
+        SketchRelationType.OnPlane => "sgCOINCIDENT",
         _ => "sgFIXED",
     };
 }
@@ -355,19 +469,24 @@ internal static class SolidWorksSketchReader
     {
         var sketch = feature.GetSpecificFeature2() as ISketch
             ?? throw new SwAgentException(ErrorCode.InvalidArgument, $"{feature.Name} is not a sketch");
-        var c = new SketchContents { Name = feature.Name, Feature = feature, Solve = Solve(sketch.GetConstrainedStatus()) };
-        var t = (double[])((MathTransform)sketch.ModelToSketchTransform.Inverse()).ArrayData;
-        c.XAxis = SolidWorksDocument.Unit(t[0], t[1], t[2]);
-        c.YAxis = SolidWorksDocument.Unit(t[3], t[4], t[5]);
-        c.Normal = SolidWorksDocument.Unit(t[6], t[7], t[8]);
-        c.Origin = new Point3(t[9] * M, t[10] * M, t[11] * M);
+        bool threeD = sketch.Is3D();
+        var c = new SketchContents { Name = feature.Name, Feature = feature, Solve = Solve(sketch.GetConstrainedStatus()), ThreeD = threeD };
+        var t = SketchToModel(sketch);
+        if (!threeD)
+        {
+            c.XAxis = SolidWorksDocument.Unit(t[0], t[1], t[2]);
+            c.YAxis = SolidWorksDocument.Unit(t[3], t[4], t[5]);
+            c.Normal = SolidWorksDocument.Unit(t[6], t[7], t[8]);
+            c.Origin = new Point3(t[9] * M, t[10] * M, t[11] * M);
+        }
         if (sketch.GetSketchSegments() is object[] segments)
         {
-            foreach (var s in segments.OfType<ISketchSegment>()) c.Segments.Add(Segment(s));
+            foreach (var s in segments.OfType<ISketchSegment>()) c.Segments.Add(Segment(s, threeD));
         }
         if (sketch.GetSketchPoints2() is object[] points)
         {
-            foreach (var p in points.OfType<ISketchPoint>()) c.Points.Add(new SketchPointRecord(p, new Point2(p.X * M, p.Y * M)));
+            foreach (var p in points.OfType<ISketchPoint>())
+                c.Points.Add(new SketchPointRecord(p, new Point2(p.X * M, p.Y * M)) { At3 = threeD ? new Point3(p.X * M, p.Y * M, p.Z * M) : null });
         }
         if (sketch.RelationManager.GetRelations((int)swSketchRelationFilterType_e.swAll) is object[] relations)
         {
@@ -393,7 +512,11 @@ internal static class SolidWorksSketchReader
         }
     }
 
-    static SketchSegmentRecord Segment(ISketchSegment s)
+    /// <summary>The sketch-to-model transform's 12 numbers (rotation rows, then the translation in metres).</summary>
+    public static double[] SketchToModel(ISketch sketch) => (double[])((MathTransform)sketch.ModelToSketchTransform.Inverse()).ArrayData;
+
+    /// <summary>A segment as the reader reads it; internal for the editor's converts and offsets. A 3D sketch's points are the part's too.</summary>
+    internal static SketchSegmentRecord Segment(ISketchSegment s, bool threeD)
     {
         var kind = s.GetType() switch
         {
@@ -409,14 +532,37 @@ internal static class SolidWorksSketchReader
             case ISketchLine l:
                 record.Start = At(l.GetStartPoint2());
                 record.End = At(l.GetEndPoint2());
+                if (record.Start != null && record.End != null) record.Mid = new Point2((record.Start.X + record.End.X) / 2, (record.Start.Y + record.End.Y) / 2);
+                if (threeD)
+                {
+                    record.Start3 = At3(l.GetStartPoint2());
+                    record.End3 = At3(l.GetEndPoint2());
+                }
                 break;
             case ISketchArc a:
                 record.Center = At(a.GetCenterPoint2());
                 record.RadiusMm = a.GetRadius() * M;
+                if (threeD) record.Center3 = At3(a.GetCenterPoint2());
                 if (kind == SketchSegmentKind.Arc)
                 {
                     record.Start = At(a.GetStartPoint2());
                     record.End = At(a.GetEndPoint2());
+                    if (record.Center != null && record.Start != null && record.End != null)
+                        record.Mid = ArcMid(record.Center, record.Start, record.End, record.RadiusMm.Value, a.GetRotationDir() == 1);
+                    if (threeD)
+                    {
+                        record.Start3 = At3(a.GetStartPoint2());
+                        record.End3 = At3(a.GetEndPoint2());
+                    }
+                }
+                break;
+            case ISketchSpline spline when spline.GetPoints2() is object[] through && through.Length > 1:
+                record.Start = At(through[0]);
+                record.End = At(through[through.Length - 1]);
+                if (threeD)
+                {
+                    record.Start3 = At3(through[0]);
+                    record.End3 = At3(through[through.Length - 1]);
                 }
                 break;
         }
@@ -424,6 +570,18 @@ internal static class SolidWorksSketchReader
     }
 
     static Point2? At(object? point) => point is ISketchPoint p ? new Point2(p.X * M, p.Y * M) : null;
+
+    static Point3? At3(object? point) => point is ISketchPoint p ? new Point3(p.X * M, p.Y * M, p.Z * M) : null;
+
+    /// <summary>The point halfway along an arc from start to end, turning counterclockwise (GetRotationDir 1) or clockwise.</summary>
+    static Point2 ArcMid(Point2 c, Point2 start, Point2 end, double r, bool counterclockwise)
+    {
+        double a0 = Math.Atan2(start.Y - c.Y, start.X - c.X), a1 = Math.Atan2(end.Y - c.Y, end.X - c.X);
+        double sweep = counterclockwise ? a1 - a0 : a0 - a1;
+        while (sweep <= 0) sweep += 2 * Math.PI;
+        double mid = a0 + (counterclockwise ? sweep : -sweep) / 2;
+        return new Point2(c.X + r * Math.Cos(mid), c.Y + r * Math.Sin(mid));
+    }
 
     static SolveState Solve(int status) => status switch
     {

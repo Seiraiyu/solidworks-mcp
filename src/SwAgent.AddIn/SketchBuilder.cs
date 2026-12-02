@@ -21,6 +21,23 @@ public sealed class BuiltSketch
     public List<object> Relations { get; } = new List<object>();
 
     public List<string> Dimensions { get; } = new List<string>();
+
+    /// <summary>The segments each convert and offset made, read back as SOLIDWORKS made them, by id.</summary>
+    public Dictionary<string, IReadOnlyList<SketchSegmentRecord>> Derived { get; } = new Dictionary<string, IReadOnlyList<SketchSegmentRecord>>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>How many segments of each kind the converts and offsets made, for the count check.</summary>
+    public SketchCounts DerivedCounts()
+    {
+        var all = Derived.Values.SelectMany(x => x).ToList();
+        return new SketchCounts
+        {
+            Lines = all.Count(s => s.Kind == SketchSegmentKind.Line && !s.Construction),
+            ConstructionLines = all.Count(s => s.Kind == SketchSegmentKind.Line && s.Construction),
+            Arcs = all.Count(s => s.Kind == SketchSegmentKind.Arc && !s.Construction),
+            Circles = all.Count(s => s.Kind == SketchSegmentKind.Circle && !s.Construction),
+            Splines = all.Count(s => s.Kind == SketchSegmentKind.Spline && !s.Construction),
+        };
+    }
 }
 
 /// <summary>
@@ -37,12 +54,14 @@ public static class SketchBuilder
     {
         foreach (var e in draft.Entities)
         {
-            built.Drawn[e.Id] = DrawOne(editor, e);
+            built.Drawn[e.Id] = e.Kind == SketchItemKind.Convert || e.Kind == SketchItemKind.Offset
+                ? Derive(editor, e, built, external)
+                : DrawOne(editor, e);
             built.Order.Add(e.Id);
         }
         foreach (var r in draft.Relations)
         {
-            var targets = r.Targets.Select(t => Target(editor, built, t, external)).ToList();
+            var targets = r.Targets.Select(t => Target(editor, draft, built, t, external)).ToList();
             string refused = $"{r.Field}: SOLIDWORKS did not add the {WireNames.ForEnum(r.Type)} relation between {string.Join(", ", r.Targets.Select(t => t.Text))}";
             object? relation;
             try
@@ -60,7 +79,7 @@ public static class SketchBuilder
         }
         foreach (var d in draft.Dimensions)
         {
-            var targets = d.Targets.Select(t => Target(editor, built, t, external)).ToList();
+            var targets = d.Targets.Select(t => Target(editor, draft, built, t, external)).ToList();
             string? name = editor.Dimension(d.Kind, targets, d.Value, d.Name);
             if (name == null)
             {
@@ -97,6 +116,14 @@ public static class SketchBuilder
                 return new[] { editor.Spline(s.Points) };
             case SketchPointItem p:
                 return new[] { editor.Point(p.At) };
+            case Sketch3dLine l:
+                return new[] { editor.Line3d(l.Start, l.End, l.Construction == true) };
+            case Sketch3dCenterLine c:
+                return new[] { editor.Line3d(c.Start, c.End, construction: true) };
+            case Sketch3dSpline s:
+                return new[] { editor.Spline3d(s.Points) };
+            case Sketch3dPoint p:
+                return new[] { editor.Point3d(p.At) };
             default:
                 throw new InvalidOperationException($"cannot draw a {e.Item.GetType().Name}");
         }
@@ -131,11 +158,48 @@ public static class SketchBuilder
         return sides.OrderBy(Angle).ToList();
     }
 
-    static object Target(ISketchEditor editor, BuiltSketch built, DraftTarget t, Func<DraftTarget, object> external)
+    /// <summary>A convert or offset: its sources (references resolved by the caller, ids as what they drew), what SOLIDWORKS made, recorded in <paramref name="built"/>.</summary>
+    static IReadOnlyList<object> Derive(ISketchEditor editor, DraftEntity e, BuiltSketch built, Func<DraftTarget, object> external)
+    {
+        var sources = e.Sources.SelectMany(t => t.IsReference ? new[] { external(t) } : built.Drawn[t.Id!]).ToList();
+        IReadOnlyList<SketchSegmentRecord> made;
+        string what;
+        if (e.Item is SketchOffset o)
+        {
+            what = "offset";
+            made = editor.Offset(sources, o.DistanceMm, o.Reverse == true, o.BothDirections == true, o.Chain != false);
+        }
+        else
+        {
+            what = "convert";
+            made = editor.Convert(sources);
+        }
+        if (made.Count == 0)
+        {
+            throw new SwAgentException(ErrorCode.OperationFailed, $"{e.Field}: SOLIDWORKS made nothing from the {what} of {string.Join(", ", e.Sources.Select(s => s.Text))}",
+                new JsonObject { ["field"] = e.Field });
+        }
+        built.Derived[e.Id] = made;
+        return made.Select(r => r.Entity).ToList();
+    }
+
+    static object Target(ISketchEditor editor, SketchDraft draft, BuiltSketch built, DraftTarget t, Func<DraftTarget, object> external)
     {
         if (t.IsOrigin) return SketchOrigin.Instance;
         if (t.IsReference) return external(t);
         var drawn = built.Drawn[t.Id!];
+        var kind = draft.KindOf(t.Id!);
+        if (kind == SketchItemKind.Convert || kind == SketchItemKind.Offset)
+        {
+            int index = t.Part == null ? 0 : int.Parse(t.Part, System.Globalization.CultureInfo.InvariantCulture) - 1;
+            if ((t.Part == null && drawn.Count != 1) || index >= drawn.Count)
+            {
+                throw new SwAgentException(ErrorCode.InvalidArgument,
+                    $"{t.Field}: '{t.Text}': the {WireNames.ForEnum(kind)} made {drawn.Count} segments; name one as {t.Id}.1 to {t.Id}.{drawn.Count}",
+                    new JsonObject { ["field"] = t.Field });
+            }
+            return drawn[index];
+        }
         switch (t.Part)
         {
             case null:

@@ -509,6 +509,8 @@ internal sealed partial class SolidWorksDocument : ISwDocument
 
     public SketchContents ReadSketch(object sketch) => SolidWorksSketchReader.Read((IFeature)sketch);
 
+    public ISketchEditor NewSketch3d() => SolidWorksSketchEditor.Open3d(Doc);
+
     public IReadOnlyList<DimensionRecord> Dimensions(object? feature)
     {
         var features = feature != null ? new[] { (IFeature)feature } : Features().Select(f => (IFeature)f.Feature);

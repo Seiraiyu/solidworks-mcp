@@ -24,6 +24,10 @@ public enum SketchRelationType
     Collinear,
     Symmetric,
     Fix,
+    AlongX,
+    AlongY,
+    AlongZ,
+    OnPlane,
 }
 
 public enum DimensionKind
@@ -213,7 +217,7 @@ public sealed class SketchPointItem
 [Description("A relation between sketch entities, or between them and the part's edges and vertices.")]
 public sealed class SketchRelationItem
 {
-    [Description("horizontal or vertical (one line, or two points), coincident, tangent, concentric, perpendicular (two), parallel, equal, collinear (two or more), midpoint (a point, then a line), symmetric (two entities, then a centerline), fix (one or more).")]
+    [Description("horizontal or vertical (one line, or two points), coincident, tangent, concentric, perpendicular (two), parallel, equal, collinear (two or more), midpoint (a point, then a line), symmetric (two entities, then a centerline), fix (one or more); in a 3D sketch also along_x, along_y, along_z (one line, or two points, along the part's axis) and on_plane (an entity, then a plane or planar face by reference), and not horizontal, vertical, concentric or symmetric.")]
     public SketchRelationType Type { get; set; }
 
     [Required]
@@ -268,6 +272,24 @@ public sealed class SketchGeometry
     [Description("Sketch points.")]
     public List<SketchPointItem>? Points { get; set; }
 
+    [Description("Lines of a 3D sketch, mm in the part (sketch.modify on a 3D sketch).")]
+    public List<Sketch3dLine>? Lines3 { get; set; }
+
+    [Description("Centerlines of a 3D sketch, mm in the part.")]
+    public List<Sketch3dCenterLine>? CenterLines3 { get; set; }
+
+    [Description("Splines of a 3D sketch, mm in the part.")]
+    public List<Sketch3dSpline>? Splines3 { get; set; }
+
+    [Description("Points of a 3D sketch, mm in the part.")]
+    public List<Sketch3dPoint>? Points3 { get; set; }
+
+    [Description("The part's edges, faces' loops or other sketches' entities converted into the sketch, after everything is drawn.")]
+    public List<SketchConvert>? Converts { get; set; }
+
+    [Description("Entities offset by a distance, after the converts; 2D sketches only.")]
+    public List<SketchOffset>? Offsets { get; set; }
+
     [Description("Relations, added after everything is drawn.")]
     public List<SketchRelationItem>? Relations { get; set; }
 
@@ -276,7 +298,7 @@ public sealed class SketchGeometry
 }
 
 [Operation("sketch.create", typeof(SketchCreateResult))]
-[Description("Draws a whole sketch in one call on a plane or a planar face: its lines, centerlines, arcs, circles, rectangles, polygons, slots, splines and points, then its relations, then its named driving dimensions; then closes it and checks it. Coordinates are mm in the sketch's own plane; the result gives the sketch's origin and axes in the part. SOLIDWORKS is never left editing the sketch. Checked: the sketch holds what was asked, every dimension reads back at its value, and it is not over defined; otherwise nothing is left of it (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
+[Description("Draws a whole sketch in one call on a plane or a planar face: its lines, centerlines, arcs, circles, rectangles, polygons, slots, splines and points, the part's edges, faces' loops and other sketches' entities converted into it (projected onto its plane), and entities offset by a distance; then its relations, then its named driving dimensions; then closes it and checks it. Coordinates are mm in the sketch's own plane; the result gives the sketch's origin and axes in the part. SOLIDWORKS is never left editing the sketch. Checked: the sketch holds what was asked, every dimension reads back at its value, it is not over defined, each convert's segments are as long as what it converted projected onto the plane, and each offset's segments lie at its distance from what it offset; otherwise nothing is left of it (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
 public sealed class SketchCreateRequest
 {
     [Description("The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
@@ -316,6 +338,12 @@ public sealed class SketchCreateRequest
     [Description("Sketch points.")]
     public List<SketchPointItem>? Points { get; set; }
 
+    [Description("The part's edges, faces' loops or other sketches' entities converted into the sketch (projected onto its plane), after everything is drawn.")]
+    public List<SketchConvert>? Converts { get; set; }
+
+    [Description("Entities offset by a distance, after the converts: the part's edges and faces' loops, other sketches' entities, or ids drawn earlier in this request.")]
+    public List<SketchOffset>? Offsets { get; set; }
+
     [Description("Relations, added after everything is drawn.")]
     public List<SketchRelationItem>? Relations { get; set; }
 
@@ -334,6 +362,8 @@ public sealed class SketchCreateRequest
         Slots = Slots,
         Splines = Splines,
         Points = Points,
+        Converts = Converts,
+        Offsets = Offsets,
         Relations = Relations,
         Dimensions = Dimensions,
     };
@@ -357,6 +387,9 @@ public sealed class SketchCreateResult : IModelChangeResult
     [Required]
     [Description("The dimensions the request added, in its order.")]
     public List<DimensionInfo> Dimensions { get; set; } = new List<DimensionInfo>();
+
+    [Description("What was checked beyond the sketch itself: each convert's length and each offset's distance. Absent when the request had neither.")]
+    public List<string>? Checks { get; set; }
 }
 
 [Description("A sketch: its name, reference, how far it is defined, and where its plane is in the part.")]
@@ -371,6 +404,8 @@ public sealed class SketchSummary
 
     [Description("fully_defined, under_defined (allowed), over_defined, no_solution or unknown.")]
     public SolveState Solve { get; set; }
+    [Description("True for a 3D sketch: its coordinates are the part's own (start3, end3, center3, at3), and its origin and axes are the part's. Absent for a 2D sketch.")]
+    public bool? ThreeD { get; set; }
 
     [Required]
     [Description("The sketch's origin in the part, mm.")]
@@ -397,7 +432,7 @@ public sealed class SketchIdReferences
     public string Id { get; set; } = "";
 
     [Required]
-    [Description("One reference for a line, centerline, arc, circle, spline or point; four for a rectangle (bottom, right, top, left); one per side for a polygon, side1 first; four for a slot. References are opaque: pass one back exactly as it was given, and never build or change one.")]
+    [Description("One reference for a line, centerline, arc, circle, spline or point; four for a rectangle (bottom, right, top, left); one per side for a polygon, side1 first; four for a slot. For a convert or offset, one per segment it made, in SOLIDWORKS' order (id.1 first). References are opaque: pass one back exactly as it was given, and never build or change one.")]
     public List<string> References { get; set; } = new List<string>();
 }
 
@@ -426,7 +461,7 @@ public sealed class DimensionInfo
 }
 
 [Operation("sketch.read", typeof(SketchReadResult), ReadOnly = true)]
-[Description("Reads a sketch back: every segment (its kind, geometry in mm in the sketch, whether it is construction geometry, and its reference), every sketch point (the ends and centres of segments included), every relation (its type and what it relates), every dimension (full name, value, driving or driven), how far it is defined, and where its plane is in the part. References are opaque: pass one back exactly as it was given, and never build or change one.")]
+[Description("Reads a sketch back: every segment (its kind, geometry in mm in the sketch, whether it is construction geometry, and its reference), every sketch point (the ends and centres of segments included), every relation (its type and what it relates), every dimension (full name, value, driving or driven), how far it is defined, and where its plane is in the part. A 3D sketch reads with three_d true, and its segments and points in the part's coordinates (start3, end3, center3, at3) instead of the sketch's. References are opaque: pass one back exactly as it was given, and never build or change one.")]
 public sealed class SketchReadRequest
 {
     [Description("The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
@@ -481,14 +516,23 @@ public sealed class SketchSegmentInfo
     [Description("True for construction geometry (centerlines included).")]
     public bool Construction { get; set; }
 
-    [Description("Where a line, arc or spline starts, mm in the sketch.")]
+    [Description("Where a line, arc or spline starts, mm in the sketch (2D sketches).")]
     public Point2? Start { get; set; }
 
-    [Description("Where a line, arc or spline ends, mm in the sketch.")]
+    [Description("Where a line, arc or spline ends, mm in the sketch (2D sketches).")]
     public Point2? End { get; set; }
 
-    [Description("The centre of an arc or circle, mm in the sketch.")]
+    [Description("The centre of an arc or circle, mm in the sketch (2D sketches).")]
     public Point2? Center { get; set; }
+
+    [Description("Where a line, arc or spline starts, mm in the part (3D sketches).")]
+    public Point3? Start3 { get; set; }
+
+    [Description("Where a line, arc or spline ends, mm in the part (3D sketches).")]
+    public Point3? End3 { get; set; }
+
+    [Description("The centre of an arc or circle, mm in the part (3D sketches).")]
+    public Point3? Center3 { get; set; }
 
     [Description("The radius of an arc or circle, mm.")]
     public double? RadiusMm { get; set; }
@@ -503,9 +547,11 @@ public sealed class SketchPointInfo
     [Description("Its persistent reference; absent when SOLIDWORKS gives none. References are opaque: pass one back exactly as it was given, and never build or change one.")]
     public string? Reference { get; set; }
 
-    [Required]
-    [Description("Where it is, mm in the sketch.")]
-    public Point2 At { get; set; } = new Point2();
+    [Description("Where it is, mm in the sketch (2D sketches).")]
+    public Point2? At { get; set; }
+
+    [Description("Where it is, mm in the part (3D sketches).")]
+    public Point3? At3 { get; set; }
 }
 
 [Description("A sketch relation.")]
@@ -521,7 +567,7 @@ public sealed class SketchRelationInfo
 }
 
 [Operation("sketch.modify", typeof(SketchCreateResult))]
-[Description("Changes an existing sketch: draws, relates and dimensions what add says (as sketch.create does; add's relations and dimensions may also name the sketch's own entities by reference), checks the sketch, and only then removes what remove names. Checked as sketch.create is; additions that fail are taken back. A removed entity cannot be drawn back with the same reference, so a failure after removing answers operation_failed with rollback_failed. Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
+[Description("Changes an existing sketch: draws, relates and dimensions what add says (as sketch.create does; add's relations and dimensions may also name the sketch's own entities by reference), checks the sketch, and only then removes what remove names. Checked as sketch.create is; additions that fail are taken back. A removed entity cannot be drawn back with the same reference, so a failure after removing answers operation_failed with rollback_failed. On a 3D sketch, add takes lines3, center_lines3, splines3, points3 and converts, and the relations and dimensions sketch.create_3d takes; on a 2D sketch, the 2D shapes, converts and offsets. Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
 public sealed class SketchModifyRequest
 {
     [Description("The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]

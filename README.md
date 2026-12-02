@@ -58,6 +58,29 @@ Every tool that changes a part (the sketch, dimension, feature, reference geomet
 
 `sw_sketch_create` draws, relates and dimensions a whole sketch and closes it in one call, so SOLIDWORKS is never left editing a sketch between calls. Each entity has the agent's own short id; relations and dimensions name entities by id, with `.start`, `.end` or `.center` for their points (`l1.end`), a rectangle's sides as `.bottom`, `.right`, `.top` and `.left`, `origin` for the sketch's origin, or a reference to one of the part's edges or vertices. Coordinates are millimetres in the sketch's own plane; the result says where that plane is in the part. An under-defined sketch is allowed and reported; an over-defined one is taken back.
 
+#### 3D sketches, converts and offsets
+
+- `sw_sketch_create_3d` draws a 3D sketch in one call: lines, centerlines, splines and points anywhere in the part
+  (mm), with relations (coincident, tangent, parallel, perpendicular, equal, midpoint, collinear, fix, along_x,
+  along_y, along_z, on_plane) and dimensions (a line's length, the distance between two points, the angle between two
+  lines). Every point must land where it was asked, to 1e-6 mm, or the sketch is rolled back. Arcs, rectangles and
+  the other planar shapes need a 2D sketch.
+- `sw_sketch_read` reads a 3D sketch with `three_d: true` and its coordinates in the part (`start3`, `end3`,
+  `center3`, `at3`); `sw_sketch_modify` adds `lines3`, `center_lines3`, `splines3` and `points3` to one.
+- `converts` in `sw_sketch_create`, `sw_sketch_modify` and `sw_sketch_create_3d` bring the part's edges, faces' outer
+  loops and other sketches' entities into a sketch (projected onto a 2D sketch's plane), checked by length.
+- `offsets` in 2D sketches offset those, or the sketch's own entities, by a distance: chained, no caps. Each segment's
+  middle must lie at the distance from what it offset, and no end nearer. A positive distance goes outside a closed
+  loop; `reverse` goes inside. A face is offset by converting it first, then offsetting what the convert made.
+- Relations and dimensions name what a convert or offset made as `id.1`, `id.2` … in the order of its references in
+  the result.
+- A 3D sketch can be `sw_feature_sweep`'s path or guide and `sw_feature_loft`'s guide, never a profile.
+- `on_plane` is SOLIDWORKS' coincident relation between the entity and the plane or face: SOLIDWORKS 2027 adds no
+  separate on-plane relation through its API, so `sw_sketch_read` reads it back as `coincident`.
+- On SOLIDWORKS 2027, closing a 3D sketch with the 3D-sketch command a second time crashed SOLIDWORKS. The add-in
+  closes every sketch with the ordinary sketch command, so avoid that call through the escape hatch (`sw_api_call`)
+  as well.
+
 ### Features
 
 Each feature tool checks the geometry it made, as well as the checks every change makes:
@@ -635,7 +658,7 @@ Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-platform-suite\r
 
 #### Advanced-modelling suite
 
-`AdvancedModellingSuite` checks multibody parts (and, from plans 11.B to 11.F, 3D sketches, curves, threads, surfaces and weldments). Its part holds two 20 mm cubes overlapping by 10 mm. Their references survive a forced rebuild. A 3 mm hole through both, scoped to one cube, takes 565.487 mm³ from it and nothing from the other. Adding the cubes gives 12000 mm³, subtracting one from the other 4000 mm³, their common part 4000 mm³. A copy moved 50 mm along x is centred at x 70, and a cube turned 90° about z is centred at (-10, 10, 10). Deleting a cube leaves the other, keeping one deletes the other, and wrong requests change nothing. Every change is deleted again before the next case.
+`AdvancedModellingSuite` checks multibody parts (and, from plans 11.B to 11.F, 3D sketches, curves, threads, surfaces and weldments). Its part holds two 20 mm cubes overlapping by 10 mm. Their references survive a forced rebuild. A 3 mm hole through both, scoped to one cube, takes 565.487 mm³ from it and nothing from the other. Adding the cubes gives 12000 mm³, subtracting one from the other 4000 mm³, their common part 4000 mm³. A copy moved 50 mm along x is centred at x 70, and a cube turned 90° about z is centred at (-10, 10, 10). Deleting a cube leaves the other, keeping one deletes the other, and wrong requests change nothing. Every change is deleted again before the next case. Its sketch cases (13 to 18) work on a 40 × 20 × 10 block of their own: a fully defined 3D sketch of a 100 × 60 × 40 box's edges, read back in the part's coordinates; the block's top face converted onto front (120 mm) and offset 5 mm outward (160 mm); a 2 mm circle swept along a 3D-sketch line (π × 50 mm³); and refusals that leave the box untouched.
 
 ```powershell
 $env:SWMCP_LIVE = "1"

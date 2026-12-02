@@ -159,6 +159,15 @@ public interface ISwDocument
     /// <summary>Everything in a sketch: its segments, points, relations and dimensions, solve state, and where its plane is.</summary>
     SketchContents ReadSketch(object sketch);
 
+    /// <summary>Opens a new 3D sketch for drawing (an operation's own; <see cref="ISketchEditor.Close"/> ends it).</summary>
+    ISketchEditor NewSketch3d();
+
+    /// <summary>
+    /// The curves of an edge, of a face's outer loop, or of a sketch segment (of any sketch), in model space (mm), for
+    /// the convert and offset checks; invalid_argument for anything else.
+    /// </summary>
+    System.Collections.Generic.IReadOnlyList<SwAgent.AddIn.Core.ModelCurve> CurvesOf(object entity);
+
     /// <summary>Every dimension of <paramref name="feature"/> (a feature or sketch), or of every feature in tree order when null.</summary>
     System.Collections.Generic.IReadOnlyList<DimensionRecord> Dimensions(object? feature);
 
