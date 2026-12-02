@@ -46,7 +46,8 @@ internal sealed partial class SolidWorksDocument
         // 9.B live run on 2027 SP0: SetMaterialProperty on a body from IPartDoc.GetBodies2 (or IFace2.GetBody) answers
         // NoError and changes nothing, whatever the database is given as. The body from the Solid Bodies folder
         // (IBodyFolder.GetBodies), selected first, takes it: case 9 weighs 72.1 g. Which of the two matters was not split, so both
-        // are done, and the user's selection is put back afterwards (case 9 checks it).
+        // are done, and the user's selection is put back afterwards. The rebuild a model change ends with clears it again,
+        // as it does for every model change (9.B live run; to be fixed in the shared model-change path).
         var folder = TopFeatures().Where(f => f.GetTypeName2() == "SolidBodyFolder")
             .SelectMany(f => (f.GetSpecificFeature2() as IBodyFolder)?.GetBodies() as object[] ?? new object[0]).OfType<IBody2>();
         var target = folder.FirstOrDefault(b => string.Equals(b.Name, body, StringComparison.Ordinal))
