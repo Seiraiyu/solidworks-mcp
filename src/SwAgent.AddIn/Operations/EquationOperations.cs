@@ -267,12 +267,35 @@ public sealed class EquationSetOperation : ModelChangeOperation<EquationSetReque
         }
     }
 
-    /// <summary>Task 6 replaces this: every configuration only, and only for an equation of every configuration.</summary>
+    /// <summary>
+    /// Null for every configuration (design 1123: absent means every configuration; naming them all is the same); else each
+    /// named once, each one the document has. An equation that already applies in some configurations only is changed only
+    /// in the active configuration, named alone: its text in another configuration cannot be read without activating it,
+    /// so a rollback could not put it back (plan 9.C, Where this plan refines design 1123).
+    /// </summary>
     IReadOnlyList<string>? Configurations(ISwDocument doc, List<string>? named, EquationFacts? had, string field)
     {
-        if (named != null) throw FeatureFacts.Invalid(field, $"{field}: not yet");
-        if (had != null && !had.AllConfigurations) throw FeatureFacts.Invalid(field, $"{field}: not yet");
-        return null;
+        List<string>? list = null;
+        if (named != null)
+        {
+            if (named.Count == 0) throw FeatureFacts.Invalid(field, $"{field}: name at least one, or leave it out for every configuration");
+            list = new List<string>();
+            for (int i = 0; i < named.Count; i++)
+            {
+                string c = ConfigurationFacts.Existing(doc, named[i], $"{field}/{i}");
+                if (list.Contains(c)) throw FeatureFacts.Invalid($"{field}/{i}", $"{field}/{i}: {c} is named twice");
+                list.Add(c);
+            }
+            if (doc.ConfigurationNames().All(list.Contains)) list = null;
+        }
+        if (had != null && !had.AllConfigurations && !(list != null && list.Count == 1 && list[0] == _active))
+        {
+            throw new SwAgentException(ErrorCode.InvalidArgument,
+                $"{field}: the equation for {EquationText.TargetOf(had.Text)} applies in some configurations only, and its text in a configuration that is not active cannot be read to put it back; " +
+                $"set it with configurations [\"{_active}\"], or make another configuration active with configuration.activate first",
+                new JsonObject { ["field"] = field, ["active"] = _active });
+        }
+        return list;
     }
 
     /// <summary>Replaces or adds one equation, recorded with how to undo it. Each undo re-solves and rebuilds.</summary>

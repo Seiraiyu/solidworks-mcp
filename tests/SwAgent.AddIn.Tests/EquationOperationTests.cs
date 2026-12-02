@@ -212,4 +212,73 @@ public class EquationOperationTests : DocumentTestBase
             Equations = new List<EquationValue> { new EquationValue { Target = "Gap", Expression = "2mm" } },
         })).Code);
     }
+
+    [Fact]
+    public void A_value_for_one_configuration_leaves_the_active_one_as_it_was()
+    {
+        var r = Set(("Width", "80mm", new[] { "Long" }));
+        Assert.Equal("set 0 \"Width\" = 80mm [Long]", _part.EquationCalls[0]);
+        Assert.Equal(40, D1);
+        Assert.Equal("Default", _part.Active);
+        var width = r.Equations[0];
+        Assert.Equal(("\"Width\" = 40mm", false), (width.Text, width.AllConfigurations));
+        Assert.Equal("\"Width\" = 80mm (in Long)", Assert.Single(r.Change.Changed).After);
+        Assert.Equal("\"Width\" = 80mm", _part.EquationList[0].TextIn("Long"));
+    }
+
+    [Fact]
+    public void Naming_every_configuration_is_every_configuration()
+    {
+        Set(("Width", "50mm", new[] { "Long", "Default" }));
+        Assert.Equal("set 0 \"Width\" = 50mm", _part.EquationCalls[0]);
+        Assert.Equal(50, D1);
+    }
+
+    [Fact]
+    public void An_unknown_configuration_is_refused_with_those_there_and_nothing_is_written()
+    {
+        var e = Fails(() => Set(("Width", "50mm", new[] { "Short" })));
+        Assert.Equal("/equations/0/configurations/0", e.Error.Details!["field"]);
+        Assert.Contains("Default, Long", e.Error.Message);
+        Assert.Equal("/equations/0/configurations", Fails(() => Set(("Width", "50mm", new string[0]))).Error.Details!["field"]);
+        Assert.Equal("/equations/0/configurations/1", Fails(() => Set(("Width", "50mm", new[] { "Long", "Long" }))).Error.Details!["field"]);
+        Assert.Empty(_part.EquationCalls);
+    }
+
+    [Fact]
+    public void An_equation_of_some_configurations_changes_only_in_the_active_one()
+    {
+        _part.EquationList[0].In["Long"] = "\"Width\" = 80mm";
+        var e = Fails(() => Set(("Width", "50mm", null)));
+        Assert.Equal(ErrorCode.InvalidArgument, e.Code);
+        Assert.Contains("configuration.activate", e.Error.Message);
+        Assert.Equal(ErrorCode.InvalidArgument, Fails(() => Set(("Width", "50mm", new[] { "Long" }))).Code);
+        Assert.Empty(_part.EquationCalls);
+        Set(("Width", "50mm", new[] { "Default" }));
+        Assert.Equal("set 0 \"Width\" = 50mm [Default]", _part.EquationCalls[0]);
+        Assert.Equal(50, D1);
+        Assert.Equal("\"Width\" = 80mm", _part.EquationList[0].TextIn("Long"));
+    }
+
+    [Fact]
+    public void Its_rollback_puts_back_the_active_configurations_text_alone()
+    {
+        _part.EquationList[0].In["Long"] = "\"Width\" = 80mm";
+        _part.EquationRefused = "Nope";
+        Assert.Equal(ErrorCode.OperationFailed, Fails(() => Set(("Width", "50mm", new[] { "Default" }), ("Depth", "\"Nope\"", null))).Code);
+        Assert.Contains("set 0 \"Width\" = 40mm [Default]", _part.EquationCalls);
+        Assert.Equal("\"Width\" = 40mm", _part.EquationList[0].TextIn("Default"));
+        Assert.Equal("\"Width\" = 80mm", _part.EquationList[0].TextIn("Long"));
+        Assert.Equal(40, D1);
+    }
+
+    [Fact]
+    public void A_new_equation_for_another_configuration_does_not_apply_in_the_active_one()
+    {
+        var r = Set(("Depth", "5mm", new[] { "Long" }));
+        Assert.Equal("add -1 \"Depth\" = 5mm [Long]", _part.EquationCalls[0]);
+        var depth = r.Equations.Single(e => e.Target == "Depth");
+        Assert.True(depth.Suppressed);
+        Assert.False(depth.AllConfigurations);
+    }
 }
