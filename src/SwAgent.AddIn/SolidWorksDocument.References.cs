@@ -26,7 +26,12 @@ public sealed class ExternalFileReference
     public string? Configuration { get; }
 }
 
-/// <summary>What file.references and file.where_used need of an open document (design 1125, References and where-used).</summary>
+/// <summary>
+/// What file.references and file.where_used need of an open document (design 1125, References and where-used). On
+/// SOLIDWORKS 2027 SP0 (35.0.0, 10.C diagnostic pass and live run): GetDependencies2 answers name (without extension)
+/// and path in turns, with the paths it loaded, search on or off; IModelDocExtension.ListExternalFileReferences2 names a
+/// derived part's base part with its feature, status (out_of_context once open) and configuration.
+/// </summary>
 internal sealed partial class SolidWorksDocument
 {
     public IReadOnlyList<string> DirectReferences(bool search) =>

@@ -117,7 +117,10 @@ public sealed class FileWhereUsedOperation : Operation<FileWhereUsedRequest, Fil
     /// <summary>
     /// What <paramref name="file"/> stores, read without opening it; or why it cannot be read: locked by another program,
     /// or SOLIDWORKS reads nothing from it. An empty answer is told apart from an unreadable file by its version history,
-    /// read only then, so a readable file costs one SOLIDWORKS call.
+    /// read only then, so a readable file costs one SOLIDWORKS call. Measured on SOLIDWORKS 2027 SP0 (35.0.0): about
+    /// 3.6 ms per GetDocumentDependencies2 and 0.7 ms per VersionHistory (diagnostic pass, 200 files), 2.75 to 3.04 ms per
+    /// file over the live suite's 1000-file scan; a text file named .SLDASM answers nothing to both, a part that uses
+    /// nothing answers nothing but has a history.
     /// </summary>
     string? Read(string file, out IReadOnlyList<string> stored)
     {
