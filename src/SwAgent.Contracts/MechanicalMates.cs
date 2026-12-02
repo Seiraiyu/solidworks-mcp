@@ -8,11 +8,14 @@ internal static class MechanicalText
     public const string Document = "The assembly: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.";
     public const string Name = "A name for the mate; SOLIDWORKS names it when absent.";
     public const string Rollback = " Otherwise the mate is deleted and every component the solve moved is put back. The user's selection is put back after the change. References are opaque: pass one back exactly as it was given, and never build or change one.";
+    /// <summary>Why a kind SOLIDWORKS 2027 SP0 makes by no selection is refused (12.B's diagnostic passes).</summary>
+    public const string NotMade = " On SOLIDWORKS 2027 SP0 the add-in makes no such mate, and this operation refuses with operation_failed before anything is selected: ";
+
     public const string Drive = " Driven through the mate solver, not by dragging (on SOLIDWORKS 2027 IDragOperator ignores mates): the driving component is turned 10 degrees and then 5 back by a temporary angle mate solved by rebuilding, the other's motion measured at each step to 0.01 degrees and 0.001 mm, and then the temporary mate is deleted and both are put back. drive says how, or why it was not driven (a driver its other mates hold, or no standard plane containing its axis), in which case the mate is checked statically.";
 }
 
 [Operation("mate.gear", typeof(AdvancedMateResult))]
-[Description("Adds a gear mate: two components turning together, a turning ratio_b / ratio_a times as b turns once (teeth or pitch diameters). Entities are named as mate.add names them; each is a cylindrical face, a circular edge or an axis, of a component that is not fixed (mate each concentric to a fixed shaft first). Checked: it exists without an error and nothing is newly over defined; its ratio and reverse read back." + MechanicalText.Drive + " Each step, b's turn must be a's times ratio_a / ratio_b." + MechanicalText.Rollback)]
+[Description("Adds a gear mate: two components turning together, a turning ratio_b / ratio_a times as b turns once (teeth or pitch diameters). Entities are named as mate.add names them; each is a cylindrical face, a circular edge or an axis, of a component that is not fixed (mate each concentric to a fixed shaft first). Checked: it exists without an error and nothing is newly over defined; its ratio (read as SOLIDWORKS holds it, ratio_b / ratio_a) and reverse read back. Not driven on SOLIDWORKS 2027 SP0: IDragOperator ignores mates (#60), and the solve drive's second step does not couple a gear mated to its shaft (#70), so it is checked statically and drive says so." + MechanicalText.Rollback)]
 public sealed class MateGearRequest
 {
     [Description(MechanicalText.Document)]
@@ -38,7 +41,7 @@ public sealed class MateGearRequest
 }
 
 [Operation("mate.rack_pinion", typeof(AdvancedMateResult))]
-[Description("Adds a rack and pinion mate: the rack slides as the pinion turns. rack is a straight edge (or an axis) along the rack; pinion a cylindrical face, a circular edge or an axis; neither component fixed. Give exactly one of pinion_diameter_mm and distance_per_turn_mm. Checked: it exists without an error and nothing is newly over defined; its value and reverse read back." + MechanicalText.Drive + " Each step, the rack's slide along its edge must be the pinion's turn / 360 times pi x pinion_diameter_mm (or distance_per_turn_mm)." + MechanicalText.Rollback)]
+[Description("Adds a rack and pinion mate: the rack slides as the pinion turns. rack is a straight edge (or an axis) along the rack; pinion a cylindrical face, a circular edge or an axis; neither component fixed. Give exactly one of pinion_diameter_mm and distance_per_turn_mm. Checked: it exists without an error and nothing is newly over defined; its value and reverse read back." + MechanicalText.Drive + " Each step, the rack's slide along its edge must be the pinion's turn / 360 times pi x pinion_diameter_mm (or distance_per_turn_mm)." + MechanicalText.NotMade + "SOLIDWORKS refused AddMate5 for every selection tried (#69)." + MechanicalText.Rollback)]
 public sealed class MateRackPinionRequest
 {
     [Description(MechanicalText.Document)]
@@ -88,7 +91,7 @@ public sealed class MateScrewRequest
 }
 
 [Operation("mate.cam", typeof(AdvancedMateResult))]
-[Description("Adds a cam mate: a follower kept on a cam. cam_faces are the tangent faces of the cam's closed profile (or one of them; SOLIDWORKS takes the chain); follower a vertex, face or cylinder. Checked: it exists without an error and nothing is newly over defined; the follower touches the cam (0 mm to 0.001 mm) after the solve." + MechanicalText.Drive + " The cam is turned about its first cylindrical face's axis, and the follower must still touch it at each step (where it moves to depends on the profile and is not predicted)." + MechanicalText.Rollback)]
+[Description("Adds a cam mate: a follower kept on a cam. cam_faces are the tangent faces of the cam's closed profile (or one of them; SOLIDWORKS takes the chain); follower a vertex, face or cylinder. Checked: it exists without an error and nothing is newly over defined; the follower touches the cam (0 mm to 0.001 mm) after the solve." + MechanicalText.Drive + " The cam is turned about its first cylindrical face's axis, and the follower must still touch it at each step (where it moves to depends on the profile and is not predicted)." + MechanicalText.NotMade + "SOLIDWORKS crashed making a cam mate, twice (#67)." + MechanicalText.Rollback)]
 public sealed class MateCamRequest
 {
     [Description(MechanicalText.Document)]
@@ -107,7 +110,7 @@ public sealed class MateCamRequest
 }
 
 [Operation("mate.hinge", typeof(AdvancedMateResult))]
-[Description("Adds a hinge mate: a concentric pair and a coincident pair as one mate, optionally limited in angle (min_deg and max_deg, 0 to 180, with angle: two planar faces or planes whose angle is limited). Checked: both conditions measured as mate.add measures them, to 0.001 mm and 0.01 degrees; the limits read back. A hinge couples no motion, so it is not driven." + MechanicalText.Rollback)]
+[Description("Adds a hinge mate: a concentric pair and a coincident pair as one mate, optionally limited in angle (min_deg and max_deg, 0 to 180, with angle: two planar faces or planes whose angle is limited). Checked: both conditions measured as mate.add measures them, to 0.001 mm and 0.01 degrees; the limits read back. A hinge couples no motion, so it is not driven." + MechanicalText.NotMade + "SOLIDWORKS refused AddMate5 for every selection tried (#68)." + MechanicalText.Rollback)]
 public sealed class MateHingeRequest
 {
     [Description(MechanicalText.Document)]
@@ -135,7 +138,7 @@ public sealed class MateHingeRequest
 }
 
 [Operation("mate.slot", typeof(AdvancedMateResult))]
-[Description("Adds a slot mate: other (an axis, a cylinder or another slot's face) held in a slot. slot is one face of the slot (an end's cylindrical face or a side wall). option is free (the default), centred, distance (distance_mm from the slot's end) or percent (percent of its travel). Checked: it exists without an error and nothing is newly over defined; other's axis square to the slot (parallel to an end's axis, or at 90 degrees to a wall's normal) to 0.01 degrees; the option and its value read back. Where along the slot other sits is not measured from one face. A slot couples no motion, so it is not driven." + MechanicalText.Rollback)]
+[Description("Adds a slot mate: other (an axis, a cylinder or another slot's face) held in a slot. slot is one face of the slot (an end's cylindrical face or a side wall). option is free (the default), centred or distance (distance_mm from the slot's end); percent is refused with operation_failed before anything is made, because SOLIDWORKS 2027 SP0 holds a slot's percentage at 0 whatever is set (#72). Checked: it exists without an error and nothing is newly over defined; other's axis square to the slot (parallel to an end's axis, or at 90 degrees to a wall's normal) to 0.01 degrees; the option and its value read back. Where along the slot other sits is not measured from one face. A slot couples no motion, so it is not driven." + MechanicalText.Rollback)]
 public sealed class MateSlotRequest
 {
     [Description(MechanicalText.Document)]
@@ -149,13 +152,13 @@ public sealed class MateSlotRequest
     [Description("The axis, cylinder or slot face held in it, of another component.")]
     public MateEntity Other { get; set; } = new MateEntity();
 
-    [Description("free (default), centred, distance or percent.")]
+    [Description("free (default), centred or distance; percent is refused on SOLIDWORKS 2027 SP0 (#72).")]
     public WidthOption? Option { get; set; }
 
     [Description("With option distance: mm from the slot's end, 0 or more.")]
     public double? DistanceMm { get; set; }
 
-    [Description("With option percent: 0 to 100.")]
+    [Description("With option percent, which SOLIDWORKS 2027 SP0 does not hold (#72): 0 to 100.")]
     public double? Percent { get; set; }
 
     [Description(MechanicalText.Name)]

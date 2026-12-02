@@ -329,7 +329,7 @@
               },
               "ratio": {
                 "type": "number",
-                "description": "A gear mate's ratio as SOLIDWORKS holds it, numerator over denominator."
+                "description": "A gear mate's ratio as SOLIDWORKS holds it, numerator over denominator: the second gear's teeth or diameter over the first's (mate.gear's ratio_b / ratio_a)."
               },
               "distance_per_turn_mm": {
                 "type": "number",

@@ -167,7 +167,7 @@ public sealed class MateInfo
     [Description("A limit angle mate's or a hinge's upper angle limit, degrees.")]
     public double? MaxDeg { get; set; }
 
-    [Description("A gear mate's ratio as SOLIDWORKS holds it, numerator over denominator.")]
+    [Description("A gear mate's ratio as SOLIDWORKS holds it, numerator over denominator: the second gear's teeth or diameter over the first's (mate.gear's ratio_b / ratio_a).")]
     public double? Ratio { get; set; }
 
     [Description("A rack and pinion's or a screw's travel per turn, mm.")]

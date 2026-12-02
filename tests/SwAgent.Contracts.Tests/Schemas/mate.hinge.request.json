@@ -1,6 +1,6 @@
 {
   "type": "object",
-  "description": "Adds a hinge mate: a concentric pair and a coincident pair as one mate, optionally limited in angle (min_deg and max_deg, 0 to 180, with angle: two planar faces or planes whose angle is limited). Checked: both conditions measured as mate.add measures them, to 0.001 mm and 0.01 degrees; the limits read back. A hinge couples no motion, so it is not driven. Otherwise the mate is deleted and every component the solve moved is put back. The user's selection is put back after the change. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "description": "Adds a hinge mate: a concentric pair and a coincident pair as one mate, optionally limited in angle (min_deg and max_deg, 0 to 180, with angle: two planar faces or planes whose angle is limited). Checked: both conditions measured as mate.add measures them, to 0.001 mm and 0.01 degrees; the limits read back. A hinge couples no motion, so it is not driven. On SOLIDWORKS 2027 SP0 the add-in makes no such mate, and this operation refuses with operation_failed before anything is selected: SOLIDWORKS refused AddMate5 for every selection tried (#68). Otherwise the mate is deleted and every component the solve moved is put back. The user's selection is put back after the change. References are opaque: pass one back exactly as it was given, and never build or change one.",
   "properties": {
     "document": {
       "type": "string",
