@@ -273,7 +273,7 @@ public sealed class DocumentOpenOperation : Operation<DocumentOpenRequest, Docum
     /// <summary>The file is open as the document reported, read-only when asked.</summary>
     protected override void Verify(DocumentOpenRequest request, DocumentOpenResult result, IOperationContext context)
     {
-        string path = Path.GetFullPath(request.Path);
+        string path = Path.GetFullPath(request.Path!);
         var doc = _services.SolidWorks.Documents().FirstOrDefault(d => d.Info().Path is string p && DocumentKeys.Same(Path.GetFullPath(p), path));
         if (doc == null) throw new SwAgentException(ErrorCode.VerificationFailed, $"{path} is not open after document.open");
         if (!doc.Info().Visible) throw new SwAgentException(ErrorCode.VerificationFailed, $"{path} is loaded but has no window after document.open");

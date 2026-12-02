@@ -53,4 +53,23 @@ public class PlatformContractTests
         Assert.Null(JsonCodec.Deserialize<DiagPlatformRoutesRequest>("{}").Construct);
         Assert.Null(JsonCodec.Deserialize<PlatformExportRequest>("{\"plm_ids\":[\"0123456789ABCDEF0123456789ABCDEF\"],\"target\":\"D:\\backup\"}").IncludeDrawings);
     }
+
+    [Fact]
+    public void Document_open_takes_a_path_or_a_plm_id()
+    {
+        var byId = JsonCodec.Deserialize<DocumentOpenRequest>("{\"plm_id\":\"0123456789ABCDEF0123456789ABCDEF\"}");
+        Assert.Equal("0123456789ABCDEF0123456789ABCDEF", byId.PlmId);
+        Assert.Null(byId.Path);
+        Assert.Null(byId.ReadOnly);
+        var byPath = JsonCodec.Deserialize<DocumentOpenRequest>("{\"path\":\"C:\\\\parts\\\\p.SLDPRT\"}");
+        Assert.Equal(@"C:\parts\p.SLDPRT", byPath.Path);
+        Assert.Null(byPath.PlmId);
+        Assert.Contains("\"plm_id\":\"AB\"", JsonCodec.Serialize(new DocumentOpenRequest { PlmId = "AB" }));
+    }
+
+    [Fact]
+    public void This_protocol_speaks_open_by_plm_id()
+    {
+        Assert.True(Protocol.Version >= 27, $"protocol {Protocol.Version} speaks document.open plm_id from 27 on");
+    }
 }
