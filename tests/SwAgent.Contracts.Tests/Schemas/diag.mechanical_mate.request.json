@@ -92,6 +92,10 @@
       "type": "number",
       "description": "A hinge's upper angle limit, degrees."
     },
+    "recipe": {
+      "type": "integer",
+      "description": "Only this selection (0-based, in the add-in's order for the kind); every one when absent."
+    },
     "drive_component": {
       "type": "string",
       "description": "The component to turn after the selections are tried; with drive_axis."

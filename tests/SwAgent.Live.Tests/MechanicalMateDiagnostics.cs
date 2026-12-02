@@ -41,7 +41,7 @@ public sealed class MechanicalMateDiagnostics : IClassFixture<MechanicalMateDiag
         request.Document = M.Assembly;
         var r = await _run.Supervisor.CallAsync<DiagMechanicalMateRequest, DiagMechanicalMateResult>(request, TimeSpan.FromSeconds(300));
         return string.Join(" | ", r.Recipes.Select(o => o.Made
-                ? $"{o.Recipe}: error {o.Mate!.Error ?? o.Error ?? "none"}, ratio {o.Mate.Ratio}, per turn {o.Mate.DistancePerTurnMm}, pinion {o.Mate.PinionDiameterMm}, reverse {o.Mate.Reverse}, option {o.Mate.Option}, distance {o.Mate.DistanceMm}, percent {o.Mate.Percent}, limits {o.Mate.MinDeg}..{o.Mate.MaxDeg}, {o.Mate.Entities.Count} entities, raw [{o.Raw}], moved [{string.Join("/", o.Moved)}]"
+                ? $"{o.Recipe}: error {o.Mate!.Error ?? o.Error ?? "none"}, ratio {o.Mate.Ratio}, per turn {o.Mate.DistancePerTurnMm}, pinion {o.Mate.PinionDiameterMm}, reverse {o.Mate.Reverse}, option {o.Mate.Option}, distance {o.Mate.DistanceMm}, percent {o.Mate.Percent}, limits {o.Mate.MinDeg}..{o.Mate.MaxDeg}, {o.Mate.Entities.Count} entities [{string.Join("/", o.Mate.Entities.Select(e => e.Component ?? "assembly"))}], raw [{o.Raw}], moved [{string.Join("/", o.Moved)}]"
                 : $"{o.Recipe}: {o.Error}"))
             + $" || drive: {r.DriveNote ?? "not asked"}"
             + string.Concat(r.Drive.Select(s => $" | to {s.TargetDeg:0.###}: driver {s.DriverTurnDeg:0.####}; "
@@ -84,8 +84,8 @@ public sealed class MechanicalMateDiagnostics : IClassFixture<MechanicalMateDiag
         return string.Join(", ", M.Components.Select(c => $"{c.Key} {c.Value}"));
     });
 
-    [SkippableFact, Step(3)]
-    public Task Gear() => _run.CaseAsync(3, "gear: gear20's and gear40's cylinders, 20:40, driven by gear20 about z; then reversed", async () =>
+    [SkippableFact, Step(6)]
+    public Task Gear() => _run.CaseAsync(6, "gear: gear20's and gear40's cylinders, 20:40, driven by gear20 about z; then reversed", async () =>
     {
         var g = Groups(new[] { await M.CylinderOf("gear20") }, new[] { await M.CylinderOf("gear40") });
         string plain = await Diag(new DiagMechanicalMateRequest { Kind = MateKind.Gear, Groups = g, RatioA = 20, RatioB = 40, DriveComponent = M["gear20"], DriveAxis = Z });
@@ -93,8 +93,8 @@ public sealed class MechanicalMateDiagnostics : IClassFixture<MechanicalMateDiag
         return $"{plain} ## reversed: {reversed}";
     });
 
-    [SkippableFact, Step(4)]
-    public Task Rack_and_pinion() => _run.CaseAsync(4, "rack and pinion: the rack's top edge at z 10 and the pinion's cylinder, pitch diameter 20, driven by the pinion; then travel 62.832 per turn", async () =>
+    [SkippableFact, Step(5)]
+    public Task Rack_and_pinion() => _run.CaseAsync(5, "rack and pinion: the rack's top edge at z 10 and the pinion's cylinder, pitch diameter 20, driven by the pinion; then travel 62.832 per turn", async () =>
     {
         var g = Groups(new[] { await M.EdgeOf("rack", new Point3(0, 90, 10)) }, new[] { await M.CylinderOf("pinion") });
         string byDiameter = await Diag(new DiagMechanicalMateRequest { Kind = MateKind.RackPinion, Groups = g, PinionDiameterMm = 20, DriveComponent = M["pinion"], DriveAxis = Z });
@@ -102,25 +102,30 @@ public sealed class MechanicalMateDiagnostics : IClassFixture<MechanicalMateDiag
         return $"{byDiameter} ## by travel: {byTravel}";
     });
 
-    [SkippableFact, Step(5)]
-    public Task Screw() => _run.CaseAsync(5, "screw: the nut's hole and the bolt, 1.5 mm per turn, driven by the nut", async () =>
+    [SkippableFact, Step(7)]
+    public Task Screw() => _run.CaseAsync(7, "screw: the nut's hole and the bolt, 1.5 mm per turn, driven by the nut", async () =>
         await Diag(new DiagMechanicalMateRequest
         {
             Kind = MateKind.Screw, Groups = Groups(new[] { await M.CylinderOf("nut") }, new[] { await M.CylinderOf("bolt") }),
             DistancePerTurnMm = 1.5, DriveComponent = M["nut"], DriveAxis = Z,
         }));
 
-    [SkippableFact, Step(6)]
-    public Task Cam() => _run.CaseAsync(6, "cam: the cam's Ø30 side and the follower's bottom, driven by the cam", async () =>
-        await Diag(new DiagMechanicalMateRequest
-        {
-            Kind = MateKind.Cam,
-            Groups = Groups(new[] { await M.CylinderOf("cam", new Point3(20, 300, 5)) }, new[] { await M.FaceOf("follower", new Vector3(0, -1, 0)) }),
-            DriveComponent = M["cam"], DriveAxis = Z,
-        }));
+    /// <summary>
+    /// The first pass crashed SOLIDWORKS inside the cam's call, trying the selections in turn and then the drive, so which
+    /// step crashed is not known. Last, so a crash costs nothing else; one selection only (marks 0/0, the one SOLIDWORKS
+    /// took first for gear and screw), made and undone with no drive, then the same with the drive: a crash now names its step.
+    /// </summary>
+    [SkippableFact, Step(8)]
+    public Task Cam() => _run.CaseAsync(8, "cam: the cam's Ø30 side and the follower's bottom, selection 1 (marks 0/0) only; made without a drive, then driven by the cam", async () =>
+    {
+        var g = Groups(new[] { await M.CylinderOf("cam", new Point3(20, 300, 5)) }, new[] { await M.FaceOf("follower", new Vector3(0, -1, 0)) });
+        string made = await Diag(new DiagMechanicalMateRequest { Kind = MateKind.Cam, Groups = g, Recipe = 1 });
+        string driven = await Diag(new DiagMechanicalMateRequest { Kind = MateKind.Cam, Groups = g, Recipe = 1, DriveComponent = M["cam"], DriveAxis = Z });
+        return $"{made} ## driven: {driven}";
+    });
 
-    [SkippableFact, Step(7)]
-    public Task Hinge() => _run.CaseAsync(7, "hinge: the knuckle's hole and shaft5, the knuckle's bottom and the front plane; then with 0 to 90 limits on the knuckle's front face and the top plane", async () =>
+    [SkippableFact, Step(3)]
+    public Task Hinge() => _run.CaseAsync(3, "hinge: the knuckle's hole and shaft5, the knuckle's bottom and the front plane; then with 0 to 90 limits on the knuckle's front face and the top plane", async () =>
     {
         string hole = await M.CylinderOf("knuckle"), axle = await M.CylinderOf("shaft5"), bottom = await M.FaceOf("knuckle", new Vector3(0, 0, -1));
         string plain = await Diag(new DiagMechanicalMateRequest { Kind = MateKind.Hinge, Groups = Groups(new[] { hole, axle }, new[] { bottom, "front" }) });
@@ -132,8 +137,8 @@ public sealed class MechanicalMateDiagnostics : IClassFixture<MechanicalMateDiag
         return $"{plain} ## limited: {limited}";
     });
 
-    [SkippableFact, Step(8)]
-    public Task Slot() => _run.CaseAsync(8, "slot: the slot's end at x 20 and the pin, centred; then percent 25", async () =>
+    [SkippableFact, Step(4)]
+    public Task Slot() => _run.CaseAsync(4, "slot: the slot's end at x 20 and the pin, centred; then percent 25", async () =>
     {
         var g = Groups(new[] { await M.CylinderOf("slotplate", new Point3(25, 500, 5)) }, new[] { await M.CylinderOf("pin") });
         string centred = await Diag(new DiagMechanicalMateRequest { Kind = MateKind.Slot, Groups = g, Option = WidthOption.Centred });

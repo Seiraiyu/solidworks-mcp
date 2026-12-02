@@ -96,10 +96,11 @@ public sealed class Mechanisms
         return await SaveAndClose(path);
     }
 
-    public async Task<string> CylinderOf(string role, Point3? near = null) =>
+    /// <summary>A cylindrical face of a role's component: the nearest to <paramref name="near"/> within <paramref name="within"/> mm (model.find's default is 1 mm).</summary>
+    public async Task<string> CylinderOf(string role, Point3? near = null, double? within = null) =>
         Assert.Single((await Call<ModelFindRequest, ModelFindResult>(new ModelFindRequest
         {
-            Document = Assembly, Component = Components[role], Kind = TopologyKind.Face, Geometry = GeometryType.Cylinder, Near = near, Limit = 1,
+            Document = Assembly, Component = Components[role], Kind = TopologyKind.Face, Geometry = GeometryType.Cylinder, Near = near, MaxDistanceMm = within, Limit = 1,
         })).Entities).Reference!;
 
     public async Task<string> FaceOf(string role, Vector3 direction, Point3? near = null) =>
@@ -151,10 +152,12 @@ public sealed class Mechanisms
         await Put("knuckle", nut, -10, 390, 0);
         await Put("slotplate", slotted, -30, 490, 0, true);
         await Put("pin", pin, 10, 500, 0);
-        // The turning parts: round their shaft (the cam by its pivot hole), on the front plane.
+        // The turning parts: round their shaft (the cam by its pivot hole), on the front plane. Each point is on its part's
+        // axis, up to 20 mm from the cylinder wanted, so the search reaches 25 mm and takes the nearest (the cam's 3 mm
+        // pivot hole before its 15 mm side, whose axis is 5 mm away).
         foreach (var (part, axle, at) in new[] { ("gear20", "shaft1", new Point3(0, 0, 5)), ("gear40", "shaft2", new Point3(30, 0, 5)), ("pinion", "shaft3", new Point3(0, 100, 5)), ("cam", "shaft4", new Point3(0, 300, 5)) })
         {
-            await Mate(MateType.Concentric, await CylinderOf(part, at), await CylinderOf(axle));
+            await Mate(MateType.Concentric, await CylinderOf(part, at, 25), await CylinderOf(axle));
             await Mate(MateType.Coincident, await FaceOf(part, new Vector3(0, 0, -1)), "front");
         }
         // The rack slides along x: on the guide's top and on the front plane.

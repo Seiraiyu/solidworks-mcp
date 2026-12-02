@@ -46,6 +46,19 @@ public class DiagMechanicalMateTests : MechanicalMateTestBase
     }
 
     [Fact]
+    public void One_selection_only_when_asked_and_a_selection_out_of_range_is_refused()
+    {
+        var services = new AddInServices(Sw, "0.1.0-test", new AgentRuntime("0.1.0-test", 1, NullLog.Instance, diagnosticsEnabled: true));
+        DiagMechanicalMateResult Only(int recipe) => Run(new DiagMechanicalMateOperation(services) { Planes = (_, _, p, c) => PlaneOf(p, c) }, new DiagMechanicalMateRequest
+        {
+            Document = "stand.SLDASM", Kind = MateKind.Gear, Recipe = recipe,
+            Groups = new List<List<MateEntity>> { new List<MateEntity> { Side(Ref(Gear1Side)) }, new List<MateEntity> { Side(Ref(Gear2Side)) } },
+        });
+        Assert.Equal("fake 2", Assert.Single(Only(2).Recipes).Recipe);
+        Assert.Equal("/recipe", Fails(() => Only(MateRecipes.For(MateKind.Gear).Count)).Error.Details!["field"]);
+    }
+
+    [Fact]
     public void Refused_unless_diagnostics_are_on() =>
         Assert.Equal(ErrorCode.InvalidArgument, Fails(() => Diag(diagnostics: false)).Code);
 }

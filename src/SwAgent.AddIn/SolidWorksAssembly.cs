@@ -482,7 +482,9 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
                             throw new SwAgentException(ErrorCode.ApiError, $"SOLIDWORKS would not select a {entity.GetType().Name} for the {WireNames.ForEnum(spec.Kind)} mate");
                     }
                 }
-                double distance = (spec.DistanceMm ?? 0) / Mm;
+                // A rack's value and a screw's advance also go to AddMate5's distance: 12.B's first diagnostic pass found a
+                // screw holding 1 mm per turn when only the definition was given 1.5 (Task 9 pins which path takes).
+                double distance = (spec.DistanceMm ?? spec.DistancePerTurnMm ?? spec.PinionDiameterMm ?? 0) / Mm;
                 double angleUpper = (spec.MaxDeg ?? 0) * Math.PI / 180, angleLower = (spec.MinDeg ?? 0) * Math.PI / 180;
                 // AddMate5 takes the gear ratio and the angle limits; the rest goes through the definition (ApplyValues).
                 _asm.AddMate5(SolidWorksCodes.MateType(spec.Kind), SolidWorksCodes.Align(align), spec.Flip,
@@ -499,8 +501,8 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
                 var made = (IFeature)all[all.Count - 1];
                 if (spec.Name != null) made.Name = spec.Name;
                 if (status != (int)swAddMateError_e.swAddMateError_NoError) error = SolidWorksCodes.AddMateError(status);
-                ApplyValues(made, spec);
-                tried.Add(how + " (made)");
+                string? values = ApplyValues(made, spec);
+                tried.Add(how + (values == null ? " (made)" : $" (made; {values})"));
                 recipe = string.Join("; ", tried);
                 return made;
             }
@@ -527,7 +529,7 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
     }
 
     /// <summary>The values AddMate5 takes no argument for, set through the definition's scalar setters (no selection is set).</summary>
-    void ApplyValues(IFeature made, AdvancedMateSpec spec)
+    string? ApplyValues(IFeature made, AdvancedMateSpec spec)
     {
         object data = made.GetDefinition();
         switch (data)
@@ -572,10 +574,12 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
                 h.MaxVal = hi * Math.PI / 180;
                 break;
             default:
-                return;
+                return null;
         }
-        made.ModifyDefinition(data, _doc, null);
+        // Whether SOLIDWORKS took the values, for the recipe log (12.B's diagnostic pass found a screw's value not taken).
+        bool took = made.ModifyDefinition(data, _doc, null);
         _doc.EditRebuild3();
+        return took ? "definition set" : "ModifyDefinition returned false";
     }
 
     /// <summary>

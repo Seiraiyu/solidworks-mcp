@@ -48,6 +48,9 @@ public sealed class DiagMechanicalMateRequest
     [Description("A hinge's upper angle limit, degrees.")]
     public double? MaxDeg { get; set; }
 
+    [Description("Only this selection (0-based, in the add-in's order for the kind); every one when absent.")]
+    public int? Recipe { get; set; }
+
     [Description("The component to turn after the selections are tried; with drive_axis.")]
     public string? DriveComponent { get; set; }
 

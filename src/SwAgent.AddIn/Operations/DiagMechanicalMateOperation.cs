@@ -51,9 +51,15 @@ public sealed class DiagMechanicalMateOperation : Operation<DiagMechanicalMateRe
         var before = _before = Snapshot.Take(asm);
         var result = new DiagMechanicalMateResult();
         int? worked = null;
-        for (int i = 0; i < MateRecipes.For(request.Kind).Count; i++)
+        var candidates = MateRecipes.For(request.Kind);
+        if (request.Recipe is int only && (only < 0 || only >= candidates.Count))
+            throw MateRequests.Invalid("/recipe", $"recipe is 0 to {candidates.Count - 1} for a {WireNames.ForEnum(request.Kind)} mate, not {only}");
+        for (int i = 0; i < candidates.Count; i++)
         {
+            if (request.Recipe is int chosen && chosen != i) continue;
             spec.Recipe = i;
+            // Logged before SOLIDWORKS is asked, so a crash names the selection it was trying.
+            context.Log.Info($"{Name} {WireNames.ForEnum(request.Kind)}: trying selection {i}, {candidates[i].Say()}");
             object? mate = null;
             try
             {
