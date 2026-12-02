@@ -61,4 +61,27 @@ public class ViewExtraRecipesTests
         Assert.Contains("crashed or hung", ViewExtraRecipes.Refusal(ViewExtraKind.Uncrop, 1));
         Assert.DoesNotContain(1, ViewExtraRecipes.For(ViewExtraKind.Uncrop));
     }
+
+    [Fact]
+    public void The_pass_pinned_what_it_found()
+    {
+        // 12.E diagnostic pass, runs 20261202-153905-188 and 20261202-154310-054.
+        Assert.Equal(new[] { 0 }, ViewExtraRecipes.For(ViewExtraKind.Auxiliary));
+        Assert.Equal(new[] { 1 }, ViewExtraRecipes.For(ViewExtraKind.Break));
+        Assert.Equal(1, ViewExtraRecipes.AuxiliaryFacesSide);
+        Assert.True(ViewExtraRecipes.VerticalLinesShortenX);
+        Assert.False(ViewExtraRecipes.LabelReadsBack);
+        Assert.False(ViewExtraRecipes.BrokenViewDrawsReadable);
+        Assert.Empty(ViewExtraRecipes.For(ViewExtraKind.Crop));
+        Assert.Contains("#94", ViewExtraRecipes.Gap(ViewExtraKind.Crop));
+        Assert.Empty(ViewExtraRecipes.For(ViewExtraKind.Uncrop));
+        Assert.Contains("#94", ViewExtraRecipes.Gap(ViewExtraKind.Uncrop));
+        Assert.Null(ViewExtraRecipes.RollbackUncrop());
+        Assert.Contains("#91", ViewExtraRecipes.OptionGap("label"));
+        Assert.Contains("#92", ViewExtraRecipes.OptionGap("flip"));
+        Assert.Contains("#93", ViewExtraRecipes.OptionGap("gap_mm"));
+        Assert.Null(ViewExtraRecipes.OptionGap("aligned_false"));
+        Assert.Null(ViewExtraRecipes.Gap(ViewExtraKind.Auxiliary));
+        Assert.Null(ViewExtraRecipes.Gap(ViewExtraKind.Break));
+    }
 }

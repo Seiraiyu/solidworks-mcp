@@ -48,8 +48,13 @@ public static class ViewExtraRecipes
     /// <summary>swCropViewErrors_NoError.</summary>
     public const int CropNoError = 1;
 
-    // Pinned by 12.E's diagnostic pass (Task 8); empty until then.
-    static readonly Dictionary<ViewExtraKind, int> Pinned = new Dictionary<ViewExtraKind, int>();
+    // Pinned by 12.E's diagnostic pass (SOLIDWORKS 2027 SP0, 2026-12-02, runs 20261202-153905-188 and 20261202-154310-054): auxiliary 0, break frame 1, crop 0, uncrop none (#94).
+    static readonly Dictionary<ViewExtraKind, int> Pinned = new Dictionary<ViewExtraKind, int>
+    {
+        [ViewExtraKind.Auxiliary] = 0,
+        [ViewExtraKind.Break] = 1,
+        [ViewExtraKind.Crop] = 0,
+    };
 
     /// <summary>The uncrop recipe view.crop's rollback uses when it is not the pinned one (only the undo can be); null until the pass says.</summary>
     static readonly int? RollbackUncropPinned = null;
@@ -65,10 +70,17 @@ public static class ViewExtraRecipes
     /// What SOLIDWORKS 2027 cannot do, with why and the issue: a kind by its wire name (auxiliary, break, crop, uncrop), or
     /// an option (label, flip, aligned_false, gap_mm, or a break style's wire name). Filled by Task 8.
     /// </summary>
-    static readonly Dictionary<string, string> Gaps = new Dictionary<string, string>(StringComparer.Ordinal);
+    static readonly Dictionary<string, string> Gaps = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["label"] = "SOLIDWORKS 2027 SP0 does not read back the arrow label asked: an aligned view asked for B reads none, and A reads back only as its own next label (12.E diagnostic pass, #91)",
+        ["flip"] = "SOLIDWORKS 2027 SP0 turns a flipped auxiliary view, but IView.FlipView reads false, so the flip cannot be read back (12.E diagnostic pass, #92)",
+        ["gap_mm"] = "SOLIDWORKS 2027 SP0 gives no way to measure the break gap's unit: a broken view's drawn geometry does not read (12.E diagnostic pass, #93)",
+        ["crop"] = "SOLIDWORKS 2027 SP0 crops a view, but nothing takes a crop off again (deleting the profile, cropping with nothing selected, undo), so a crop cannot be rolled back (12.E diagnostic pass, #94)",
+        ["uncrop"] = "SOLIDWORKS 2027 SP0 has no call that takes a crop off: deleting the profile and undo leave it cropped, and cropping with nothing selected opens the interactive Crop View command (12.E diagnostic pass, #94)",
+    };
 
     /// <summary>The sign an unflipped auxiliary view's facing takes against the side it is put on: 1 toward it, -1 away, 0 not checked. Pinned by the pass.</summary>
-    public static readonly int AuxiliaryFacesSide = 0;
+    public static readonly int AuxiliaryFacesSide = 1;
 
     /// <summary>True once the pass has seen an auxiliary view's arrow label (IProjectionArrow.GetLabel) read back as it was asked.</summary>
     public static readonly bool LabelReadsBack = false;
@@ -78,6 +90,13 @@ public static class ViewExtraRecipes
 
     /// <summary>True when IView.BreakLineGap is sheet metres; false when it is model metres, drawn at the view's scale. Pinned by the pass.</summary>
     public static readonly bool GapOnSheet = true;
+
+    /// <summary>
+    /// False: on SOLIDWORKS 2027 SP0 a broken view's IView.GetPolylines5 and IView.GetOutline do not show the model with its band
+    /// left out (four fragments for a horizontal break, nothing for a vertical one; 12.E diagnostic pass). So a break is checked
+    /// by IsBroken and its read-back line, not by what the view draws (plan 12.E, deviation 7).
+    /// </summary>
+    public static readonly bool BrokenViewDrawsReadable = false;
 
     static string[] Candidates(ViewExtraKind kind) => kind switch
     {

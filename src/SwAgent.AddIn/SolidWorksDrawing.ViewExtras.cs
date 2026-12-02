@@ -17,6 +17,7 @@ namespace SwAgent.AddIn;
 /// </summary>
 internal sealed partial class SolidWorksDrawing
 {
+    // 12.E pass: recipe 0 (the edge selected through its parent) makes it; it faces toward the side it is put on; its label does not read back (#91), nor does FlipView (#92).
     public string? AuxiliaryView(string parent, object edge, SheetPoint at, bool aligned, string label, bool flip, int recipe)
     {
         var v = View(parent);
@@ -56,6 +57,7 @@ internal sealed partial class SolidWorksDrawing
         return new AuxiliaryFacts { Label = (v.GetProjectionArrow() as IProjectionArrow)?.GetLabel(), Flipped = v.FlipView, Alignment = v.GetAlignment() };
     }
 
+    // 12.E diagnostic pass (run 20261202-154310-054): positions are in the view's own sketch (frame 1); swBreakLineVertical shortens x; BreakLineGap's unit is unmeasured (#93); a broken view's polylines and outline do not leave the band out.
     public bool Break(string view, BreakSpec spec)
     {
         var v = View(view);
@@ -134,6 +136,7 @@ internal sealed partial class SolidWorksDrawing
         return BreakLineObjects(v).Count == 0;
     }
 
+    // 12.E pass: Crop crops; a cropped view's polylines lie inside the profile; a crop comes off by nothing (#94).
     public int? Crop(string view, CropProfile profile, int recipe)
     {
         var v = View(view);
