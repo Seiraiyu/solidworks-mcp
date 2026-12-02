@@ -80,8 +80,8 @@ public sealed class SketchModifyOperation : ModelChangeOperation<SketchModifyReq
         var (sketch, _) = references.Resolve(doc, request.Sketch, "sketch", ReferenceKind.Sketch);
         if (request.Add == null && (request.Remove == null || request.Remove.Count == 0))
             throw new SwAgentException(ErrorCode.InvalidArgument, "the request has nothing to do: give add, remove or both", new JsonObject { ["field"] = "" });
-        var draft = request.Add == null ? null : SketchDraft.Check(request.Add, "/add");
         var before = doc.ReadSketch(sketch);
+        var draft = request.Add == null ? null : SketchDraft.Check(request.Add, "/add", before.ThreeD);
         var removals = (request.Remove ?? new List<string>()).Select((text, i) =>
         {
             string field = $"/remove/{i}";
@@ -203,13 +203,21 @@ public sealed class SketchReadOperation : Operation<SketchReadRequest, SketchRea
                 Name = s.Name,
                 Reference = references.Describe(doc, s.Entity).Reference,
                 Construction = s.Construction,
-                Start = s.Start,
-                End = s.End,
-                Center = s.Center,
+                Start = c.ThreeD ? null : s.Start,
+                End = c.ThreeD ? null : s.End,
+                Center = c.ThreeD ? null : s.Center,
+                Start3 = c.ThreeD ? s.Start3 : null,
+                End3 = c.ThreeD ? s.End3 : null,
+                Center3 = c.ThreeD ? s.Center3 : null,
                 RadiusMm = s.RadiusMm,
                 LengthMm = s.LengthMm,
             }).ToList(),
-            Points = c.Points.Select(p => new SketchPointInfo { Reference = references.Describe(doc, p.Entity).Reference, At = p.At }).ToList(),
+            Points = c.Points.Select(p => new SketchPointInfo
+            {
+                Reference = references.Describe(doc, p.Entity).Reference,
+                At = c.ThreeD ? null : p.At,
+                At3 = c.ThreeD ? p.At3 : null,
+            }).ToList(),
             Relations = c.Relations.Select(r => new SketchRelationInfo { Type = SolidWorksCodes.RelationName(r.Type), Entities = r.Entities.Select(Name).ToList() }).ToList(),
             Dimensions = c.Dimensions.Select(d => Sketches.Info(references, doc, d)).ToList(),
         };
