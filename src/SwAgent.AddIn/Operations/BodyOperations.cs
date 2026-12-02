@@ -300,3 +300,73 @@ public sealed class BodySplitOperation : ModelChangeOperation<BodySplitRequest, 
         result.Bodies = pieces.Select(b => BodyFactsInfo.Of(Services.References, doc, b)).ToList();
     }
 }
+
+public sealed class BodyMoveCopyOperation : ModelChangeOperation<BodyMoveCopyRequest, BodyChangeResult>
+{
+    List<BodyFacts> _before = new List<BodyFacts>();
+    List<BodyFacts> _moved = new List<BodyFacts>();
+
+    public BodyMoveCopyOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string? DocumentOf(BodyMoveCopyRequest request) => request.Document;
+
+    static string What(BodyMoveCopyRequest request) => request.Copy == true ? "copy" : "move";
+
+    protected override BodyChangeResult Change(ISwDocument doc, BodyMoveCopyRequest request, ModelTransaction tx, IOperationContext context)
+    {
+        if (request.TranslateMm != null && request.Rotate != null) throw FeatureFacts.Invalid("rotate", "give translate_mm or rotate, not both: one transform per call keeps the check exact; make two calls");
+        if (request.TranslateMm == null && request.Rotate == null) throw FeatureFacts.Invalid("translate_mm", "give translate_mm (mm) or rotate");
+        if (request.TranslateMm is Vector3 t)
+        {
+            double length = Math.Sqrt(t.X * t.X + t.Y * t.Y + t.Z * t.Z);
+            if (double.IsNaN(length) || length == 0 || length > SketchDraft.Reach) throw FeatureFacts.Invalid("translate_mm", $"translate_mm must move by more than 0 and at most {SketchDraft.Reach} mm");
+        }
+        if (request.Rotate is BodyRotation r && (double.IsNaN(r.AngleDeg) || r.AngleDeg == 0 || Math.Abs(r.AngleDeg) >= 360))
+            throw FeatureFacts.Invalid("/rotate/angle_deg", "angle_deg must be more than -360 and less than 360, and not 0");
+        _moved = BodyChanges.Named(Services.References, doc, request.Bodies, "bodies", null);
+        _before = doc.ListBodies().ToList();
+        var feature = doc.MoveCopy(_moved.Select(b => b.Body).ToList(), request.TranslateMm, request.Rotate, request.Copy == true)
+            ?? throw FeatureFacts.NotMade(doc, What(request), $"of {string.Join(", ", _moved.Select(b => b.Name))}", "check that the bodies can be moved (a body other features build on moves with them)");
+        return new BodyChangeResult { Feature = BodyChanges.Made(Services.References, doc, feature, tx) };
+    }
+
+    /// <summary>Each body is where the transform puts it, with its size; a copy adds one body per body and leaves the originals; a translation moves the box as much.</summary>
+    protected override void Check(ISwDocument doc, BodyMoveCopyRequest request, BodyChangeResult result)
+    {
+        bool copy = request.Copy == true;
+        var now = doc.ListBodies().ToList();
+        int expectedCount = _before.Count + (copy ? _moved.Count : 0);
+        if (now.Count != expectedCount)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the {What(request)} left {now.Count} bodies; {expectedCount} were expected",
+                new JsonObject { ["check"] = "bodies", ["expected"] = expectedCount, ["measured"] = now.Count });
+        }
+        var expected = _moved.Select(b => new BodySignature(b.Kind, b.Signature.Size, BodyChecks.Moved(b.Centroid, request.TranslateMm, request.Rotate))).ToList();
+        if (copy) expected.AddRange(_moved.Select(b => b.Signature));
+        var stay = _before.Where(b => _moved.All(m => m.Name != b.Name)).Select(b => b.Signature);
+        var (missing, _) = BodyChecks.Match(expected.Concat(stay).ToList(), now.Select(b => b.Signature).ToList());
+        if (missing.Count > 0)
+        {
+            int i = missing[0];
+            string which = i < _moved.Count ? $"{_moved[i].Name} is not where the transform puts it ({Text(expected[i].Centroid)})" : "a body that should not have moved did";
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"after the {What(request)}, {which}", new JsonObject { ["check"] = "position" });
+        }
+        var landed = now.Where(n => expected.Take(_moved.Count).Any(e => e.Kind == n.Kind && BodyChecks.SamePoint(e.Centroid, n.Centroid) && BodyChecks.SameVolume(e.Size, n.Signature.Size))).ToList();
+        if (request.TranslateMm is Vector3 t)
+        {
+            foreach (var m in _moved.Where(m => m.Box != null))
+            {
+                var at = BodyChecks.Moved(m.Box!.Min, t, null);
+                if (!landed.Any(n => n.Box != null && BodyChecks.SamePoint(n.Box.Min, at)))
+                    throw new SwAgentException(ErrorCode.VerificationFailed, $"{m.Name}'s box did not move by the translation", new JsonObject { ["check"] = "box" });
+            }
+        }
+        result.Checks.Add($"{_moved.Count} bodies {(copy ? "copied" : "moved")}, each centre where the transform puts it within {BodyChecks.PositionMm} mm, each the same size{(copy ? ", the originals where they were" : "")}");
+        result.Bodies = landed.Select(b => BodyFactsInfo.Of(Services.References, doc, b)).ToList();
+    }
+
+    static string Text(Point3 p) => FormattableString.Invariant($"{p.X:0.####}, {p.Y:0.####}, {p.Z:0.####} mm");
+}

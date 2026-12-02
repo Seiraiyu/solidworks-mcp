@@ -212,4 +212,51 @@ public class BodyOperationTests : FeatureTestBase
         Split(null, "Surface-Plane1");
         Assert.Equal("split by 1", _part.BodyCalls.Single());
     }
+
+    BodyChangeResult Move(BodyMoveCopyRequest request) => Run(new BodyMoveCopyOperation(Services), request);
+
+    [Fact]
+    public void A_copy_moved_50_mm_lands_50_mm_along_and_leaves_the_original()
+    {
+        var r = Move(new BodyMoveCopyRequest { Bodies = new List<string> { "B" }, Copy = true, TranslateMm = new Vector3(50, 0, 0) });
+        Assert.Equal("copy B", _part.BodyCalls.Single());
+        Assert.Equal((2, 3), (r.Change.BodiesBefore, r.Change.BodiesAfter));
+        var copy = Assert.Single(r.Bodies);
+        Assert.Equal(70, copy.Centroid.X, 6);
+        Assert.Equal(60, copy.Box!.Min.X, 6);
+    }
+
+    [Fact]
+    public void A_body_turned_a_quarter_about_z_has_its_centre_turned()
+    {
+        var r = Move(new BodyMoveCopyRequest { Bodies = new List<string> { "A" }, Rotate = new BodyRotation { Axis = BodyAxis.Z, AngleDeg = 90 } });
+        var moved = Assert.Single(r.Bodies);
+        Assert.Equal((-10.0, 10.0), (System.Math.Round(moved.Centroid.X, 6), System.Math.Round(moved.Centroid.Y, 6)));
+        Assert.Equal((2, 2), (r.Change.BodiesBefore, r.Change.BodiesAfter));
+    }
+
+    [Fact]
+    public void A_move_that_lands_elsewhere_is_rolled_back()
+    {
+        _part.MoveErrorMm = 0.01;
+        Assert.Equal(ErrorCode.VerificationFailed, Fails(() => Move(new BodyMoveCopyRequest { Bodies = new List<string> { "A" }, TranslateMm = new Vector3(0, 0, 30) })).Code);
+        Assert.Equal(10, _part.ListBodies().Single(b => b.Name == "A").Centroid.X);
+    }
+
+    [Theory]
+    [InlineData(true, true, 0, "rotate")]
+    [InlineData(false, false, 0, "translate_mm")]
+    [InlineData(false, true, 0, "/rotate/angle_deg")]
+    [InlineData(false, true, 360, "/rotate/angle_deg")]
+    public void A_move_needs_one_transform_that_moves(bool translate, bool rotate, double angle, string field)
+    {
+        var e = Fails(() => Move(new BodyMoveCopyRequest
+        {
+            Bodies = new List<string> { "A" },
+            TranslateMm = translate ? new Vector3(5, 0, 0) : null,
+            Rotate = rotate ? new BodyRotation { Axis = BodyAxis.Z, AngleDeg = translate ? 90 : angle } : null,
+        }));
+        Assert.Equal((ErrorCode.InvalidArgument, field), (e.Code, (string)e.Error.Details!["field"]!));
+        Assert.Empty(_part.BodyCalls);
+    }
 }
