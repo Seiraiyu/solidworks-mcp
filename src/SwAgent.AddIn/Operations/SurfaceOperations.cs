@@ -489,3 +489,71 @@ public sealed class SurfacePlanarOperation : SurfaceOperation<SurfacePlanarReque
         SurfaceFacts.Bounded(doc, result, What, made, _loop, "its boundary");
     }
 }
+
+/// <summary>surface.offset (design 1135, Surfaces; plan 11.E): faces offset into a new surface, checked by its boundary's distance from them and, for one plane or a copy, its area.</summary>
+public sealed class SurfaceOffsetOperation : SurfaceOperation<SurfaceOffsetRequest>
+{
+    List<object> _faces = new List<object>();
+    double _distance;
+    double? _expected;
+    string _why = "";
+
+    public SurfaceOffsetOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "offset surface";
+
+    protected override string Type => SurfaceFacts.OffsetType;
+
+    protected override string? DocumentOf(SurfaceOffsetRequest request) => request.Document;
+
+    protected override object Make(ISwDocument doc, SurfaceOffsetRequest request)
+    {
+        double d = request.DistanceMm;
+        if (double.IsNaN(d) || double.IsInfinity(d) || d < 0 || d > SketchDraft.Reach)
+            throw FeatureFacts.Invalid("distance_mm", FormattableString.Invariant($"distance_mm must be at least 0 (0 copies the faces) and at most {SketchDraft.Reach} mm, not {d}"));
+        if (d == 0 && request.Reverse == true) throw FeatureFacts.Invalid("reverse", "reverse turns an offset to the faces' other side, and a distance of 0 has no side");
+        if (request.Faces.Count == 0) throw FeatureFacts.Invalid("faces", "faces names no face; give the faces to offset (model.find kind face)");
+        _faces = FeatureFacts.Entities(Services.References, doc, request.Faces, "faces", ReferenceKind.Face);
+        _distance = d;
+        var infos = _faces.Select(doc.Describe).ToList();
+        _expected = null;
+        if (d == 0)
+        {
+            _expected = infos.Sum(f => f.AreaMm2 ?? 0);
+            _why = $"its {_faces.Count} {(_faces.Count == 1 ? "face's" : "faces'")} area, copied";
+        }
+        else if (infos.Count == 1 && infos[0].Geometry == GeometryType.Plane && infos[0].AreaMm2 is double area)
+        {
+            _expected = area;
+            _why = "the planar face's area, offset";
+        }
+        return doc.SurfaceOffset(_faces, d, request.Reverse == true)
+            ?? throw FeatureFacts.NotMade(doc, What, $"from {_faces.Count} faces", "check that the faces' curvature allows that distance on that side");
+    }
+
+    /// <summary>The area where it is predicted; every point along its open edges distance_mm from the nearest face it offset.</summary>
+    protected override void Measure(ISwDocument doc, SurfaceOffsetRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made)
+    {
+        if (_expected is double expected) SurfaceFacts.AreaIs(result, What, expected, made.Sum(b => b.AreaMm2), _why);
+        var edges = made.SelectMany(b => doc.OpenEdges(b.Body)).ToList();
+        if (edges.Count == 0)
+        {
+            result.Checks.Add("it has no open edges, so no boundary to measure against the faces");
+            return;
+        }
+        foreach (var p in edges.SelectMany(e => doc.CurvesOf(e)).SelectMany(c => CurveChains.Samples(c)))
+        {
+            double off = _faces.Min(f => doc.DistanceMm(f, p));
+            if (Math.Abs(off - _distance) > SurfaceFacts.EdgeToleranceMm)
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    FormattableString.Invariant($"a point of {result.Feature.Name}'s boundary, {p}, is {off:0.######} mm from the faces it offset, not {_distance:0.######} mm"),
+                    new JsonObject { ["check"] = "offset_distance", ["expected"] = _distance, ["measured"] = off });
+            }
+        }
+        result.Checks.Add(FormattableString.Invariant($"its boundary lies {_distance:0.######} mm from the faces it offset, to 1e-6 mm"));
+    }
+}
