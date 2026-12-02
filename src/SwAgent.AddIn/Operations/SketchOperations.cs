@@ -238,12 +238,14 @@ public static class Sketches
             throw new SwAgentException(ErrorCode.InvalidArgument, $"{field}: the part already has a feature named '{name}'", new JsonObject { ["field"] = field });
     }
 
-    /// <summary>Every reference a relation or dimension names, resolved before anything is drawn, so a bad one changes nothing.</summary>
+    /// <summary>Every reference a convert, offset, relation or dimension names, resolved before anything is drawn, so a bad one changes nothing.</summary>
     public static Dictionary<string, object> ResolveExternal(ReferenceService references, ISwDocument doc, SketchDraft draft) =>
-        draft.Relations.SelectMany(r => r.Targets).Concat(draft.Dimensions.SelectMany(d => d.Targets))
+        draft.Entities.SelectMany(e => e.Sources)
+            .Concat(draft.Relations.SelectMany(r => r.Targets))
+            .Concat(draft.Dimensions.SelectMany(d => d.Targets))
             .Where(t => t.IsReference)
             .ToDictionary(t => t.Field, t => references.Resolve(doc, t.Text, t.Field,
-                ReferenceKind.Edge, ReferenceKind.Vertex, ReferenceKind.SketchEntity, ReferenceKind.SketchPoint).Entity, StringComparer.Ordinal);
+                ReferenceKind.Edge, ReferenceKind.Vertex, ReferenceKind.Face, ReferenceKind.Plane, ReferenceKind.SketchEntity, ReferenceKind.SketchPoint).Entity, StringComparer.Ordinal);
 
     public static void Fill(ReferenceService references, ISwDocument doc, object sketch, BuiltSketch built, SketchCreateResult result)
     {

@@ -121,6 +121,15 @@ public sealed class SketchCounts
     public int Arcs { get; set; }
     public int Circles { get; set; }
     public int Splines { get; set; }
+
+    public SketchCounts Plus(SketchCounts other) => new SketchCounts
+    {
+        Lines = Lines + other.Lines,
+        ConstructionLines = ConstructionLines + other.ConstructionLines,
+        Arcs = Arcs + other.Arcs,
+        Circles = Circles + other.Circles,
+        Splines = Splines + other.Splines,
+    };
 }
 
 /// <summary>
