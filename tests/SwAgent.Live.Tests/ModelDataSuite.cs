@@ -23,8 +23,9 @@ public sealed class ModelDataSuiteRun : LiveRun
 
 /// <summary>
 /// The model-data live suite (design 1123, Testing; plan 9.A covers custom properties, cases 1 to 6, and the closing case
-/// 100; plan 9.B materials, cases 7 to 11; plans 9.C and 9.D add equations and appearances between them). Every case drives seiraiyu2's SOLIDWORKS
-/// through SwAgent.Client exactly as swmcp serve does, in [Step] order, and checks values exactly. It builds its own
+/// 100; plan 9.B materials, cases 7 to 11; plan 9.C equations, cases 12 to 17; plan 9.D adds appearances between
+/// them). Every case drives seiraiyu2's SOLIDWORKS through SwAgent.Client exactly as swmcp serve does, in [Step] order,
+/// and checks values exactly. It builds its own
 /// documents in its scratch directory, records each before creating it, never ends SOLIDWORKS, stops the run if a
 /// document it did not create is open, and closes everything it made at the end. Skipped unless SWMCP_LIVE=1.
 /// </summary>
@@ -312,6 +313,169 @@ public sealed class ModelDataSuite : IClassFixture<ModelDataSuiteRun>
         string alloy = (await List(_mblock!)).Scopes[0].Properties.Single(p => p.Name == "Weight").Resolved;
         Assert.Equal(21.6, Grams(alloy), 2);
         return $"Weight '{steel}' in AISI 1020, '{alloy}' in 1060 Alloy";
+    });
+
+    /// <summary>The 40 x 20 x 10 mm block the equation cases use, made by case 12 with a second configuration, Long; Default active.</summary>
+    static string? _eblock;
+
+    Task<EquationChangeResult> SetEquations(string document, params (string Target, string Expression, string[]? Configurations)[] items) =>
+        Call<EquationSetRequest, EquationChangeResult>(new EquationSetRequest
+        {
+            Document = document,
+            Equations = items.Select(i => new EquationValue { Target = i.Target, Expression = i.Expression, Configurations = i.Configurations?.ToList() }).ToList(),
+        });
+
+    Task<EquationListResult> ListEquations(string document) => Call<EquationListRequest, EquationListResult>(new EquationListRequest { Document = document });
+
+    Task<EquationChangeResult> DeleteEquations(string document, params string[] targets) =>
+        Call<EquationDeleteRequest, EquationChangeResult>(new EquationDeleteRequest { Document = document, Targets = targets.ToList() });
+
+    /// <summary>A new part with a 40 x 20 mm sketch whose dimensions are width@Sketch1 and height@Sketch1, extruded 10 mm.</summary>
+    async Task<string> DimensionedBlock(string name)
+    {
+        var made = await Call<DocumentNewRequest, DocumentNewResult>(new DocumentNewRequest { Type = DocumentType.Part, Path = New(name, ".SLDPRT") });
+        string path = made.Document.Path!;
+        var sketch = await Call<SketchCreateRequest, SketchCreateResult>(new SketchCreateRequest
+        {
+            Document = path, On = "front",
+            Rectangles = new List<SketchRectangle> { new SketchRectangle { Id = "r", Corner1 = new Point2(0, 0), Corner2 = new Point2(40, 20) } },
+            Dimensions = new List<SketchDimensionItem>
+            {
+                new SketchDimensionItem { Name = "width", Entities = new List<string> { "r.bottom" }, Value = 40 },
+                new SketchDimensionItem { Name = "height", Entities = new List<string> { "r.left" }, Value = 20 },
+            },
+        });
+        await Call<FeatureExtrudeRequest, FeatureResult>(new FeatureExtrudeRequest { Document = path, Sketch = sketch.Sketch.Name, DepthMm = 10 });
+        return path;
+    }
+
+    Task<ModelMassResult> Mass(string document) => Call<ModelMassRequest, ModelMassResult>(new ModelMassRequest { Document = document });
+
+    Task Activate(string document, string configuration) =>
+        Call<ConfigurationActivateRequest, ConfigurationResult>(new ConfigurationActivateRequest { Document = document, Name = configuration });
+
+    [SkippableFact, Step(12)]
+    public Task A_global_variable_drives_the_blocks_width() => _run.CaseAsync(12, "equation.set Width = 40mm driving width@Sketch1: 8000 mm³; Width = 60mm: 12000 mm³", async () =>
+    {
+        await _run.RequireOnlyOwnDocumentsAsync();
+        string block = await DimensionedBlock("eblock");
+        _eblock = block;
+        await Call<ConfigurationAddRequest, ConfigurationResult>(new ConfigurationAddRequest { Document = block, Name = "Long" });
+        await Activate(block, "Default");
+        var first = await SetEquations(block, ("Width", "40mm", null), ("width@Sketch1", "\"Width\"", null));
+        Near(8000, first.Change.VolumeAfterMm3, "the block at Width = 40mm");
+        var list = await ListEquations(block);
+        Assert.Equal(new[] { EquationKind.GlobalVariable, EquationKind.Dimension }, list.Equations.Select(e => e.Kind));
+        Assert.Equal(40, list.Equations[1].Value!.Value, 6);
+        var wider = await SetEquations(block, ("Width", "60mm", null));
+        Near(12000, wider.Change.VolumeAfterMm3, "the block at Width = 60mm");
+        var width = wider.Dimensions.Single(d => d.Name == "width@Sketch1");
+        Assert.Equal(40, width.Before!.Value, 6);
+        Assert.Equal(60, width.After!.Value, 6);
+        return $"held as {string.Join(" | ", list.Equations.Select(e => e.Text))}; Width's value {list.Equations[0].Value} ({list.LengthUnit}); " +
+               $"all_configurations {list.Equations[0].AllConfigurations}; volumes {first.Change.VolumeAfterMm3:0.###} and {wider.Change.VolumeAfterMm3:0.###} mm³";
+    });
+
+    [SkippableFact, Step(13)]
+    public Task A_value_for_one_configuration_leaves_the_active_one_alone() => _run.CaseAsync(13,
+        "Width = 80mm in Long refused while Default is active; written once Long is active: Long 16000 mm³, Default stays 12000 mm³; then changed only in the active configuration: 14000 mm³", async () =>
+    {
+        Skip.If(_eblock == null, "case 12 made no block");
+        string block = _eblock!;
+        var notActive = await Refused(() => SetEquations(block, ("Width", "80mm", new[] { "Long" })));
+        Assert.Equal(ErrorCode.InvalidArgument, notActive.Code);
+        await Activate(block, "Long");
+        var lng = await SetEquations(block, ("Width", "80mm", new[] { "Long" }));
+        Near(16000, lng.Change.VolumeAfterMm3, "Long once its value was set");
+        var inLong = (await ListEquations(block)).Equations.Single(e => e.Target == "Width");
+        Assert.False(inLong.AllConfigurations);
+        Assert.Contains("80", inLong.Text);
+        await Activate(block, "Default");
+        var defaultMass = await Mass(block);
+        var inDefault = (await ListEquations(block)).Equations.Single(e => e.Target == "Width");
+        Near(12000, defaultMass.VolumeMm3, "Default after Long's value was set");
+        Assert.Contains("60", inDefault.Text);
+        var refused = await Refused(() => SetEquations(block, ("Width", "70mm", null)));
+        Assert.Equal(ErrorCode.InvalidArgument, refused.Code);
+        var dflt = await SetEquations(block, ("Width", "70mm", new[] { "Default" }));
+        Near(14000, dflt.Change.VolumeAfterMm3, "Default at Width = 70mm");
+        return $"in Long '{inLong.Text}' (all_configurations {inLong.AllConfigurations}), {lng.Change.VolumeAfterMm3:0.###} mm³; " +
+               $"in Default '{inDefault.Text}' (all_configurations {inDefault.AllConfigurations}, suppressed {inDefault.Suppressed}), {defaultMass.VolumeMm3:0.###} mm³; " +
+               $"Long while Default active: {notActive.Message}; without configurations: {refused.Message}";
+    });
+
+    [SkippableFact, Step(14)]
+    public Task An_equation_that_does_not_solve_is_rolled_back() => _run.CaseAsync(14, "Width = 50mm with Depth = \"Nope\" * 2: refused and rolled back; Default still 14000 mm³", async () =>
+    {
+        Skip.If(_eblock == null, "case 12 made no block");
+        string block = _eblock!;
+        var before = await ListEquations(block);
+        var e = await Refused(() => SetEquations(block, ("Width", "50mm", new[] { "Default" }), ("Depth", "\"Nope\" * 2", null)));
+        Assert.True(e.Code == ErrorCode.OperationFailed || e.Code == ErrorCode.VerificationFailed, $"answered {e.Code}");
+        var after = await ListEquations(block);
+        Assert.Equal(before.Equations.Select(x => x.Text), after.Equations.Select(x => x.Text));
+        Near(14000, (await Mass(block)).VolumeMm3, "Default after the rollback");
+        return $"{e.Code}: {e.Message}";
+    });
+
+    [SkippableFact, Step(15)]
+    public Task A_driven_dimension_and_a_global_variable_in_use_are_refused() => _run.CaseAsync(15,
+        "dimension.set on width@Sketch1 refused naming its equation; Height in use refused; Height deleted with its user; height@Sketch1 keeps 20 mm", async () =>
+    {
+        Skip.If(_eblock == null, "case 12 made no block");
+        string block = _eblock!;
+        var driven = await Refused(() => Call<DimensionSetRequest, DimensionSetResult>(new DimensionSetRequest { Document = block, Dimension = "width@Sketch1", Value = 45 }));
+        Assert.Equal(ErrorCode.InvalidArgument, driven.Code);
+        Assert.Contains("equation.set", driven.Message);
+        await SetEquations(block, ("Height", "20mm", null), ("height@Sketch1", "\"Height\"", null));
+        var inUse = await Refused(() => DeleteEquations(block, "Height"));
+        Assert.Equal(ErrorCode.InvalidArgument, inUse.Code);
+        var deleted = await DeleteEquations(block, "height@Sketch1", "Height");
+        Assert.DoesNotContain(deleted.Equations, e => e.Target == "Height" || e.Target == "height@Sketch1");
+        Assert.Equal(20, deleted.Dimensions.Single(d => d.Name == "height@Sketch1").After!.Value, 6);
+        Near(14000, deleted.Change.VolumeAfterMm3, "Default after the delete");
+        return $"dimension.set: {driven.Message}; delete Height: {inUse.Message}";
+    });
+
+    [SkippableFact, Step(16)]
+    public Task A_part_in_inches_still_answers_in_mm() => _run.CaseAsync(16, "in an IPS part, Len = 2in driving width@Sketch1: length_unit in, Len 2, width 50.8 mm, 10160 mm³", async () =>
+    {
+        await _run.RequireOnlyOwnDocumentsAsync();
+        string inch = await DimensionedBlock("inchblock");
+        // swUserPreferenceIntegerValue_e.swUnitSystem (263), no option (0), swUnitSystem_e.swUnitSystem_IPS (3).
+        await Call<ApiCallRequest, ApiCallResult>(new ApiCallRequest
+        {
+            Document = inch, Target = "document", Member = "Extension.SetUserPreferenceInteger", Args = new List<object?> { 263, 0, 3 }, Rebuild = false,
+        });
+        var r = await SetEquations(inch, ("Len", "2in", null), ("width@Sketch1", "\"Len\"", null));
+        var list = await ListEquations(inch);
+        Assert.Equal("in", list.LengthUnit);
+        var len = list.Equations.Single(e => e.Target == "Len");
+        Assert.Equal(2, len.Value!.Value, 6);
+        var width = list.Equations.Single(e => e.Target == "width@Sketch1");
+        Assert.Equal(50.8, width.Value!.Value, 6);
+        Assert.Equal("mm", width.Unit);
+        Near(10160, r.Change.VolumeAfterMm3, "the inch block");
+        return $"length_unit {list.LengthUnit}, angle_unit {list.AngleUnit}; Len {len.Value} as '{len.Text}'; width {width.Value} {width.Unit}";
+    });
+
+    [SkippableFact, Step(17)]
+    public Task An_assemblys_equation_drives_a_components_dimension() => _run.CaseAsync(17,
+        "an assembly's Gap = 5mm drives height@Sketch1@eblock-1.Part to 25 mm; both deleted again", async () =>
+    {
+        Skip.If(_eblock == null, "case 12 made no block");
+        await _run.RequireOnlyOwnDocumentsAsync();
+        var made = await Call<DocumentNewRequest, DocumentNewResult>(new DocumentNewRequest { Type = DocumentType.Assembly, Path = New("estand", ".SLDASM") });
+        string asm = made.Document.Path!;
+        await Call<AssemblyInsertRequest, AssemblyInsertResult>(new AssemblyInsertRequest { Document = asm, Path = _eblock! });
+        string target = $"height@Sketch1@{Path.GetFileNameWithoutExtension(_eblock!)}-1.Part";
+        await SetEquations(asm, ("Gap", "5mm", null), (target, "\"Gap\" * 5", null));
+        var list = await ListEquations(asm);
+        var driven = list.Equations.Single(e => e.Kind == EquationKind.Dimension);
+        Assert.Equal(25, driven.Value!.Value, 6);
+        var deleted = await DeleteEquations(asm, target, "Gap");
+        Assert.Empty(deleted.Equations);
+        return $"held as {string.Join(" | ", list.Equations.Select(e => e.Text))}; {driven.Target} {driven.Value} {driven.Unit}";
     });
 
     [SkippableFact, Step(100)]

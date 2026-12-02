@@ -19,6 +19,14 @@ public sealed class DimensionSetOperation : ModelChangeOperation<DimensionSetReq
     protected override DimensionSetResult Change(ISwDocument doc, DimensionSetRequest request, ModelTransaction tx, IOperationContext context)
     {
         var record = Dimensions.Find(Services.References, doc, request.Dimension, "dimension");
+        // Design 1123: setting a dimension an equation drives used to succeed, and the next rebuild silently undid it.
+        var driver = EquationScopes.Driving(doc, record.FullName);
+        if (driver != null)
+        {
+            throw new SwAgentException(ErrorCode.InvalidArgument,
+                $"dimension: {record.FullName} is driven by the equation {driver.Text}, which would undo this value at the next rebuild; change the equation with equation.set (target {EquationText.TargetOf(driver.Text)}), or delete it with equation.delete",
+                new JsonObject { ["field"] = "dimension", ["dimension"] = record.FullName, ["equation"] = driver.Text });
+        }
         if (!record.Driving)
         {
             throw new SwAgentException(ErrorCode.InvalidArgument, $"dimension: {record.FullName} is driven (it reports the geometry, it does not drive it), so it cannot be set",

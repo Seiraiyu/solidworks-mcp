@@ -281,6 +281,38 @@ public interface ISwDocument
     /// <summary>A Delete/Keep Body feature; null when SOLIDWORKS made none.</summary>
     object? DeleteBodies(System.Collections.Generic.IReadOnlyList<object> bodies, bool keep);
 
+    /// <summary>
+    /// Every equation and global variable in the equation manager's order (IEquationMgr), each read in the active
+    /// configuration, with the document's length unit, the equation manager's angle unit, and the external file the
+    /// equations are linked to. Design 1123, Equations.
+    /// </summary>
+    EquationTable Equations();
+
+    /// <summary>
+    /// Adds an equation at <paramref name="index"/> (-1 at the end) without solving (IEquationMgr.Add3), in every
+    /// configuration (null) or in those named. SOLIDWORKS' answer: the new index, or -1 when it refused.
+    /// </summary>
+    int AddEquation(int index, string text, System.Collections.Generic.IReadOnlyList<string>? configurations);
+
+    /// <summary>
+    /// Replaces the equation at <paramref name="index"/> in every configuration (null) or in those named
+    /// (IEquationMgr.SetEquationAndConfigurationOption), without solving. SOLIDWORKS' answer as it gives it: -1 is a refusal.
+    /// </summary>
+    int SetEquation(int index, string text, System.Collections.Generic.IReadOnlyList<string>? configurations);
+
+    /// <summary>Deletes the equation at <paramref name="index"/> (IEquationMgr.Delete). SOLIDWORKS' answer as it gives it; the caller reads back.</summary>
+    int DeleteEquation(int index);
+
+    /// <summary>Solves every equation (IEquationMgr.EvaluateAll), without rebuilding. SOLIDWORKS' answer as it gives it.</summary>
+    int SolveEquations();
+
+    /// <summary>
+    /// The dimension with this full name (IModelDoc2.Parameter, which takes a component's dimension in an assembly):
+    /// its value in mm, or degrees for an angle, in the active configuration (null) or in the one named, without
+    /// activating it. Null when the document has no such dimension.
+    /// </summary>
+    DimensionReading? DimensionNamed(string fullName, string? configuration);
+
     /// <summary>A constant-radius fillet on these edges and faces; the new feature, or null when SOLIDWORKS made none.</summary>
     object? Fillet(System.Collections.Generic.IReadOnlyList<object> edgesAndFaces, double radiusMm);
 
@@ -494,4 +526,74 @@ public sealed class BooleanOutcome
 
     public double VolumeMm3 { get; }
     public int Pieces { get; }
+}
+
+/// <summary>An equation as the equation manager holds it, read in the active configuration (design 1123, Equations).</summary>
+public sealed class EquationFacts
+{
+    public EquationFacts(int index, string text, bool globalVariable, double? value, bool allConfigurations, bool suppressed, string? error)
+    {
+        Index = index;
+        Text = text;
+        GlobalVariable = globalVariable;
+        Value = value;
+        AllConfigurations = allConfigurations;
+        Suppressed = suppressed;
+        Error = error;
+    }
+
+    public int Index { get; }
+
+    public string Text { get; }
+
+    public bool GlobalVariable { get; }
+
+    /// <summary>IEquationMgr.Value: what it evaluates to, bare, in the document's units; null when SOLIDWORKS gives none.</summary>
+    public double? Value { get; }
+
+    /// <summary>True when it applies in every configuration (swAllConfiguration).</summary>
+    public bool AllConfigurations { get; }
+
+    /// <summary>True when it does not apply in the active configuration.</summary>
+    public bool Suppressed { get; }
+
+    /// <summary>Why SOLIDWORKS cannot solve it, or null.</summary>
+    public string? Error { get; }
+}
+
+/// <summary>A document's equations, and the units their bare numbers are read in.</summary>
+public sealed class EquationTable
+{
+    public EquationTable(System.Collections.Generic.IReadOnlyList<EquationFacts> equations, string lengthUnit, string angleUnit, string? linkedFile)
+    {
+        Equations = equations;
+        LengthUnit = lengthUnit;
+        AngleUnit = angleUnit;
+        LinkedFile = linkedFile;
+    }
+
+    public System.Collections.Generic.IReadOnlyList<EquationFacts> Equations { get; }
+
+    /// <summary>mm, cm, m, in, ft, ft_in, angstrom, nm, um, mil or uin.</summary>
+    public string LengthUnit { get; }
+
+    /// <summary>deg or rad.</summary>
+    public string AngleUnit { get; }
+
+    /// <summary>The external file the equations are linked to, or null.</summary>
+    public string? LinkedFile { get; }
+}
+
+/// <summary>A dimension's value in mm, or degrees for an angle.</summary>
+public sealed class DimensionReading
+{
+    public DimensionReading(double value, bool angle)
+    {
+        Value = value;
+        Angle = angle;
+    }
+
+    public double Value { get; }
+
+    public bool Angle { get; }
 }

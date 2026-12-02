@@ -41,6 +41,7 @@ public static class OperationFamilies
         ["material"] = TimeSpan.FromSeconds(60),
         ["platform"] = TimeSpan.FromSeconds(120),
         ["body"] = TimeSpan.FromSeconds(60),
+        ["equation"] = TimeSpan.FromSeconds(60),
     };
 
     public static bool TryGetDefault(string family, out TimeSpan deadline) => Defaults.TryGetValue(family, out deadline);
