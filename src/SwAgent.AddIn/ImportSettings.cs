@@ -7,6 +7,11 @@ namespace SwAgent.AddIn;
 /// <summary>
 /// The SOLIDWORKS preferences file.import sets for the call and puts back (design 1125, Import): through the scoped
 /// preference journal, as the export options are, so a crash mid-import is undone at the next load.
+/// Measured in the 10.B live run on SOLIDWORKS 2027 SP0 (35.0.0): every one held for the call and read back as the user's
+/// afterwards (the suite compares them before and after each of six imports); 3D Interconnect off gave native parts
+/// (FeatureManager: Imported1, no link); no import-diagnostics prompt appeared. Imports took 0.7-1.4 s (STEP part 0.8 s,
+/// IGES 0.8 s, inch STEP 0.7 s, assembly 0.9 s, with save_as 1.2-1.4 s), far inside the file family's 120 s. SOLIDWORKS
+/// shows an "Open Progress..." window for each, which the dialog watch does not count as a prompt.
 /// </summary>
 public static class ImportSettings
 {

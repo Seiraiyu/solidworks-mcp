@@ -41,7 +41,8 @@ internal sealed partial class SolidWorksDocument
     public object? InsertDxf(object planeOrFace, string path, DxfUnits units)
     {
         if (!(_sw.GetImportFileData(path) is IImportDxfDwgData data)) return null;
-        // Sheet "" is the DXF's model space (a DXF has no sheets of its own); the plan's live run proves it on 2027.
+        // Sheet "" is the DXF's model space (a DXF has no sheets of its own): 10.B live run, 2027 SP0, the plate's lines,
+        // arcs and circle all came in with it, in 3.3 s.
         data.set_ImportMethod("", (int)swImportDxfDwg_ImportMethod_e.swImportDxfDwg_ImportToExistingPart);
         data.set_LengthUnit("", LengthUnit(units));
         // The DXF's origin at the sketch origin. 10.B live run (2027 SP0): a position of (5, 5) mm was ignored, the DXF

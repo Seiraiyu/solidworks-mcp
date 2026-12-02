@@ -294,6 +294,7 @@ public sealed class FileImportOperation : Operation<FileImportRequest, FileImpor
         else
         {
             bodies.AddRange(doc.BodyChecks().Select(b => (info.Title, b)));
+            // "BaseBody" is the Imported feature's type on SOLIDWORKS 2027 SP0 (10.B live run: one per imported STEP or IGES body).
             result.ImportedFeatures = doc.Features().Count(f => f.Type == "BaseBody");
             if (bodies.Count > 0 && result.ImportedFeatures == 0)
                 throw Failed("imported_features", $"{info.Title} has bodies but no Imported feature: SOLIDWORKS did not import it as a native part (is 3D Interconnect still on?)", "at least one", "0");
