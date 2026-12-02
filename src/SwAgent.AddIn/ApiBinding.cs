@@ -93,7 +93,7 @@ public class LateBinder
     /// <summary>SOLIDWORKS itself, a document, or anything else, for the refused-member rules.</summary>
     public virtual ApiObjectKind Classify(object target) => ApiObjectKind.Other;
 
-    /// <summary>True when the object is a document, or a document's extension, that lives on the 3DEXPERIENCE platform.</summary>
+    /// <summary>True when a Save member called on the object would write to the 3DEXPERIENCE platform: a platform document or its extension, or a document using a platform document with unsaved changes.</summary>
     public virtual bool OnPlatform(object target) => false;
 
     /// <summary>The interface an object is known by, for example IModelDocExtension.</summary>

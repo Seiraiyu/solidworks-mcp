@@ -141,7 +141,8 @@ public static class ApiCallGuard
 
     /// <summary>
     /// Throws invalid_argument (reason writes_platform) when <paramref name="segment"/> starts with Save and the object it
-    /// is called on is a document, or a document's extension, that lives on the 3DEXPERIENCE platform.
+    /// is called on is a document, or a document's extension, that lives on the 3DEXPERIENCE platform, or that uses a
+    /// platform document with unsaved changes (issue #54).
     /// <paramref name="onPlatform"/> is asked only for a Save member.
     /// </summary>
     public static void CheckPlatform(string segment, Func<bool> onPlatform, string? spelling, string member)

@@ -1,5 +1,5 @@
 using System;
-using System.Diagnostics;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using SwAgent.AddIn.Core;
@@ -16,8 +16,6 @@ namespace SwAgent.AddIn.Operations;
 /// </summary>
 public sealed class DiagPlatformProbeOperation : Operation<DiagPlatformProbeRequest, DiagPlatformProbeResult>
 {
-    const int MaxValue = 4000;
-
     readonly AddInServices _services;
 
     public DiagPlatformProbeOperation(AddInServices services)
@@ -27,34 +25,13 @@ public sealed class DiagPlatformProbeOperation : Operation<DiagPlatformProbeRequ
 
     protected override DiagPlatformProbeResult Run(DiagPlatformProbeRequest request, IOperationContext context)
     {
-        if (!_services.Runtime.DiagnosticsEnabled)
-        {
-            throw new SwAgentException(ErrorCode.InvalidArgument,
-                @"diagnostic operations are off; set HKCU\Software\solidworks-mcp\Diagnostics (DWORD) to 1 and reload the add-in to use them");
-        }
+        ProbeSteps.RequireDiagnostics(_services);
         string target = NewScratchFolder(request.Target);
         Directory.CreateDirectory(target);
         var result = new DiagPlatformProbeResult();
         string part = request.PartPlmId;
 
-        void Step(string name, Func<string?> body)
-        {
-            var clock = Stopwatch.StartNew();
-            var step = new PlatformProbeStep { Name = name };
-            try
-            {
-                string? value = body();
-                step.Value = value != null && value.Length > MaxValue ? value.Substring(0, MaxValue) : value;
-                step.Ok = true;
-            }
-            catch (Exception e)
-            {
-                step.Error = (e is SwAgentException known ? WireNames.ForEnum(known.Code) : e.GetType().Name) + ": " + e.Message;
-            }
-            step.Ms = clock.ElapsedMilliseconds;
-            result.Steps.Add(step);
-            context.Log.Info($"diag.platform_probe: {name}: {(step.Ok ? "ok" : "failed")} in {step.Ms} ms: {step.Value ?? step.Error}");
-        }
+        void Step(string name, Func<string?> body) => ProbeSteps.Run(result.Steps, "diag.platform_probe", name, body, context);
 
         Step("state", () => WireNames.ForEnum(_services.SolidWorks.ReadPlatformState()));
         Step("addin_object", () => _services.SolidWorks.PlatformAddInObject() is object o ? PlatformApi.Describe(o) : null);
@@ -125,10 +102,32 @@ public sealed class DiagPlatformProbeOperation : Operation<DiagPlatformProbeRequ
                 });
             }
         }
+        if (result.Opened?.Path is string packPath && Open(packPath) is ISwDocument packPart)
+            Step("pack_and_go_part", () => Packed(packPart, Sub(target, "pack-part")));
+        if (request.AssemblyPlmId is string assemblyId)
+        {
+            Step("pack_and_go_assembly", () =>
+            {
+                var opened = _services.SolidWorks.OpenByPlmId(assemblyId, readOnly: true);
+                if (opened.Document == null)
+                    return $"not opened: errors {string.Join(", ", SolidWorksCodes.LoadErrors(opened.Errors).DefaultIfEmpty("none"))}";
+                try
+                {
+                    return Packed(opened.Document, Sub(target, "pack-assembly"));
+                }
+                finally
+                {
+                    _services.SolidWorks.Close(opened.Document);
+                }
+            });
+        }
         return result;
     }
 
-    /// <summary>The returned path, the files under <paramref name="dir"/>, and for each assembly or drawing how many of its stored references are inside it.</summary>
+    /// <summary>
+    /// The returned path, the files under <paramref name="dir"/>, and for each assembly or drawing how many of its
+    /// references are inside it, stored and as SOLIDWORKS resolves them (plan 8.B: they differ for a Pack and Go copy).
+    /// </summary>
     string Written(string? returned, string dir)
     {
         var files = Directory.Exists(dir) ? Directory.GetFiles(dir, "*", SearchOption.AllDirectories) : new string[0];
@@ -138,14 +137,31 @@ public sealed class DiagPlatformProbeOperation : Operation<DiagPlatformProbeRequ
             .Select(f =>
             {
                 var stored = _services.SolidWorks.StoredReferences(f);
-                int inside = stored.Count(s => Path.GetFullPath(s).StartsWith(root, StringComparison.OrdinalIgnoreCase));
-                return $"{Path.GetFileName(f)}: {inside}/{stored.Count} references inside";
+                var resolved = _services.SolidWorks.ResolvedReferences(f);
+                int Inside(IReadOnlyList<string> refs) => refs.Count(s => Path.GetFullPath(s).StartsWith(root, StringComparison.OrdinalIgnoreCase));
+                return $"{Path.GetFileName(f)}: {Inside(stored)}/{stored.Count} stored references inside, {Inside(resolved)}/{resolved.Count} resolved inside";
             })
             .ToList();
         return $"returned {(returned == null ? "nothing" : returned.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? "a path inside the folder" : "a path elsewhere")}; " +
                $"{files.Length} file(s): {string.Join(", ", files.Select(f => $"{Path.GetFileName(f)} ({new FileInfo(f).Length} bytes)"))}" +
                (references.Count > 0 ? "; " + string.Join("; ", references) : "");
     }
+
+    /// <summary>Pack and Go of <paramref name="doc"/> into <paramref name="dir"/>: each file's status, whether the source changed, and whether the copies carry a PLM id.</summary>
+    string Packed(ISwDocument doc, string dir)
+    {
+        var before = doc.Info();
+        var packed = doc.PackAndGo(dir, includeDrawings: true);
+        var after = doc.Info();
+        var copies = Directory.GetFiles(dir, "*", SearchOption.AllDirectories);
+        int carry = copies.Count(f => _services.SolidWorks.FilePlmId(f) != null);
+        return $"statuses {string.Join(",", packed.Files.Select(f => PackAndGoStatus.Name(f.Status)))}; " +
+               $"source unchanged: dirty {before.Dirty}->{after.Dirty}, plm_id {(before.Platform?.PlmId == after.Platform?.PlmId ? "same" : "CHANGED")}; " +
+               $"{carry}/{copies.Length} copies carry a PLM id; {Written(null, dir)}";
+    }
+
+    ISwDocument? Open(string path) =>
+        _services.SolidWorks.Documents().FirstOrDefault(d => d.Info().Path is string p && DocumentKeys.Same(Path.GetFullPath(p), Path.GetFullPath(path)));
 
     static string Sub(string target, string name)
     {

@@ -63,6 +63,18 @@ tools and their parameters.
 - Every model change reports surface bodies before and after, and their area.
 - The add-in and swmcp speak protocol 24.
 
+### 3DEXPERIENCE export
+
+- `sw_platform_export`: exports 3DEXPERIENCE items to a local folder as native SOLIDWORKS files with every document
+  they use, through Pack and Go, each in its own subfolder; references, as SOLIDWORKS resolves them, are checked to
+  stay inside it. It opens and closes each item itself, and skips an item already open.
+- `sw_platform_item` and `sw_platform_bookmarks`: what swmcp can read of an item and its bookmarks.
+- `sw_platform_bookmark_export`: downloads a whole bookmark when the PLM Services add-in's API can be used. That API
+  is unavailable on R2027x (#58), so it says so and points to `sw_platform_export`.
+- The escape hatch refuses Save members on a document that uses a platform document with unsaved changes, and the
+  platform bridge binds again after a sign-out or a lost add-in (#54).
+- The add-in and swmcp speak protocol 25.
+
 ## 0.5.0 (2026-11-28)
 
 The SOLIDWORKS 2027 release: solidworks-mcp now runs on SOLIDWORKS 2027, on any service pack, and no longer on
