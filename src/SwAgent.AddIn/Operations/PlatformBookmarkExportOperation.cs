@@ -63,7 +63,7 @@ public sealed class PlatformBookmarkExportOperation : Operation<PlatformBookmark
             Duplicate = o.Duplicate.ToList(),
             Wrong = o.Wrong.ToList(),
             Outside = files.Where(f => TypeOf(f) is DocumentType t && t != DocumentType.Part)
-                .SelectMany(f => PlatformExportRules.Outside(target, _services.SolidWorks.StoredReferences(f)).Select(r => $"{Path.GetFileName(f)} -> {r}"))
+                .SelectMany(f => PlatformExportRules.Outside(target, _services.SolidWorks.ResolvedReferences(f)).Select(r => $"{Path.GetFileName(f)} -> {r}"))
                 .ToList(),
             Resume = complete ? null : "call platform.bookmark_export again with the same bookmark_id and a new empty target; a download is never merged into a folder",
         };

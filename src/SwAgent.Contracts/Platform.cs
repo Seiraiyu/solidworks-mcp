@@ -254,14 +254,12 @@ public sealed class PlatformBookmarksResult
 }
 
 [Operation("platform.export", typeof(PlatformExportResult))]
-[Description("Exports 3DEXPERIENCE items to a local folder as native SOLIDWORKS files, each with every document it uses: the backup of platform data. Each item is opened read-only by its PLM id (unless it is open already), copied with SOLIDWORKS' Pack and Go into its own subfolder of target, and closed again, so the open documents are the same afterwards. An item open with unsaved changes is skipped. Nothing is written to the platform. target must not exist or be empty. Items left when the deadline nears are not_started: export them in another call.")]
+[Description("Exports 3DEXPERIENCE items to a local folder as native SOLIDWORKS files, each with every document it uses: the backup of platform data. Each item is opened read-only by its PLM id, copied with SOLIDWORKS' Pack and Go into its own subfolder of target, and closed again without saving, so the open documents are the same afterwards. An item that is open in SOLIDWORKS already, or that uses a document open already, is skipped: close it and export again. Nothing is written to the platform. target must not exist or be empty. Items left when the deadline nears are not_started: export them in another call.")]
 public sealed class PlatformExportRequest
 {
+    [Required]
     [Description("PLM ids of the items to export: 32 hexadecimal characters each.")]
     public List<string> PlmIds { get; set; } = new List<string>();
-
-    [Description("Open platform documents to export, by path or title.")]
-    public List<string> Documents { get; set; } = new List<string>();
 
     [Required]
     [Description("A full path to a folder that does not exist or is empty.")]
@@ -303,7 +301,7 @@ public enum PlatformExportStatus
 public sealed class PlatformItemOutcome
 {
     [Required]
-    [Description("The item as asked: a PLM id or a document.")]
+    [Description("The item as asked: its PLM id.")]
     public string Item { get; set; } = "";
 
     [Description("Its PLM id.")]

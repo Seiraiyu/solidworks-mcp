@@ -9,10 +9,12 @@ using SwAgent.Contracts.Serialization;
 namespace SwAgent.AddIn.Operations;
 
 /// <summary>
-/// platform.export (design 1124, plan 8.B): each item opened read-only by its PLM id (unless open already), copied with
-/// every document it uses into its own subfolder of target by SOLIDWORKS' Pack and Go, its assemblies' and drawings'
-/// references checked to be inside that subfolder, and closed again. Documented calls only; nothing is written to the
-/// platform. An item open with unsaved changes is skipped, since Pack and Go would copy them.
+/// platform.export (design 1124, plan 8.B): each item opened read-only by its PLM id, copied with every document it uses
+/// into its own subfolder of target by SOLIDWORKS' Pack and Go, and closed again with its changes discarded; then its
+/// assemblies' and drawings' references, as SOLIDWORKS resolves them, checked to be inside that subfolder. Documented
+/// calls only; nothing is written to the platform. Pack and Go marks an assembly changed (8.B route probe), so it only
+/// ever packs documents this export opened itself: an item already open, or one using a document already open, is
+/// skipped, and the user's documents are never left changed.
 /// </summary>
 public sealed class PlatformExportOperation : Operation<PlatformExportRequest, PlatformExportResult>
 {
@@ -20,25 +22,11 @@ public sealed class PlatformExportOperation : Operation<PlatformExportRequest, P
     internal static readonly TimeSpan Reserve = TimeSpan.FromSeconds(10);
 
     readonly AddInServices _services;
-    List<string> _openBefore = new List<string>();
+    Dictionary<string, bool> _openBefore = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
     public PlatformExportOperation(AddInServices services)
     {
         _services = services;
-    }
-
-    sealed class ExportItem
-    {
-        public ExportItem(string asked, string plmId, ISwDocument? document)
-        {
-            Asked = asked;
-            PlmId = plmId;
-            Document = document;
-        }
-
-        public string Asked { get; }
-        public string PlmId { get; }
-        public ISwDocument? Document { get; }
     }
 
     protected override PlatformExportResult Run(PlatformExportRequest request, IOperationContext context)
@@ -46,14 +34,14 @@ public sealed class PlatformExportOperation : Operation<PlatformExportRequest, P
         var items = Items(request);
         string target = PlatformExportRules.Target(request.Target);
         var state = _services.SolidWorks.ReadPlatformState();
-        if (state != PlatformState.Online && items.Any(i => i.Document == null && PlatformDocuments.Find(_services.SolidWorks, i.PlmId) == null))
+        if (state != PlatformState.Online)
         {
             throw PlatformApi.Unavailable(state == PlatformState.Offline ? "offline" : "none",
                 state == PlatformState.Offline
                     ? "SOLIDWORKS is working offline from 3DEXPERIENCE, so items cannot be opened by their PLM id; go online and export again"
                     : "SOLIDWORKS has no 3DEXPERIENCE session; sign in from the 3DEXPERIENCE dashboard and export again");
         }
-        _openBefore = OpenKeys();
+        _openBefore = OpenNow();
         Directory.CreateDirectory(target);
         var result = new PlatformExportResult { Target = target, Complete = true };
         var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -63,8 +51,8 @@ public sealed class PlatformExportOperation : Operation<PlatformExportRequest, P
             {
                 result.Items.Add(new PlatformItemOutcome
                 {
-                    Item = item.Asked,
-                    PlmId = item.PlmId,
+                    Item = item,
+                    PlmId = item,
                     Outcome = PlatformExportStatus.NotStarted,
                     Reason = "the request's deadline was near; export it in another call, into a new empty target",
                 });
@@ -76,59 +64,44 @@ public sealed class PlatformExportOperation : Operation<PlatformExportRequest, P
         return result;
     }
 
-    List<ExportItem> Items(PlatformExportRequest request)
+    static List<string> Items(PlatformExportRequest request)
     {
-        var items = new List<ExportItem>();
-        foreach (var id in request.PlmIds ?? new List<string>()) items.Add(new ExportItem(id, PlatformExportRules.PlmId(id, "plm_ids"), null));
-        foreach (var d in request.Documents ?? new List<string>())
-        {
-            var (doc, plmId) = PlatformDocuments.Named(_services.SolidWorks, d, "documents");
-            items.Add(new ExportItem(d, plmId, doc));
-        }
+        var items = (request.PlmIds ?? new List<string>()).Select(id => PlatformExportRules.PlmId(id, "plm_ids")).ToList();
         if (items.Count == 0)
-            throw new SwAgentException(ErrorCode.InvalidArgument, "give plm_ids, documents or both: the items to export", new JsonObject { ["field"] = "plm_ids" });
-        var twice = items.GroupBy(i => i.PlmId, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1);
+            throw new SwAgentException(ErrorCode.InvalidArgument, "give plm_ids: the items to export", new JsonObject { ["field"] = "plm_ids" });
+        var twice = items.GroupBy(i => i, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1);
         if (twice != null)
             throw new SwAgentException(ErrorCode.InvalidArgument, $"the item {twice.Key} is listed more than once", new JsonObject { ["field"] = "plm_ids" });
         return items;
     }
 
-    PlatformItemOutcome ExportOne(ExportItem item, string target, HashSet<string> folders, bool drawings, List<PlatformExportFile> files, IOperationContext context)
+    PlatformItemOutcome ExportOne(string plmId, string target, HashSet<string> folders, bool drawings, List<PlatformExportFile> files, IOperationContext context)
     {
-        var outcome = new PlatformItemOutcome { Item = item.Asked, PlmId = item.PlmId };
-        var doc = item.Document ?? PlatformDocuments.Find(_services.SolidWorks, item.PlmId);
-        bool openedHere = false;
-        if (doc != null)
+        var outcome = new PlatformItemOutcome { Item = plmId, PlmId = plmId };
+        if (PlatformDocuments.Find(_services.SolidWorks, plmId) is ISwDocument open)
         {
-            var info = doc.Info();
-            outcome.Title = info.Title;
-            var dirty = info.Dirty ? info : DocumentUse.Used(_services.SolidWorks, doc).Select(d => d.Info()).FirstOrDefault(i => i.Dirty);
-            if (dirty != null)
-            {
-                outcome.Outcome = PlatformExportStatus.Skipped;
-                outcome.Reason = $"{dirty.Title} is open with unsaved changes, which Pack and Go would copy instead of the platform's version; " +
-                                 "close it with document.close and discard, then export again";
-                return outcome;
-            }
+            outcome.Title = open.Info().Title;
+            return Skip(outcome, $"{outcome.Title} is open in SOLIDWORKS; platform.export packs only what it opens itself, so close it and export again");
         }
-        else
+        var opened = _services.SolidWorks.OpenByPlmId(plmId, readOnly: true);
+        if (opened.Document == null)
         {
-            var opened = _services.SolidWorks.OpenByPlmId(item.PlmId, readOnly: true);
-            if (opened.Document == null)
-            {
-                outcome.Outcome = PlatformExportStatus.Failed;
-                outcome.Reason = $"SOLIDWORKS could not open it by its PLM id (errors {string.Join(", ", SolidWorksCodes.LoadErrors(opened.Errors).DefaultIfEmpty("none"))}); " +
-                                 "check the id, and that the item is readable on the platform";
-                return outcome;
-            }
-            doc = opened.Document;
-            openedHere = true;
+            outcome.Outcome = PlatformExportStatus.Failed;
+            outcome.Reason = $"SOLIDWORKS could not open it by its PLM id (errors {string.Join(", ", SolidWorksCodes.LoadErrors(opened.Errors).DefaultIfEmpty("none"))}); " +
+                             "check the id, and that the item is readable on the platform";
+            return outcome;
         }
+        var doc = opened.Document;
+        string folder;
         try
         {
             var info = doc.Info();
             outcome.Title = info.Title;
-            string folder = Path.Combine(target, PlatformExportRules.Subfolder(info.Title, folders));
+            // Pack and Go marks what it packs changed (8.B route probe): it never touches a document the user had open.
+            var shared = DocumentUse.Used(_services.SolidWorks, doc).Select(d => d.Info()).FirstOrDefault(i => _openBefore.ContainsKey(DocumentKeys.Of(i)));
+            if (shared != null)
+                return Skip(outcome, $"it uses {shared.Title}, which is open in SOLIDWORKS; platform.export packs only what it opens itself, so close it and export again");
+            folder = Path.Combine(target, PlatformExportRules.Subfolder(info.Title, folders));
             Directory.CreateDirectory(folder);
             outcome.Folder = folder;
             var packed = doc.PackAndGo(folder, drawings);
@@ -139,7 +112,7 @@ public sealed class PlatformExportOperation : Operation<PlatformExportRequest, P
                     Path = f.SavedTo,
                     Type = TypeOf(f.SavedTo),
                     PlmId = _services.SolidWorks.FilePlmId(f.SavedTo),
-                    Item = item.Asked,
+                    Item = plmId,
                     Bytes = new FileInfo(f.SavedTo).Length,
                 });
             }
@@ -150,30 +123,39 @@ public sealed class PlatformExportOperation : Operation<PlatformExportRequest, P
                 outcome.Reason = "Pack and Go could not copy " + string.Join(", ", failed.Select(f => $"{Path.GetFileName(f.Source)} ({PackAndGoStatus.Name(f.Status)})"));
                 return outcome;
             }
-            var outside = Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
-                .Where(f => TypeOf(f) is DocumentType t && t != DocumentType.Part)
-                .SelectMany(f => PlatformExportRules.Outside(folder, _services.SolidWorks.StoredReferences(f)).Select(r => $"{Path.GetFileName(f)} -> {r}"))
-                .ToList();
-            if (outside.Count > 0)
-            {
-                outcome.Outcome = PlatformExportStatus.Failed;
-                outcome.Reason = "the copy still refers to files outside its folder, so it would not open without the platform: " + string.Join("; ", outside);
-                return outcome;
-            }
-            outcome.Outcome = PlatformExportStatus.Exported;
-            return outcome;
         }
         catch (SwAgentException e)
         {
-            context.Log.Warn($"platform.export: {item.Asked} failed: {e.Message}");
+            context.Log.Warn($"platform.export: {plmId} failed: {e.Message}");
             outcome.Outcome = PlatformExportStatus.Failed;
             outcome.Reason = e.Message;
             return outcome;
         }
         finally
         {
-            if (openedHere) _services.SolidWorks.Close(doc);
+            // Closed without saving: whatever Pack and Go marked changed is discarded with it.
+            _services.SolidWorks.Close(doc);
         }
+        // Checked once the item is closed, so SOLIDWORKS resolves the copy's references on disk, not to what it holds open.
+        var outside = Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
+            .Where(f => TypeOf(f) is DocumentType t && t != DocumentType.Part)
+            .SelectMany(f => PlatformExportRules.Outside(folder, _services.SolidWorks.ResolvedReferences(f)).Select(r => $"{Path.GetFileName(f)} -> {r}"))
+            .ToList();
+        if (outside.Count > 0)
+        {
+            outcome.Outcome = PlatformExportStatus.Failed;
+            outcome.Reason = "SOLIDWORKS resolves the copy's references to files outside its folder, so it would not open without the platform: " + string.Join("; ", outside);
+            return outcome;
+        }
+        outcome.Outcome = PlatformExportStatus.Exported;
+        return outcome;
+    }
+
+    static PlatformItemOutcome Skip(PlatformItemOutcome outcome, string reason)
+    {
+        outcome.Outcome = PlatformExportStatus.Skipped;
+        outcome.Reason = reason;
+        return outcome;
     }
 
     static DocumentType? TypeOf(string path) => Path.GetExtension(path).ToUpperInvariant() switch
@@ -184,19 +166,26 @@ public sealed class PlatformExportOperation : Operation<PlatformExportRequest, P
         _ => null,
     };
 
-    List<string> OpenKeys() =>
-        _services.SolidWorks.Documents().Select(d => DocumentKeys.Of(d.Info())).OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToList();
+    /// <summary>Every open document by its key, with whether it has unsaved changes.</summary>
+    Dictionary<string, bool> OpenNow()
+    {
+        var open = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        foreach (var info in _services.SolidWorks.Documents().Select(d => d.Info())) open[DocumentKeys.Of(info)] = info.Dirty;
+        return open;
+    }
 
-    /// <summary>The open documents are the ones open before, and every file listed is on disk.</summary>
+    /// <summary>The open documents are the ones open before, none changed, and every file listed is on disk.</summary>
     protected override void Verify(PlatformExportRequest request, PlatformExportResult result, IOperationContext context)
     {
-        var now = OpenKeys();
-        if (!now.SequenceEqual(_openBefore, StringComparer.OrdinalIgnoreCase))
+        var now = OpenNow();
+        var added = now.Keys.Except(_openBefore.Keys, StringComparer.OrdinalIgnoreCase).Select(k => "+" + k);
+        var gone = _openBefore.Keys.Except(now.Keys, StringComparer.OrdinalIgnoreCase).Select(k => "-" + k);
+        var changed = _openBefore.Where(b => now.TryGetValue(b.Key, out var dirty) && dirty != b.Value).Select(b => "changed " + b.Key);
+        var differences = added.Concat(gone).Concat(changed).ToList();
+        if (differences.Count > 0)
         {
             throw new SwAgentException(ErrorCode.VerificationFailed,
-                "the export left SOLIDWORKS' open documents changed: " +
-                string.Join(", ", now.Except(_openBefore, StringComparer.OrdinalIgnoreCase).Select(k => "+" + k)
-                    .Concat(_openBefore.Except(now, StringComparer.OrdinalIgnoreCase).Select(k => "-" + k))),
+                "the export left SOLIDWORKS' open documents changed: " + string.Join(", ", differences),
                 new JsonObject { ["check"] = "open_documents" });
         }
         var missing = result.Files.Where(f => !File.Exists(f.Path)).Select(f => (object?)f.Path).ToList();

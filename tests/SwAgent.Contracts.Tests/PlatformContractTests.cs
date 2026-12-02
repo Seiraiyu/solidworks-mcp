@@ -51,6 +51,6 @@ public class PlatformContractTests
     public void Optional_request_flags_may_be_left_out()
     {
         Assert.Null(JsonCodec.Deserialize<DiagPlatformRoutesRequest>("{}").Construct);
-        Assert.Null(JsonCodec.Deserialize<PlatformExportRequest>("{\"target\":\"D:\\backup\"}").IncludeDrawings);
+        Assert.Null(JsonCodec.Deserialize<PlatformExportRequest>("{\"plm_ids\":[\"0123456789ABCDEF0123456789ABCDEF\"],\"target\":\"D:\\backup\"}").IncludeDrawings);
     }
 }

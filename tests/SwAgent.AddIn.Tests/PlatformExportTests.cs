@@ -80,21 +80,39 @@ public class PlatformExportTests : IDisposable
     }
 
     [Fact]
-    public void An_open_item_is_packed_where_it_is_and_left_open_and_one_with_unsaved_changes_is_skipped()
+    public void An_item_open_in_SOLIDWORKS_or_using_an_open_document_is_skipped_and_left_as_it_was()
     {
         var part = _sw.Track(_sw.PlatformItems[PartId]);
-        var asm = _sw.Track(_sw.PlatformItems[AsmId]);
-        part.Document.Dirty = true;
-        var result = Export(new PlatformExportRequest { Documents = { "swmcp-assembly.SLDASM" }, PlmIds = { PartId } });
+        var result = Export(new PlatformExportRequest { PlmIds = { AsmId, PartId } });
         Assert.All(result.Items, i => Assert.Equal(PlatformExportStatus.Skipped, i.Outcome));
-        Assert.Contains("unsaved changes", result.Items[0].Reason);
-        Assert.Empty(asm.PackedTo);
-        part.Document.Dirty = false;
-        Directory.Delete(_target, recursive: true);
-        var again = Export(new PlatformExportRequest { Documents = { "swmcp-assembly.SLDASM" } });
-        Assert.Equal(PlatformExportStatus.Exported, again.Items[0].Outcome);
-        Assert.Empty(_sw.OpenedByPlmId);
-        Assert.Empty(_sw.ClosedTitles);
+        Assert.Contains("uses swmcp-part.SLDPRT, which is open in SOLIDWORKS", result.Items[0].Reason);
+        Assert.Contains("swmcp-part.SLDPRT is open in SOLIDWORKS", result.Items[1].Reason);
+        Assert.All(result.Items, i => Assert.Contains("close it and export again", i.Reason));
+        Assert.Empty(_sw.PlatformItems[AsmId].PackedTo);
+        Assert.Empty(part.PackedTo);
+        Assert.Equal(new[] { (AsmId, true) }, _sw.OpenedByPlmId.ToArray());
+        Assert.Equal(new[] { "swmcp-assembly.SLDASM" }, _sw.ClosedTitles);
+        Assert.Same(part, Assert.Single(_sw.Docs));
+        Assert.False(part.Document.Dirty);
+    }
+
+    [Fact]
+    public void What_Pack_and_Go_marks_changed_is_closed_with_its_changes_discarded()
+    {
+        var asm = _sw.PlatformItems[AsmId];
+        asm.Packed = () => asm.Document.Dirty = true;
+        var item = Assert.Single(Export(new PlatformExportRequest { PlmIds = { AsmId } }).Items);
+        Assert.Equal(PlatformExportStatus.Exported, item.Outcome);
+        Assert.Contains("swmcp-assembly.SLDASM", _sw.ClosedTitles);
+        Assert.Empty(_sw.Docs);
+    }
+
+    [Fact]
+    public void A_document_open_before_that_changes_fails_verification()
+    {
+        var other = _sw.Track(FakeDocument.Part("user.SLDPRT", @"C:\local\user.SLDPRT"));
+        _sw.PlatformItems[PartId].Packed = () => other.Document.Dirty = true;
+        Assert.Equal(ErrorCode.VerificationFailed, Assert.Throws<SwAgentException>(() => Export(new PlatformExportRequest { PlmIds = { PartId } })).Code);
     }
 
     [Fact]
@@ -108,9 +126,15 @@ public class PlatformExportTests : IDisposable
     }
 
     [Fact]
-    public void A_reference_outside_the_items_folder_fails_it()
+    public void A_reference_SOLIDWORKS_resolves_outside_the_items_folder_fails_it_and_stored_paths_do_not()
     {
-        _sw.Stored[Path.Combine(_target, "swmcp-assembly", "swmcp-assembly.SLDASM")] = new System.Collections.Generic.List<string> { @"C:\work\swmcp-part.SLDPRT" };
+        string copy = Path.Combine(_target, "swmcp-assembly", "swmcp-assembly.SLDASM");
+        _sw.Stored[copy] = new System.Collections.Generic.List<string> { @"C:\work\swmcp-part.SLDPRT" };
+        _sw.Resolved[copy] = new System.Collections.Generic.List<string> { Path.Combine(_target, "swmcp-assembly", "swmcp-part.SLDPRT") };
+        Assert.Equal(PlatformExportStatus.Exported, Assert.Single(Export(new PlatformExportRequest { PlmIds = { AsmId } }).Items).Outcome);
+
+        Directory.Delete(_target, recursive: true);
+        _sw.Resolved[copy] = new System.Collections.Generic.List<string> { @"C:\work\swmcp-part.SLDPRT" };
         var item = Assert.Single(Export(new PlatformExportRequest { PlmIds = { AsmId } }).Items);
         Assert.Equal(PlatformExportStatus.Failed, item.Outcome);
         Assert.Contains(@"C:\work\swmcp-part.SLDPRT", item.Reason);
@@ -131,8 +155,6 @@ public class PlatformExportTests : IDisposable
         Assert.Equal(ErrorCode.InvalidArgument, Assert.Throws<SwAgentException>(() => Export(new PlatformExportRequest())).Code);
         Assert.Equal(ErrorCode.InvalidArgument, Assert.Throws<SwAgentException>(() => Export(new PlatformExportRequest { PlmIds = { "abc" } })).Code);
         Assert.Equal(ErrorCode.InvalidArgument, Assert.Throws<SwAgentException>(() => Export(new PlatformExportRequest { PlmIds = { PartId, PartId } })).Code);
-        _sw.Track(FakeDocument.Part("local.SLDPRT", @"C:\local\local.SLDPRT"));
-        Assert.Equal(ErrorCode.InvalidArgument, Assert.Throws<SwAgentException>(() => Export(new PlatformExportRequest { Documents = { "local.SLDPRT" } })).Code);
         Directory.CreateDirectory(_target);
         File.WriteAllText(Path.Combine(_target, "x.txt"), "x");
         Assert.Equal(ErrorCode.InvalidArgument, Assert.Throws<SwAgentException>(() => Export(new PlatformExportRequest { PlmIds = { PartId } })).Code);

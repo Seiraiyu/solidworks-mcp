@@ -14,7 +14,7 @@
         "properties": {
           "item": {
             "type": "string",
-            "description": "The item as asked: a PLM id or a document."
+            "description": "The item as asked: its PLM id."
           },
           "plm_id": {
             "type": "string",
