@@ -54,4 +54,12 @@ public class PropertyContractTests
         string json = JsonCodec.Serialize(new CustomPropertyValue { Name = "PartNo", Value = "BLK-001" });
         Assert.DoesNotContain("\"type\"", json);
     }
+
+    [Fact]
+    public void Drawing_properties_says_it_is_deprecated_and_points_at_the_property_tools()
+    {
+        string description = OperationCatalog.Find("drawing.properties")!.Description;
+        Assert.StartsWith("Deprecated: use property.list and property.set", description);
+        Assert.Contains("removed in a later release", description);
+    }
 }
