@@ -8,14 +8,16 @@ namespace SwAgent.AddIn.Core.Tests;
 public class ComponentRecipesTests
 {
     // 12.C's diagnostic pass (run 20261202-121129-244): every selection recipe returned null for both kinds, and none crashed.
+    // The copy probe (run 20261202-122451-274) made nothing at mirror 1, so the opposite-hand probe was not run (Q1564, Q1594).
     [Theory]
-    [InlineData(ComponentMirrorKind.Copy)]
-    [InlineData(ComponentMirrorKind.OppositeHand)]
-    public void Selection_made_neither_kind_so_no_selection_recipe_is_tried_and_the_probe_is_due(ComponentMirrorKind kind)
+    [InlineData(ComponentMirrorKind.Copy, "#76", "failed at mirror 1")]
+    [InlineData(ComponentMirrorKind.OppositeHand, "#77", "not run")]
+    public void Both_kinds_are_stated_gaps_and_nothing_is_asked(ComponentMirrorKind kind, string issue, string probe)
     {
         Assert.Empty(ComponentRecipes.MirrorFor(kind));
-        Assert.Null(ComponentRecipes.Refusal(ComponentRecipes.ArraysRecipe, kind));
-        Assert.Null(ComponentRecipes.MirrorGap(kind));
+        Assert.Contains(issue, ComponentRecipes.MirrorGap(kind));
+        Assert.Contains(probe, ComponentRecipes.MirrorGap(kind));
+        Assert.Contains("never asked again", ComponentRecipes.Refusal(ComponentRecipes.ArraysRecipe, kind));
     }
 
     [Theory]

@@ -76,7 +76,13 @@ public static class ComponentRecipes
     static readonly HashSet<ComponentMirrorKind> ArraysShip = new HashSet<ComponentMirrorKind>();
 
     /// <summary>Kinds SOLIDWORKS 2027 cannot be asked to mirror, with why and the issue (Tasks 8 and 9).</summary>
-    static readonly Dictionary<ComponentMirrorKind, string> Gaps = new Dictionary<ComponentMirrorKind, string>();
+    // The copy probe (Q1564, run 20261202-122451-274, 2026-12-02) made nothing at mirror 1. Per the coxswain, the opposite-hand
+    // probe runs only after a clean copy probe, so it was not run. Mirroring is a stated gap on SOLIDWORKS 2027 SP0 (Deviation 6).
+    static readonly Dictionary<ComponentMirrorKind, string> Gaps = new Dictionary<ComponentMirrorKind, string>
+    {
+        [ComponentMirrorKind.Copy] = "SOLIDWORKS 2027 SP0 makes no copy mirror by selection, and the object-array probe failed at mirror 1: MirrorComponents3 returned null (12.C, #76)",
+        [ComponentMirrorKind.OppositeHand] = "SOLIDWORKS 2027 SP0 makes no opposite-hand mirror by selection, and the object-array probe was not run after the copy probe failed (12.C, #77)",
+    };
 
     public static IReadOnlyList<MirrorRecipe> Candidates => MirrorCandidates;
 
@@ -101,6 +107,7 @@ public static class ComponentRecipes
     {
         if (index == ArraysRecipe)
         {
+            if (Gaps.TryGetValue(kind, out var gap)) return $"the object-array probe for {WireNames.ForEnum(kind)} is decided and never asked again: {gap}";
             return SelectionFailed.Contains(kind)
                 ? null
                 : $"the object-array probe runs only for a kind every selection recipe failed for in the diagnostic pass, and {WireNames.ForEnum(kind)} is not one (Q1564)";

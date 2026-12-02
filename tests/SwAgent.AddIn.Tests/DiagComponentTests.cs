@@ -50,13 +50,16 @@ public class DiagComponentTests : MirrorTestBase
     }
 
     [Fact]
-    public void The_array_probe_is_asked_now_that_selection_failed_for_the_kind()
+    public void The_array_probe_is_never_asked_again_once_its_kind_is_a_gap()
     {
-        // 12.C's pass (run 20261202-121129-244) put both kinds in ComponentRecipes.SelectionFailed, so Q1564's probe is due.
-        var r = Mirror(ComponentMirrorKind.Copy, recipe: ComponentRecipes.ArraysRecipe);
-        Assert.Equal(ComponentRecipes.ArraysRecipe, Assert.Single(Asm.MirrorRecipesAsked));
-        Assert.StartsWith("recipe -1: object-array probe", r.Recipe);
-        Assert.Empty(Asm.MirrorItems);
+        // The copy probe failed at mirror 1 (run 20261202-122451-274), and opposite hand was not probed: both are gaps (#76, #77).
+        foreach (var kind in new[] { ComponentMirrorKind.Copy, ComponentMirrorKind.OppositeHand })
+        {
+            var e = Fails(() => Mirror(kind, recipe: ComponentRecipes.ArraysRecipe));
+            Assert.Equal(ErrorCode.InvalidArgument, e.Code);
+            Assert.Contains("never asked again", e.Message);
+        }
+        Assert.Empty(Asm.MirrorRecipesAsked);
     }
 
     [Fact]

@@ -109,8 +109,17 @@ public sealed class ComponentDiagnostics : IClassFixture<ComponentDiagnosticsRun
     [SkippableFact, Step(3)]
     public Task Replace() => _run.CaseAsync(3, "replace: the pin by longpin with recipe 0 (recipe 1 only if 0 returned false), then by stub with the recipe that worked; each put back", async () =>
     {
+        // A put-back gives the pin a new instance number (mir-pin-1 came back as mir-pin-2, 12.C's pass), so each ask finds
+        // the pin by its file first.
+        string pinPath = "";
+        async Task<string> Pin()
+        {
+            var all = await _run.Supervisor.CallAsync<AssemblyComponentsRequest, AssemblyComponentsResult>(new AssemblyComponentsRequest { Document = M.Assembly }, TimeSpan.FromSeconds(60));
+            if (pinPath.Length == 0) pinPath = all.Components.Single(c => c.Name == M["pin"]).Path!;
+            return all.Components.Single(c => string.Equals(c.Path, pinPath, StringComparison.OrdinalIgnoreCase)).Name;
+        }
         async Task<DiagReplaceResult> Ask(string path, int recipe) =>
-            await _run.Supervisor.CallAsync<DiagReplaceRequest, DiagReplaceResult>(new DiagReplaceRequest { Document = M.Assembly, Component = M["pin"], Path = path, Recipe = recipe }, TimeSpan.FromSeconds(120));
+            await _run.Supervisor.CallAsync<DiagReplaceRequest, DiagReplaceResult>(new DiagReplaceRequest { Document = M.Assembly, Component = await Pin(), Path = path, Recipe = recipe }, TimeSpan.FromSeconds(120));
         var first = await Ask(M.LongPin, 0);
         int recipe = 0;
         string said = $"longpin, recipe 0: {Said(first)}";
