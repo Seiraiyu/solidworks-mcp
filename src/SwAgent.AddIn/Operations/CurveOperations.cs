@@ -388,3 +388,69 @@ public sealed class CurveProjectedOperation : ModelChangeOperation<CurveProjecte
         FeatureFacts.VolumeChanged(result, What, VolumeBefore, Volume(doc, doc.SolidBodyCount()), 0);
     }
 }
+
+/// <summary>curve.composite (design 1135, Curves): edges, sketch segments and curves joined into one, checked as one chain of their length.</summary>
+public sealed class CurveCompositeOperation : ModelChangeOperation<CurveCompositeRequest, FeatureResult>
+{
+    const string What = "composite curve";
+
+    object? _feature;
+    double _expectedMm;
+    int _count;
+
+    public CurveCompositeOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string? DocumentOf(CurveCompositeRequest request) => request.Document;
+
+    protected override FeatureResult Change(ISwDocument doc, CurveCompositeRequest request, ModelTransaction tx, IOperationContext context)
+    {
+        var texts = request.Entities;
+        if (texts.Count == 0) throw FeatureFacts.Invalid("entities", "name the edges, sketch segments and curves to join");
+        var entities = new List<object>();
+        var sources = new List<ModelCurve>();
+        for (int i = 0; i < texts.Count; i++)
+        {
+            string at = $"/entities/{i}";
+            int seen = texts.Take(i).ToList().IndexOf(texts[i]);
+            if (seen >= 0) throw FeatureFacts.Invalid(at, $"{at} names the same entity as /entities/{seen}");
+            var (entity, kind) = Services.References.Resolve(doc, texts[i], at, ReferenceKind.Edge, ReferenceKind.SketchEntity, ReferenceKind.Feature);
+            if (kind == ReferenceKind.Feature)
+            {
+                var edges = doc.CurveEdges(entity);
+                if (edges.Count == 0) throw FeatureFacts.Invalid(at, $"{at}: {doc.Describe(entity).Name} is a feature but not a curve; a composite curve joins edges, sketch segments and curves");
+                sources.AddRange(edges.SelectMany(e => doc.CurvesOf(e)));
+            }
+            else
+            {
+                sources.AddRange(doc.CurvesOf(entity));
+            }
+            entities.Add(entity);
+        }
+        var joined = CurveChains.Join(sources);
+        if (!joined.Connected)
+            throw FeatureFacts.Invalid("entities", FormattableString.Invariant($"the entities do not meet end to end: the chain stops at {joined.End}, {joined.GapMm:0.######} mm from the nearest loose end; a composite curve joins entities whose ends meet"));
+        _expectedMm = joined.LengthMm;
+        _count = entities.Count;
+        var feature = _feature = doc.CompositeCurve(entities)
+            ?? throw FeatureFacts.NotMade(doc, What, $"of {entities.Count} entities", "check that each is an edge, a sketch segment or a curve, joined to the next");
+        return FeatureFacts.Made(Services.References, doc, feature, tx);
+    }
+
+    /// <summary>The feature is a composite curve, one chain as long as its entities, and the volume is unchanged.</summary>
+    protected override void Check(ISwDocument doc, CurveCompositeRequest request, FeatureResult result)
+    {
+        FeatureFacts.ExpectType(doc, result, CurveFacts.CompositeType, What);
+        var chain = CurveFacts.Chain(result, CurveFacts.Curves(doc, result, _feature!, What), What);
+        if (Math.Abs(chain.LengthMm - _expectedMm) > CurveFacts.PointToleranceMm)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                FormattableString.Invariant($"{result.Feature.Name} is {chain.LengthMm:0.######} mm long, not the {_expectedMm:0.######} mm of its {_count} entities"),
+                new JsonObject { ["check"] = "curve_length", ["expected"] = _expectedMm, ["measured"] = chain.LengthMm });
+        }
+        result.Checks.Add(FormattableString.Invariant($"it is one chain {chain.LengthMm:0.######} mm long, as long as its {_count} entities together"));
+        FeatureFacts.VolumeChanged(result, What, VolumeBefore, Volume(doc, doc.SolidBodyCount()), 0);
+    }
+}

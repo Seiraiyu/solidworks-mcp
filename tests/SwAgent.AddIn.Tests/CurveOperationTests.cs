@@ -261,3 +261,80 @@ public class CurveProjectedTests : FeatureTestBase
         Assert.Empty(doc.Projections);
     }
 }
+
+public class CurveCompositeTests : FeatureTestBase
+{
+    internal FeatureResult Composite(params string[] entities) => Run(new CurveCompositeOperation(Services), new CurveCompositeRequest { Entities = entities.ToList() });
+
+    /// <summary>Lines a (0,0)-(30,0) and b (30,0)-(30,20) on front, and c (31,0)-(40,0) apart from them: their references.</summary>
+    internal (string A, string B, string C) Lines()
+    {
+        var made = Sketch(new SketchGeometry
+        {
+            Lines = new List<SketchLine>
+            {
+                new SketchLine { Id = "a", Start = P(0, 0), End = P(30, 0) },
+                new SketchLine { Id = "b", Start = P(30, 0), End = P(30, 20) },
+                new SketchLine { Id = "c", Start = P(31, 0), End = P(40, 0) },
+            },
+        });
+        string R(string id) => made.Ids.Single(i => i.Id == id).References.Single();
+        return (R("a"), R("b"), R("c"));
+    }
+
+    [Fact]
+    public void Two_lines_meeting_are_one_chain_as_long_as_both()
+    {
+        var doc = Part();
+        var (a, b, _) = Lines();
+        var made = Composite(a, b);
+        Assert.Equal("CompCurve1", made.Feature.Name);
+        Assert.Contains("it is one chain 50 mm long, as long as its 2 entities together", made.Checks);
+        Assert.Equal(2, doc.Composites.Single().Count);
+    }
+
+    [Fact]
+    public void A_curve_joins_in_by_its_name()
+    {
+        var doc = Part();
+        var (a, b, _) = Lines();
+        Run(new CurveThroughPointsOperation(Services), new CurveThroughPointsRequest { Points = new List<Point3> { new Point3(30, 20, 0), new Point3(30, 20, 5), new Point3(30, 20, 10) } });
+        var made = Composite(a, b, "Curve1");
+        Assert.Contains("it is one chain 60 mm long, as long as its 3 entities together", made.Checks);
+    }
+
+    [Fact]
+    public void Entities_that_do_not_meet_are_refused_before_anything_is_made()
+    {
+        var doc = Part();
+        var (a, _, c) = Lines();
+        var e = Fails(() => Composite(a, c));
+        Assert.Equal(ErrorCode.InvalidArgument, e.Code);
+        Assert.Equal("entities", e.Error.Details!["field"]);
+        Assert.Contains("1 mm from the nearest loose end", e.Message);
+        Assert.Empty(doc.Composites);
+    }
+
+    [Fact]
+    public void A_composite_that_comes_apart_is_rolled_back()
+    {
+        var doc = Part();
+        var (a, b, _) = Lines();
+        doc.CompositeGapMm = 0.5;
+        Assert.Equal("curve_chain", Fails(() => Composite(a, b)).Error.Details!["check"]);
+        Assert.DoesNotContain(doc.Tree, f => f.Type == CurveFacts.CompositeType);
+    }
+
+    [Fact]
+    public void Requests_that_cannot_join_name_their_field()
+    {
+        var doc = Part();
+        var (a, b, _) = Lines();
+        Block();
+        string Field(params string[] entities) => (string)Fails(() => Composite(entities)).Error.Details!["field"]!;
+        Assert.Equal("entities", Field());
+        Assert.Equal("/entities/1", Field(a, a));
+        Assert.Equal("/entities/1", Field(a, "Boss-Extrude1"));
+        Assert.Empty(doc.Composites);
+    }
+}
