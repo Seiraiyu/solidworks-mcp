@@ -1,0 +1,442 @@
+{
+  "type": "object",
+  "description": "What one MirrorComponents3 call made.",
+  "properties": {
+    "recipe": {
+      "type": "string",
+      "description": "The recipe asked."
+    },
+    "made": {
+      "type": "boolean",
+      "description": "True when SOLIDWORKS made a mirror feature of the kind asked."
+    },
+    "tried": {
+      "type": "string",
+      "description": "What the add-in tried and what SOLIDWORKS returned."
+    },
+    "feature": {
+      "type": "string",
+      "description": "The mirror feature's name, when one was made."
+    },
+    "seeds_from": {
+      "type": "string",
+      "description": "Where its seeds were read from."
+    },
+    "raw": {
+      "type": "string",
+      "description": "The mirror feature's definition read raw."
+    },
+    "error": {
+      "type": "string",
+      "description": "The mirror feature's rebuild error, when it has one."
+    },
+    "components_before": {
+      "type": "integer",
+      "description": "Top-level components before the call."
+    },
+    "components_after": {
+      "type": "integer",
+      "description": "Top-level components after the call."
+    },
+    "seeds": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A seed or a mirrored component, as read.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The component."
+          },
+          "path": {
+            "type": "string",
+            "description": "Its file."
+          },
+          "configuration": {
+            "type": "string",
+            "description": "Its configuration."
+          },
+          "transform": {
+            "type": "object",
+            "properties": {
+              "origin": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "description": "X, mm."
+                  },
+                  "y": {
+                    "type": "number",
+                    "description": "Y, mm."
+                  },
+                  "z": {
+                    "type": "number",
+                    "description": "Z, mm."
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ],
+                "additionalProperties": false,
+                "description": "The component's origin in the assembly, mm."
+              },
+              "x_axis": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "description": "X component."
+                  },
+                  "y": {
+                    "type": "number",
+                    "description": "Y component."
+                  },
+                  "z": {
+                    "type": "number",
+                    "description": "Z component."
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ],
+                "additionalProperties": false,
+                "description": "The component's x axis in the assembly, a unit vector."
+              },
+              "y_axis": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "description": "X component."
+                  },
+                  "y": {
+                    "type": "number",
+                    "description": "Y component."
+                  },
+                  "z": {
+                    "type": "number",
+                    "description": "Z component."
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ],
+                "additionalProperties": false,
+                "description": "The component's y axis in the assembly, a unit vector."
+              },
+              "z_axis": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "description": "X component."
+                  },
+                  "y": {
+                    "type": "number",
+                    "description": "Y component."
+                  },
+                  "z": {
+                    "type": "number",
+                    "description": "Z component."
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ],
+                "additionalProperties": false,
+                "description": "The component's z axis in the assembly, a unit vector."
+              }
+            },
+            "required": [
+              "origin",
+              "x_axis",
+              "y_axis",
+              "z_axis"
+            ],
+            "additionalProperties": false,
+            "description": "Its placement, mm."
+          },
+          "centre_of_mass": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "description": "X, mm."
+              },
+              "y": {
+                "type": "number",
+                "description": "Y, mm."
+              },
+              "z": {
+                "type": "number",
+                "description": "Z, mm."
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false,
+            "description": "Its centre of mass in the assembly, mm."
+          },
+          "volume_mm3": {
+            "type": "number",
+            "description": "Its volume, mm³."
+          },
+          "mass_refused": {
+            "type": "string",
+            "description": "Why its mass could not be read."
+          },
+          "orientation": {
+            "type": "string",
+            "description": "A copy: which of the four rigid mirror placements it has, or absent when none."
+          },
+          "offset_mm": {
+            "type": "number",
+            "description": "A copy: how far its origin is from that placement's; an opposite-hand part: how far its centre of mass is from the seed's reflected one. mm."
+          }
+        },
+        "required": [
+          "name",
+          "transform"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The seeds as they were."
+    },
+    "copies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A seed or a mirrored component, as read.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The component."
+          },
+          "path": {
+            "type": "string",
+            "description": "Its file."
+          },
+          "configuration": {
+            "type": "string",
+            "description": "Its configuration."
+          },
+          "transform": {
+            "type": "object",
+            "properties": {
+              "origin": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "description": "X, mm."
+                  },
+                  "y": {
+                    "type": "number",
+                    "description": "Y, mm."
+                  },
+                  "z": {
+                    "type": "number",
+                    "description": "Z, mm."
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ],
+                "additionalProperties": false,
+                "description": "The component's origin in the assembly, mm."
+              },
+              "x_axis": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "description": "X component."
+                  },
+                  "y": {
+                    "type": "number",
+                    "description": "Y component."
+                  },
+                  "z": {
+                    "type": "number",
+                    "description": "Z component."
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ],
+                "additionalProperties": false,
+                "description": "The component's x axis in the assembly, a unit vector."
+              },
+              "y_axis": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "description": "X component."
+                  },
+                  "y": {
+                    "type": "number",
+                    "description": "Y component."
+                  },
+                  "z": {
+                    "type": "number",
+                    "description": "Z component."
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ],
+                "additionalProperties": false,
+                "description": "The component's y axis in the assembly, a unit vector."
+              },
+              "z_axis": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "description": "X component."
+                  },
+                  "y": {
+                    "type": "number",
+                    "description": "Y component."
+                  },
+                  "z": {
+                    "type": "number",
+                    "description": "Z component."
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ],
+                "additionalProperties": false,
+                "description": "The component's z axis in the assembly, a unit vector."
+              }
+            },
+            "required": [
+              "origin",
+              "x_axis",
+              "y_axis",
+              "z_axis"
+            ],
+            "additionalProperties": false,
+            "description": "Its placement, mm."
+          },
+          "centre_of_mass": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "description": "X, mm."
+              },
+              "y": {
+                "type": "number",
+                "description": "Y, mm."
+              },
+              "z": {
+                "type": "number",
+                "description": "Z, mm."
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false,
+            "description": "Its centre of mass in the assembly, mm."
+          },
+          "volume_mm3": {
+            "type": "number",
+            "description": "Its volume, mm³."
+          },
+          "mass_refused": {
+            "type": "string",
+            "description": "Why its mass could not be read."
+          },
+          "orientation": {
+            "type": "string",
+            "description": "A copy: which of the four rigid mirror placements it has, or absent when none."
+          },
+          "offset_mm": {
+            "type": "number",
+            "description": "A copy: how far its origin is from that placement's; an opposite-hand part: how far its centre of mass is from the seed's reflected one. mm."
+          }
+        },
+        "required": [
+          "name",
+          "transform"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The components the mirror made."
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A file a mirror named or made.",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Its path."
+          },
+          "exists": {
+            "type": "boolean",
+            "description": "True when it was on disk after the call."
+          },
+          "bytes": {
+            "type": "integer",
+            "description": "Its size then, bytes."
+          },
+          "open": {
+            "type": "boolean",
+            "description": "True when SOLIDWORKS had it open then."
+          }
+        },
+        "required": [
+          "path",
+          "exists",
+          "open"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Each file an opposite-hand mirror named or made, on disk or not."
+    },
+    "undone": {
+      "type": "string",
+      "description": "What was undone."
+    }
+  },
+  "required": [
+    "recipe",
+    "made",
+    "tried",
+    "components_before",
+    "components_after",
+    "seeds",
+    "copies",
+    "files",
+    "undone"
+  ],
+  "additionalProperties": false
+}
