@@ -181,6 +181,12 @@ public interface ISwAssembly
     bool Replace(ReplaceSpec spec, out string tried);
 
     /// <summary>
+    /// The name of the assembly's mates folder (its MateGroup feature), or null. SOLIDWORKS 2027 flags the folder itself as
+    /// a rebuild error while any mate in it is broken (12.C's live run), so tolerating broken mates tolerates it too.
+    /// </summary>
+    string? MateGroupName();
+
+    /// <summary>
     /// Opens SOLIDWORKS' interference detection (IAssemblyDoc.InterferenceDetectionManager) with these options. The
     /// caller must call <see cref="IInterferenceSession.Done"/> in a finally.
     /// </summary>

@@ -227,6 +227,8 @@ internal sealed partial class SolidWorksAssembly
         return facts;
     }
 
+    public string? MateGroupName() => MateGroup()?.Name;
+
     public bool Replace(ReplaceSpec s, out string tried)
     {
         var attempts = new List<string>();

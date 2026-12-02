@@ -133,6 +133,8 @@ sealed partial class FakeAssembly
 
     readonly HashSet<string> _replacedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+    public string? MateGroupName() => "Mates";
+
     /// <summary>When true, Replace reports SOLIDWORKS refusing.</summary>
     public bool ReplaceRefused { get; set; }
 
@@ -178,6 +180,10 @@ sealed partial class FakeAssembly
                 if (broken) _doc.Problems.Add(new RebuildItem { Feature = mate.Facts.Name, Code = "swMateErrorEntityMissing" });
             }
         }
+        // SOLIDWORKS 2027 also flags the mates folder itself while any mate in it is broken (12.C's live run: "Mates",
+        // swFeatureErrorUnknown).
+        _doc.Problems.RemoveAll(p => p.Feature == MateGroupName());
+        if (MateItems.Any(m => m.Facts.Error != null)) _doc.Problems.Add(new RebuildItem { Feature = MateGroupName()!, Code = "swFeatureErrorUnknown" });
         tried = "fake: replaced";
         OnSolve?.Invoke(this);
         return true;

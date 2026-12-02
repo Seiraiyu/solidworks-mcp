@@ -37,6 +37,7 @@ public sealed class ComponentReplaceOperation : AssemblyChangeOperation<Componen
     List<Old> _old = new List<Old>();
     Dictionary<string, string?> _errors = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
     string _path = "", _configuration = "";
+    string? _mateGroup;
     int _count;
     bool _loaded;
 
@@ -49,8 +50,17 @@ public sealed class ComponentReplaceOperation : AssemblyChangeOperation<Componen
 
     protected override IEnumerable<string> Joined(ComponentReplaceResult result) => result.Components.Select(c => c.Name);
 
-    protected override IEnumerable<string> ToleratedErrors(ComponentReplaceRequest request, ComponentReplaceResult result) =>
-        request.AllowBrokenMates == true ? result.Mates.Where(m => m.State == ReplacedMateState.Broken).Select(m => m.Name) : Array.Empty<string>();
+    /// <summary>
+    /// With allow_broken_mates, the broken mates, and the mates folder too while any is broken: SOLIDWORKS 2027 flags the
+    /// folder itself as a rebuild error then (12.C's live run: Mates, swFeatureErrorUnknown).
+    /// </summary>
+    protected override IEnumerable<string> ToleratedErrors(ComponentReplaceRequest request, ComponentReplaceResult result)
+    {
+        if (request.AllowBrokenMates != true) return Array.Empty<string>();
+        var broken = result.Mates.Where(m => m.State == ReplacedMateState.Broken).Select(m => m.Name).ToList();
+        if (broken.Count > 0 && _mateGroup != null) broken.Add(_mateGroup);
+        return broken;
+    }
 
     static SwAgentException Invalid(string field, string message) =>
         new SwAgentException(ErrorCode.InvalidArgument, message, new JsonObject { ["field"] = field });
@@ -90,6 +100,7 @@ public sealed class ComponentReplaceOperation : AssemblyChangeOperation<Componen
             throw Invalid("/configuration", $"{Path.GetFileName(_path)} has no configuration {_configuration}; it has {string.Join(", ", conf.Names)}");
         }
         _count = asm.Components(true).Count;
+        _mateGroup = asm.MateGroupName();
         var before = asm.Components(true).Select(c => asm.Identify(c)).ToDictionary(c => c.Name, c => c.Path, StringComparer.OrdinalIgnoreCase);
         _old = targets.Select(t => new Old(t.Info.Name, t.Info.Path ?? "", t.Info.Configuration, t.Info.Transform.Origin, asm.MatesOf(t.Component).ToList())).ToList();
         _errors = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
