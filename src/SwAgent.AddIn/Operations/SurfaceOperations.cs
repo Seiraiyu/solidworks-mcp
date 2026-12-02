@@ -10,15 +10,18 @@ namespace SwAgent.AddIn.Operations;
 /// <summary>What the surface operations (design 1135, Surfaces; plan 11.D) share: SOLIDWORKS' type names, the tolerances and the checks.</summary>
 public static class SurfaceFacts
 {
-    // SOLIDWORKS' type names (IFeature.GetTypeName2) for surface features, as SOLIDWORKS has named them; plan 11.D's
-    // diagnostic pass (Task 9) reads them on 2027 and Task 10 corrects any that differ.
+    // SOLIDWORKS' type names (IFeature.GetTypeName2), as plan 11.D's diagnostic pass (Task 9) read them on 2027.
     public const string ExtrudeType = "ExtruRefSurface";
     public const string RevolveType = "RevolvRefSurf";
     public const string SweepType = "SweepRefSurface";
     public const string LoftType = "BlendRefSurface";
     public const string PlanarType = "PlanarSurface";
 
-    /// <summary>A surface's area to the one its profile gives, relative (design 1135; Task 9 measures SOLIDWORKS against it).</summary>
+    /// <summary>
+    /// A surface's area to the one its profile gives, relative (design 1135). Task 9 could not measure SOLIDWORKS against
+    /// it: the body area it read was the boundary's length (fixed: a surface body's area is now its faces'), so the live
+    /// suite's surface cases (Task 13) are the first measurement, and Q1595 applies to what they find.
+    /// </summary>
     public const double AreaTolerance = 1e-6;
 
     /// <summary><see cref="AreaTolerance"/> as the checks write it.</summary>

@@ -160,6 +160,8 @@ tools and their parameters.
   extruded, revolved, swept, lofted and planar surfaces from sketches (planar from edges too), each checked by
   measuring the surface bodies SOLIDWORKS built (their area against the profile's, their open edges against the
   profile) and rolled back on failure. Surfaces leave the solid bodies as they were.
+- Fixed: `sw_body_list` and every change's evidence gave a surface body's boundary length as its area (SOLIDWORKS'
+  mass properties of a surface body). A surface body's area is now the sum of its faces'. Solid bodies are unchanged.
 - The add-in and swmcp speak protocol 33.
 
 ## 0.5.0 (2026-11-28)
