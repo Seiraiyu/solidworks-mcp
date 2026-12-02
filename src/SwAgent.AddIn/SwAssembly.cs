@@ -221,6 +221,16 @@ public sealed class MateSpec
 
     public double? AngleDeg { get; set; }
 
+    /// <summary>A limit distance mate's lower limit, mm; with <see cref="MaxMm"/>.</summary>
+    public double? MinMm { get; set; }
+
+    public double? MaxMm { get; set; }
+
+    /// <summary>A limit angle mate's lower limit, degrees; with <see cref="MaxDeg"/>.</summary>
+    public double? MinDeg { get; set; }
+
+    public double? MaxDeg { get; set; }
+
     public string? Name { get; set; }
 }
 

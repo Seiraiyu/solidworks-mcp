@@ -40,4 +40,24 @@ public class MateLimitTests : MateTestBase
         var e = Fails(() => AddLimited(10, null, null, MateType.Distance, minDeg: 0, maxDeg: 90));
         Assert.Equal("/min_deg", e.Error.Details!["field"]);
     }
+
+    [Fact]
+    public void A_limit_distance_mate_is_made_with_its_limits()
+    {
+        Asm.OnMate = (_, _) => Move(Block, 10, 0, 0);
+        var r = AddLimited(10, 5, 15);
+        Assert.Equal((5.0, 15.0), (r.Mate.MinMm!.Value, r.Mate.MaxMm!.Value));
+        var made = Asm.MateItems.Single().Facts;
+        Assert.Equal((5.0, 15.0), (made.MinMm!.Value, made.MaxMm!.Value));
+    }
+
+    [Fact]
+    public void mate_edit_sets_new_limits()
+    {
+        Asm.OnMate = (_, _) => Move(Block, 10, 0, 0);
+        AddLimited(10, 5, 15);
+        Asm.OnMate = null;
+        var r = Run(new MateEditOperation(Services), new MateEditRequest { Document = "stand.SLDASM", Mate = Asm.MateItems.Single().Facts.Name, MinMm = 2, MaxMm = 30 });
+        Assert.Equal((2.0, 30.0), (r.Mate.MinMm!.Value, r.Mate.MaxMm!.Value));
+    }
 }

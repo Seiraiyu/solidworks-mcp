@@ -141,6 +141,7 @@ public sealed class MateAddOperation : AssemblyChangeOperation<MateAddRequest, M
         {
             Type = request.Type, Entities = new[] { a.Entity, b.Entity }, Alignment = request.Alignment, Flip = request.Flip == true,
             DistanceMm = request.DistanceMm, AngleDeg = request.AngleDeg, Name = request.Name,
+            MinMm = request.MinMm, MaxMm = request.MaxMm, MinDeg = request.MinDeg, MaxDeg = request.MaxDeg,
         };
         var mate = asm.AddMate(spec, out string? error);
         if (mate != null)
@@ -223,6 +224,10 @@ public sealed class MateEditOperation : AssemblyChangeOperation<MateEditRequest,
         var changes = new List<ChangedItem>();
         if (request.DistanceMm is double d && d != facts.DistanceMm) changes.Add(Item(facts.Name, "distance_mm", Num(facts.DistanceMm), Num(d)));
         if (request.AngleDeg is double g && g != facts.AngleDeg) changes.Add(Item(facts.Name, "angle_deg", Num(facts.AngleDeg), Num(g)));
+        if (request.MinMm is double lo && lo != facts.MinMm) changes.Add(Item(facts.Name, "min_mm", Num(facts.MinMm), Num(lo)));
+        if (request.MaxMm is double hi && hi != facts.MaxMm) changes.Add(Item(facts.Name, "max_mm", Num(facts.MaxMm), Num(hi)));
+        if (request.MinDeg is double lo2 && lo2 != facts.MinDeg) changes.Add(Item(facts.Name, "min_deg", Num(facts.MinDeg), Num(lo2)));
+        if (request.MaxDeg is double hi2 && hi2 != facts.MaxDeg) changes.Add(Item(facts.Name, "max_deg", Num(facts.MaxDeg), Num(hi2)));
         if (request.Alignment is MateAlignment al && al != facts.Alignment) changes.Add(Item(facts.Name, "alignment", facts.Alignment == null ? "" : WireNames.ForEnum(facts.Alignment.Value), WireNames.ForEnum(al)));
         if (request.Flip is bool f && f != facts.Flipped) changes.Add(Item(facts.Name, "flip", Bool(facts.Flipped), Bool(f)));
         if (changes.Count > 0)
@@ -243,6 +248,10 @@ public sealed class MateEditOperation : AssemblyChangeOperation<MateEditRequest,
         Flip = r?.Flip ?? f.Flipped,
         DistanceMm = r?.DistanceMm ?? f.DistanceMm,
         AngleDeg = r?.AngleDeg ?? f.AngleDeg,
+        MinMm = r?.MinMm ?? f.MinMm,
+        MaxMm = r?.MaxMm ?? f.MaxMm,
+        MinDeg = r?.MinDeg ?? f.MinDeg,
+        MaxDeg = r?.MaxDeg ?? f.MaxDeg,
     };
 
     static ChangedItem Item(string name, string property, string before, string after) =>

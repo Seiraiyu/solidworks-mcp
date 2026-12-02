@@ -402,8 +402,10 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
                 if (!selected) throw new SwAgentException(ErrorCode.ApiError, $"SOLIDWORKS would not select a {entity.GetType().Name} to mate it");
             }
             double distance = (spec.DistanceMm ?? 0) / Mm, angle = (spec.AngleDeg ?? 0) * Math.PI / 180;
+            double upper = (spec.MaxMm ?? spec.DistanceMm ?? 0) / Mm, lower = (spec.MinMm ?? spec.DistanceMm ?? 0) / Mm;
+            double angleUpper = (spec.MaxDeg ?? spec.AngleDeg ?? 0) * Math.PI / 180, angleLower = (spec.MinDeg ?? spec.AngleDeg ?? 0) * Math.PI / 180;
             _asm.AddMate5(SolidWorksCodes.MateType(spec.Type), SolidWorksCodes.Align(spec.Alignment ?? MateAlignment.Closest), spec.Flip,
-                distance, distance, distance, 1, 1, angle, angle, angle, false, false, 0, out int status);
+                distance, upper, lower, 1, 1, angle, angleUpper, angleLower, false, false, 0, out int status);
             if (status != (int)swAddMateError_e.swAddMateError_NoError) error = SolidWorksCodes.AddMateError(status);
         }
         finally
@@ -415,7 +417,35 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
         // SOLIDWORKS appends a new mate to the end of the MateGroup.
         var made = (IFeature)all[all.Count - 1];
         if (spec.Name != null) made.Name = spec.Name;
+        if (spec.MinMm != null || spec.MinDeg != null) SetLimits(made, spec);
         return made;
+    }
+
+    /// <summary>
+    /// Sets a distance or angle mate's limits through its definition (IsAdvancedMate, Minimum/Maximum): scalar setters,
+    /// no selection. Called after AddMate5, which takes the limits as arguments but may make a plain mate; EditMate sets
+    /// them the same way in its own definition.
+    /// </summary>
+    void SetLimits(IFeature f, MateSpec spec)
+    {
+        object data = f.GetDefinition();
+        switch (data)
+        {
+            case IDistanceMateFeatureData d when spec.MinMm is double lo && spec.MaxMm is double hi:
+                d.IsAdvancedMate = true;
+                d.MinimumDistance = lo / Mm;
+                d.MaximumDistance = hi / Mm;
+                break;
+            case IAngleMateFeatureData a when spec.MinDeg is double lo && spec.MaxDeg is double hi:
+                a.IsAdvancedMate = true;
+                a.MinimumAngle = lo * Math.PI / 180;
+                a.MaximumAngle = hi * Math.PI / 180;
+                break;
+            default:
+                return;
+        }
+        f.ModifyDefinition(data, _doc, null);
+        _doc.EditRebuild3();
     }
 
     public bool EditMate(object mate, MateSpec spec)
@@ -427,11 +457,23 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
         {
             case IDistanceMateFeatureData d:
                 if (spec.DistanceMm is double mm) d.Distance = mm / Mm;
+                if (spec.MinMm is double lo && spec.MaxMm is double hi)
+                {
+                    d.IsAdvancedMate = true;
+                    d.MinimumDistance = lo / Mm;
+                    d.MaximumDistance = hi / Mm;
+                }
                 if (align != null) d.MateAlignment = align.Value;
                 d.FlipDimension = spec.Flip;
                 break;
             case IAngleMateFeatureData g:
                 if (spec.AngleDeg is double deg) g.Angle = deg * Math.PI / 180;
+                if (spec.MinDeg is double loDeg && spec.MaxDeg is double hiDeg)
+                {
+                    g.IsAdvancedMate = true;
+                    g.MinimumAngle = loDeg * Math.PI / 180;
+                    g.MaximumAngle = hiDeg * Math.PI / 180;
+                }
                 if (align != null) g.MateAlignment = align.Value;
                 g.FlipDimension = spec.Flip;
                 break;

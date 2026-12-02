@@ -83,6 +83,7 @@ sealed partial class FakeAssembly
             Name = name, Type = spec.Type, SolidWorksType = "swMate" + spec.Type.ToString().ToUpperInvariant(),
             Alignment = spec.Type == MateType.Lock ? null : spec.Alignment ?? MateAlignment.Aligned,
             Flipped = spec.Flip, DistanceMm = spec.DistanceMm, AngleDeg = spec.AngleDeg,
+            MinMm = spec.MinMm, MaxMm = spec.MaxMm, MinDeg = spec.MinDeg, MaxDeg = spec.MaxDeg,
         };
         var mate = new FakeMate(entity, facts, spec.Entities.Cast<FakeEntity>().ToList());
         MateItems.Add(mate);
@@ -104,6 +105,10 @@ sealed partial class FakeAssembly
         m.Facts.Flipped = spec.Flip;
         m.Facts.DistanceMm = spec.DistanceMm ?? m.Facts.DistanceMm;
         m.Facts.AngleDeg = spec.AngleDeg ?? m.Facts.AngleDeg;
+        m.Facts.MinMm = spec.MinMm ?? m.Facts.MinMm;
+        m.Facts.MaxMm = spec.MaxMm ?? m.Facts.MaxMm;
+        m.Facts.MinDeg = spec.MinDeg ?? m.Facts.MinDeg;
+        m.Facts.MaxDeg = spec.MaxDeg ?? m.Facts.MaxDeg;
         OnMate?.Invoke(this, m);
         return true;
     }
