@@ -81,6 +81,8 @@ function New-Block([string] $Path, [double] $X, [double] $Y, [double] $Z) {
 function Open-Documents { return @((Invoke-Addin 'addin.state').documents | ForEach-Object { if ($_.path) { $_.path } else { "(unsaved) $($_.title)" } }) }
 
 $hello = Invoke-Addin 'session.hello' @{ protocol_version = 30; client_version = 'reference-probe-10c' }
+# The registered add-in is whichever build ran last; the probe needs only operations every add-in from protocol 30 on has.
+if ([int]$hello.protocol_version -lt 30) { Write-Host "REFUSED: the registered add-in speaks protocol $($hello.protocol_version); the probe needs 30 or later"; exit 3 }
 $state = Invoke-Addin 'addin.state'
 if (@($state.documents).Count -gt 0) { Write-Host "REFUSED: close every document first ($(@($state.documents).Count) open)"; exit 3 }
 if ($state.dialog) { Write-Host "REFUSED: a dialog is open in SOLIDWORKS: $($state.dialog.title)"; exit 3 }
