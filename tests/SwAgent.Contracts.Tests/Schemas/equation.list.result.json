@@ -1,0 +1,132 @@
+{
+  "type": "object",
+  "description": "A document's equations and global variables.",
+  "properties": {
+    "document": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The document's title as SOLIDWORKS shows it."
+        },
+        "path": {
+          "type": "string",
+          "description": "The full path, absent while the document has never been saved."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "part",
+            "assembly",
+            "drawing"
+          ],
+          "description": "Part, assembly or drawing."
+        },
+        "dirty": {
+          "type": "boolean",
+          "description": "True when the document has unsaved changes."
+        },
+        "visible": {
+          "type": "boolean",
+          "description": "False for a document SOLIDWORKS loaded only because an open assembly uses it: it has no window of its own."
+        }
+      },
+      "required": [
+        "title",
+        "type",
+        "dirty",
+        "visible"
+      ],
+      "additionalProperties": false,
+      "description": "The part or assembly."
+    },
+    "equations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "An equation or global variable as SOLIDWORKS holds it, read in the active configuration.",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "description": "Its place in SOLIDWORKS' list, from 0. Equations solve in this order."
+          },
+          "text": {
+            "type": "string",
+            "description": "Its text as SOLIDWORKS holds it in the active configuration, for example \"D1@Boss-Extrude1\" = \"Width\" * 2."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "global_variable",
+              "dimension",
+              "suppression"
+            ],
+            "description": "What it sets: global_variable, dimension, or suppression (a feature's state)."
+          },
+          "target": {
+            "type": "string",
+            "description": "Its left side unquoted: a global variable's name (Width), a dimension's full name (D1@Boss-Extrude1), or a feature's name. equation.set and equation.delete take it."
+          },
+          "expression": {
+            "type": "string",
+            "description": "Its right side as SOLIDWORKS holds it."
+          },
+          "value": {
+            "type": "number",
+            "description": "What it evaluates to in the active configuration. For a dimension, its value in mm or degrees (unit says which), read from the dimension. For a global variable, SOLIDWORKS' bare number, in the document's units (length_unit, angle_unit). Absent for a suppression, and when SOLIDWORKS gives no value."
+          },
+          "unit": {
+            "type": "string",
+            "description": "mm or deg for a dimension's value; absent otherwise."
+          },
+          "state": {
+            "type": "string",
+            "description": "For a suppression: suppressed or unsuppressed, as its expression says."
+          },
+          "all_configurations": {
+            "type": "boolean",
+            "description": "True when it applies in every configuration. False when it applies in some only (SOLIDWORKS' This configuration or Specify configurations): SOLIDWORKS' API does not say which, and its text and value are the active configuration's."
+          },
+          "suppressed": {
+            "type": "boolean",
+            "description": "True when it does not apply in the active configuration."
+          },
+          "error": {
+            "type": "string",
+            "description": "Why SOLIDWORKS cannot solve it; absent when it solves."
+          }
+        },
+        "required": [
+          "index",
+          "text",
+          "kind",
+          "target",
+          "expression",
+          "all_configurations",
+          "suppressed"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Each equation and global variable, in SOLIDWORKS' order."
+    },
+    "length_unit": {
+      "type": "string",
+      "description": "The document's length unit, in which a bare number in an equation is read: mm, cm, m, in, ft, ft_in, angstrom, nm, um, mil or uin."
+    },
+    "angle_unit": {
+      "type": "string",
+      "description": "The equations' angle unit: deg or rad."
+    },
+    "linked_file": {
+      "type": "string",
+      "description": "The external file the equations are linked to; absent when they are not. Linked equations are listed, not changed."
+    }
+  },
+  "required": [
+    "document",
+    "equations",
+    "length_unit",
+    "angle_unit"
+  ],
+  "additionalProperties": false
+}

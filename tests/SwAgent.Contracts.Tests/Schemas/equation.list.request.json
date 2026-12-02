@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "description": "Lists a part's or an assembly's equations and global variables in SOLIDWORKS' order, read in the active configuration: each with its text, kind (global_variable, dimension, suppression), target, expression, what it evaluates to (a dimension in mm or degrees, whatever the document's units; a global variable as SOLIDWORKS' bare number in the document's units), whether it applies in every configuration, and why it does not solve when it does not. Also the document's length unit and the equations' angle unit, in which a bare number is read. Equations linked to an external file are listed with linked_file. A drawing is refused.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The part or assembly: its title, its full path, or its file name with the extension (e.g. part.SLDPRT), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    }
+  },
+  "additionalProperties": false
+}

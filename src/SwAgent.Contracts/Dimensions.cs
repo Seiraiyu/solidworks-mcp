@@ -4,7 +4,7 @@ using System.ComponentModel;
 namespace SwAgent.Contracts;
 
 [Operation("dimension.set", typeof(DimensionSetResult))]
-[Description("Sets a driving dimension, of a sketch or a feature, to a value in mm (degrees for an angle), named by its full name (width@Sketch3, D1@Boss-Extrude1) or its reference; then rebuilds the part. Checked: the value reads back and no feature has a new rebuild error; otherwise the old value is put back. Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
+[Description("Sets a driving dimension, of a sketch or a feature, to a value in mm (degrees for an angle), named by its full name (width@Sketch3, D1@Boss-Extrude1) or its reference; then rebuilds the part. A dimension an equation drives is refused, naming the equation: change it with equation.set. Checked: the value reads back and no feature has a new rebuild error; otherwise the old value is put back. Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
 public sealed class DimensionSetRequest
 {
     [Description("The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
