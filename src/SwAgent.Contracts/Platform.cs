@@ -92,3 +92,53 @@ public sealed class PlatformCapability
     [Description("Why it cannot be called; absent when it can.")]
     public string? Missing { get; set; }
 }
+
+[Operation("diag.platform_probe", typeof(DiagPlatformProbeResult), Internal = true)]
+[Description("Measures the 3DEXPERIENCE PLM Services add-in's API on fixture items, one step at a time (design 1124, Measuring the bridge). Opens the fixture part read-only and writes only under the given new folder. Diagnostics only.")]
+public sealed class DiagPlatformProbeRequest
+{
+    [Required]
+    [Description("The fixture part's PLM id.")]
+    public string PartPlmId { get; set; } = "";
+
+    [Description("The fixture assembly's PLM id; its export is measured when given.")]
+    public string? AssemblyPlmId { get; set; }
+
+    [Description("The fixture bookmark's id; its download is measured when given.")]
+    public string? BookmarkId { get; set; }
+
+    [Required]
+    [Description("A folder that does not exist yet, under the live scratch directory, for what the probe writes.")]
+    public string Target { get; set; } = "";
+}
+
+[Description("What the probe measured.")]
+public sealed class DiagPlatformProbeResult
+{
+    [Required]
+    [Description("Each step in the order it ran.")]
+    public List<PlatformProbeStep> Steps { get; set; } = new List<PlatformProbeStep>();
+
+    [Description("The fixture part, opened read-only by its PLM id; absent when it did not open.")]
+    public DocumentInfo? Opened { get; set; }
+}
+
+[Description("One measurement.")]
+public sealed class PlatformProbeStep
+{
+    [Required]
+    [Description("What was measured.")]
+    public string Name { get; set; } = "";
+
+    [Description("True when it ran without an error.")]
+    public bool Ok { get; set; }
+
+    [Description("What it gave, as text (cut at 4000 characters).")]
+    public string? Value { get; set; }
+
+    [Description("The error, starting with its code or exception type.")]
+    public string? Error { get; set; }
+
+    [Description("How long it took.")]
+    public long Ms { get; set; }
+}

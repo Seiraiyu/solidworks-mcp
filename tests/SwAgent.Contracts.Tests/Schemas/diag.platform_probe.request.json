@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "description": "Measures the 3DEXPERIENCE PLM Services add-in's API on fixture items, one step at a time (design 1124, Measuring the bridge). Opens the fixture part read-only and writes only under the given new folder. Diagnostics only.",
+  "properties": {
+    "part_plm_id": {
+      "type": "string",
+      "description": "The fixture part's PLM id."
+    },
+    "assembly_plm_id": {
+      "type": "string",
+      "description": "The fixture assembly's PLM id; its export is measured when given."
+    },
+    "bookmark_id": {
+      "type": "string",
+      "description": "The fixture bookmark's id; its download is measured when given."
+    },
+    "target": {
+      "type": "string",
+      "description": "A folder that does not exist yet, under the live scratch directory, for what the probe writes."
+    }
+  },
+  "required": [
+    "part_plm_id",
+    "target"
+  ],
+  "additionalProperties": false
+}
