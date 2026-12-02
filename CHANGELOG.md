@@ -220,7 +220,8 @@ tools and their parameters.
 - `sw_weldment_cut_list` reads a part's cut list; `sw_property_list`, `sw_property_set` and `sw_property_delete` take
   `cut_list_item` for an item's properties.
 - Not offered yet, because SOLIDWORKS 2027 does not take them through its API: a member's corner gap, mirror and
-  alignment (#86), a trim's weld gap (#87), chamfered end caps (#88), and polygonal or chamfered gussets (#89).
+  alignment, or several groups of segments in one call (#86: a second group is refused; make it with its own call),
+  a trim's weld gap (#87), chamfered end caps (#88), and polygonal or chamfered gussets (#89).
 - The add-in and swmcp speak protocol 38.
 
 ## 0.5.0 (2026-11-28)

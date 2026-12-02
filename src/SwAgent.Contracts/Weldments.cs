@@ -98,11 +98,11 @@ public sealed class WeldmentProfilesResult
     public List<WeldmentProfileType> Types { get; set; } = new List<WeldmentProfileType>();
 }
 
-[Description("One run of segments a structural member follows.")]
+[Description("The run of segments a structural member follows.")]
 public sealed class StructuralMemberGroup
 {
     [Required]
-    [Description("The segments: references (sketch.create, sketch.create_3d, sketch.read) to straight lines of 2D or 3D sketches, at least one, each in one group only. SOLIDWORKS needs a group's segments to be parallel or to join end to end.")]
+    [Description("The segments: references (sketch.create, sketch.create_3d, sketch.read) to straight lines of 2D or 3D sketches, at least one, each once. SOLIDWORKS needs them to be parallel or to join end to end.")]
     public List<string> Segments { get; set; } = new List<string>();
 }
 
@@ -151,7 +151,7 @@ public sealed class WeldmentResult : IModelChangeResult
 }
 
 [Operation("weldment.structural_member", typeof(WeldmentResult))]
-[Description("Makes structural members of one profile from SOLIDWORKS' weldment profile library (weldment.profiles lists them) along straight segments of 2D or 3D sketches, one group per run of segments, and makes the part a weldment when it is not. Lengths in mm, angles in degrees. corner trims or extends members where segments meet: end_miter, end_butt1 or end_butt2; without it they overlap. rotation_deg turns the profile about its segment. A gap at the corners, a mirrored profile and an alignment are not offered: SOLIDWORKS 2027 takes none of them through its API (issue #86). Checked: the feature exists as a structural member and reads back with the profile, size, corner treatment and rotation asked; one new solid body per segment, each the profile's area × its length: between area × its shortest and area × its longest straight edge along its segment, to 1e-4 relative (exact where those are the same), or for a round profile area × its segment's length as the corner treatment changes it; each free end of a segment in its member's box and each shared corner in the box of one of the two members there, to 1e-6 mm; every member in a cut-list item; the part's other bodies unchanged. Otherwise the feature (and the Weldment feature it added) is deleted and the part is as it was (rolled back). A standard, type or size the profile folders do not hold is refused with the nearest names. Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
+[Description("Makes structural members of one profile from SOLIDWORKS' weldment profile library (weldment.profiles lists them) along one group of straight segments of 2D or 3D sketches, and makes the part a weldment when it is not. Lengths in mm, angles in degrees. corner trims or extends members where segments meet: end_miter, end_butt1 or end_butt2; without it they overlap. rotation_deg turns the profile about its segment. A gap at the corners, a mirrored profile and an alignment are not offered: SOLIDWORKS 2027 takes none of them through its API (issue #86); nor are several groups in one call, so a second group is refused with invalid_argument: make each group with its own call. Checked: the feature exists as a structural member and reads back with the profile, size, corner treatment and rotation asked; one new solid body per segment, each the profile's area × its length: between area × its shortest and area × its longest straight edge along its segment, to 1e-4 relative (exact where those are the same), or for a round profile area × its segment's length as the corner treatment changes it; each free end of a segment in its member's box and each shared corner in the box of one of the two members there, to 1e-6 mm; every member in a cut-list item; the part's other bodies unchanged. Otherwise the feature (and the Weldment feature it added) is deleted and the part is as it was (rolled back). A standard, type or size the profile folders do not hold is refused with the nearest names. Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
 public sealed class WeldmentStructuralMemberRequest
 {
     [Description("The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
@@ -170,7 +170,7 @@ public sealed class WeldmentStructuralMemberRequest
     public string Size { get; set; } = "";
 
     [Required]
-    [Description("The groups of segments, at least one.")]
+    [Description("The group of segments: exactly one. A second is refused (SOLIDWORKS 2027 makes one group per call through its API, issue #86); make it with its own call.")]
     public List<StructuralMemberGroup> Groups { get; set; } = new List<StructuralMemberGroup>();
 
     [Description("end_miter, end_butt1 or end_butt2: where two segments meet, the members are mitred, or one runs through and the other stops (butt1 and butt2 swap which). None when absent: the members overlap.")]

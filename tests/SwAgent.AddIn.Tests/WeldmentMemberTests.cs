@@ -70,6 +70,35 @@ public class WeldmentMemberTests : WeldmentTestBase
         Assert.DoesNotContain(doc.Features(), f => f.Name == "Weldment" || f.Name.StartsWith("Structural"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_member_not_made_on_a_new_part_is_not_made_and_leaves_no_weldment(bool returnsWeldment)
+    {
+        var doc = Frame(out var segments);
+        if (returnsWeldment) doc.MemberReturnsWeldment = true;
+        else doc.MemberNotMade = true;
+        var e = Fails(() => Member(Tube(segments)));
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.StartsWith("SOLIDWORKS made no structural member", e.Message);
+        Assert.False(doc.IsWeldment());
+        Assert.DoesNotContain(doc.Features(), f => f.Name == "Weldment" || f.Name.StartsWith("Structural"));
+        Assert.Empty(doc.ListBodies());
+    }
+
+    [Fact]
+    public void More_than_one_group_is_refused_and_nothing_is_made()
+    {
+        var doc = Frame(out var segments);
+        var request = Tube(segments.Take(2));
+        request.Groups.Add(new StructuralMemberGroup { Segments = new List<string> { segments[2] } });
+        var e = Fails(() => Member(request));
+        Assert.Equal((ErrorCode.InvalidArgument, "groups"), (e.Code, Field(e)));
+        Assert.Contains("one group", e.Message);
+        Assert.Empty(doc.StructuralMembers);
+        Assert.False(doc.IsWeldment());
+    }
+
     [Fact]
     public void A_member_missing_for_a_segment_is_rolled_back()
     {

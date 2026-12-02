@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
+using SwAgent.AddIn.Operations;
 using SwAgent.Contracts;
 
 namespace SwAgent.AddIn;
@@ -52,14 +53,16 @@ internal sealed partial class SolidWorksDocument
     /// Measured: InsertStructuralWeldment5, 4 and 3 with groups (plain or DispatchWrapper arrays, the segments selected or
     /// not, protrusion allowed or not, the Weldment feature there or not) made nothing (#86). A mitred L of ISO 40 x 40 x 4
     /// was 53479.657 and 42784.393 mm³ (534.796 mm² × 100 and 80 mm); butt1 with a 30° rotation read back both. The
-    /// member is named for its profile ("Square tube 40 X 40 X 4(1)") and its bodies "…(1)[1]", "…(1)[2]".
+    /// member is named for its profile ("Square tube 40 X 40 X 4(1)") and its bodies "…(1)[1]", "…(1)[2]". The one group
+    /// the operation allows is selected as it is (InsertStructuralWeldment2 knows no groups). Only a structural member is
+    /// returned: when the call makes none, MakeSurface's newest new feature is the Weldment feature added here, which is not it.
     /// </summary>
     public object? StructuralMember(StructuralMemberSpec s) => MakeSurface(() =>
     {
         if (!IsWeldment()) Doc.FeatureManager.InsertWeldmentFeature();
         Doc.ClearSelection2(true);
         int i = 0;
-        foreach (var segment in s.Groups.SelectMany(g => g)) Pick(segment, append: i++ > 0, mark: MemberSegmentMark);
+        foreach (var segment in s.Groups.Single()) Pick(segment, append: i++ > 0, mark: MemberSegmentMark);
     }, () =>
     {
         var made = Doc.FeatureManager.InsertStructuralWeldment2(s.ProfilePath, s.Corner == null ? 0 : EndCondition(s.Corner.Value), s.RotationDeg * Math.PI / 180, false);
@@ -71,7 +74,7 @@ internal sealed partial class SolidWorksDocument
             feature.ModifyDefinition(data, (ModelDoc2)Doc, null);
         }
         return made;
-    });
+    }) is IFeature member && member.GetTypeName2() == WeldmentFacts.MemberType ? member : null;
 
     static int EndCondition(CornerTreatment c) => c switch
     {

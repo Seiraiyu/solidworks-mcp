@@ -314,6 +314,8 @@ public sealed class WeldmentStructuralMemberOperation : WeldmentOperation<Weldme
         var groups = r.Groups ?? new List<StructuralMemberGroup>();
         if (groups.Count == 0 || groups.Any(g => g?.Segments == null || g.Segments.Count == 0))
             throw FeatureFacts.Invalid("groups", "groups: give at least one group, each with at least one segment");
+        if (groups.Count > 1)
+            throw FeatureFacts.Invalid("groups", $"groups: give one group per call, not {groups.Count}; SOLIDWORKS 2027 makes a member of one group only through its API (issue #86), so make each group with its own call");
         double rotation = r.RotationDeg ?? 0;
         if (double.IsNaN(rotation) || Math.Abs(rotation) >= 360) throw FeatureFacts.Invalid("rotation_deg", $"rotation_deg must be more than -360 and less than 360 degrees, not {rotation}");
         var references = Services.References;
@@ -347,9 +349,12 @@ public sealed class WeldmentStructuralMemberOperation : WeldmentOperation<Weldme
         spec.Configuration = _profile.Configuration;
         var before = new HashSet<string>(doc.Features().Select(f => f.Name), StringComparer.Ordinal);
         var made = doc.StructuralMember(spec);
+        // Only a structural member is what was made: anything else (the Weldment feature the call added) is recorded
+        // with the rest, so the rollback deletes it, and the answer is that SOLIDWORKS made nothing.
+        if (made != null && doc.Features().FirstOrDefault(f => f.Name == doc.Describe(made).Name)?.Type != WeldmentFacts.MemberType) made = null;
         WeldmentFacts.RecordAdded(doc, tx, before, made);
         return made ?? throw FeatureFacts.NotMade(doc, What, $"of {_profile.Standard} {_profile.Type} {_profile.Size}",
-            "check that each group's segments are parallel or join end to end, and that no segment is in a member already");
+            "check that the segments are parallel or join end to end, and that no segment is in a member already");
     }
 
     /// <summary>Each segment's ends: free, or (with a corner treatment) mitred or butted where another segment's end meets it.</summary>

@@ -42,6 +42,12 @@ sealed partial class FakeDocument
     /// <summary>Added to every member's volume, mm³.</summary>
     public double MemberVolumeError { get; set; }
 
+    /// <summary>SOLIDWORKS adds the Weldment feature (when the part is not a weldment) and then makes no member: the call returns null.</summary>
+    public bool MemberNotMade { get; set; }
+
+    /// <summary>As <see cref="MemberNotMade"/>, but the call returns the Weldment feature it added (as MakeSurface's newest-feature fallback did).</summary>
+    public bool MemberReturnsWeldment { get; set; }
+
     /// <summary>A member makes no body for its first segment.</summary>
     public bool MemberSkipsOne { get; set; }
 
@@ -86,12 +92,14 @@ sealed partial class FakeDocument
         StructuralMembers.Add(spec);
         Refusing("a structural member");
         if (FeatureRefuses) return null;
+        FakeEntity? weldment = null;
         if (!Weldment)
         {
-            var weldment = AddFeature("Weldment", "Weldment");
+            weldment = AddFeature("Weldment", "Weldment");
             Weldment = true;
             Undo(weldment, () => Weldment = false);
         }
+        if (MemberNotMade || MemberReturnsWeldment) return MemberReturnsWeldment ? weldment : null;
         var lines = spec.Groups.SelectMany(g => g).Select(s => CurvesOf(s).Single()).Skip(MemberSkipsOne ? 1 : 0).ToList();
         var feature = Replacing("Structural Member", WeldmentFacts.MemberType, 1, name =>
         {
