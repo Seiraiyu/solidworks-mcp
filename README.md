@@ -31,6 +31,7 @@ It offers these tools:
 - Exploded views: `sw_explode_create` makes a whole exploded view in one call, each step checked where it moved its components; `sw_explode_list`, `sw_explode_show` (explode or collapse) and `sw_explode_delete` (which empties a view: see **Assemblies** for what SOLIDWORKS allows).
 - `sw_export_assembly` writes a copy of an assembly as STEP, Parasolid, STL (one file) or 3MF.
 - Drawings: `sw_drawing_read` reads a drawing as a drafter does; `sw_sheet_add`, `sw_sheet_set`, `sw_sheet_activate` and `sw_sheet_delete` manage its sheets; `sw_view_create`, `sw_view_project`, `sw_view_section`, `sw_view_detail`, `sw_view_flat_pattern`, `sw_view_set` and `sw_view_delete` place and change views, and `sw_view_entities` lists what a view shows; `sw_annotation_import`, `sw_annotation_dimension`, `sw_annotation_note`, `sw_annotation_centre_marks`, `sw_annotation_centre_lines`, `sw_annotation_datum`, `sw_annotation_gtol`, `sw_annotation_balloons`, `sw_annotation_list`, `sw_annotation_set` and `sw_annotation_delete` annotate it; `sw_table_bom`, `sw_table_read` and `sw_table_delete` make and read bills of materials; `sw_drawing_properties` fills the title block through the drawing's custom properties; and `sw_export_drawing` writes its sheets as PDF, DXF or DWG. See **Drawings**.
+- `sw_document_screenshot` takes a PNG picture of a part, an assembly or a drawing sheet and returns it to the agent as an image, so it can see what it built. See **Screenshots**.
 - `sw_api_call`, the escape hatch, calls any member of SOLIDWORKS' API the other tools do not cover yet. It can be turned off (see **The escape hatch**).
 
 There is one tool per add-in operation, named `sw_` and the operation with underscores (`document.save_as` is `sw_document_save_as`).
@@ -157,6 +158,18 @@ The options are SOLIDWORKS preferences (Tools > Options > Export). The add-in se
 `sw_export_drawing` writes a drawing's sheets: every sheet, or the ones named in `sheets` (by reference or name), in the drawing's order. PDF is one file with a page per sheet. DXF and DWG are one file per sheet: the path itself for one sheet, and for several `<name>-<sheet>.dxf` (or `.dwg`) beside it, each sheet shown in turn and the sheet you had shown put back. A drawing never saved is refused before SOLIDWORKS is asked (`invalid_argument`). For the call it sets: no PDF viewer opened after saving; for DXF and DWG, the shown sheet only, at sheet scale (not 1:1 model scale), views as plain entities (not blocks), no mapping file and no hidden-layer warning; all put back afterwards, through the same journal. Each file is then checked on disk: a PDF must start `%PDF-` and have one page per sheet, each its sheet's size within 0.1 mm (turned or not); a DXF's entities must lie on the sheet (within 0.1 mm), and the largest view's drawn extents, as `sw_drawing_read` gives them, must be found among them within 0.01 mm; a DWG must start with its `AC10xx` version and be at least 1 KB. The drawing's sheets, views, annotations and tables are measured before and after and must be unchanged, and no model it shows may be marked as changed. When the export marks a saved drawing as having unsaved changes, the result says `marked_dirty: true` and the drawing is not saved behind you. A part or assembly given to `sw_export_drawing`, or a drawing given to `sw_export_part`, `sw_export_assembly` or `sw_export_flat_pattern`, answers `wrong_document_type` naming the tool to use.
 
 The file is then checked on disk. It must have been written by this call and not be empty, and it must start with its format's header: `ISO-10303-21;` with the schema asked for (STEP), the Parasolid transmit header, a binary STL whose size matches its triangle count, or a 3MF zip holding `3D/3dmodel.model`. The part's path and unsaved-changes flag must also be unchanged. Otherwise the call answers `verification_failed`, naming the check.
+
+### Screenshots
+
+`sw_document_screenshot` takes SOLIDWORKS' own picture of a document (`SaveBMP`), writes it as PNG, and returns it in the tool's result as an image (`image/png`) beside the JSON, so the agent looks at it directly. With `inline: false` only the path comes back, for a picture meant for a report; a picture over 4 MB is named instead of returned.
+
+- A part or an assembly is shown from `orientation` (`front`, `back`, `left`, `right`, `top`, `bottom`, `isometric`, `dimetric`, `trimetric`, a named view the model has, or `current` for the view you have), in `display` (`shaded`, `shaded_with_edges`, `hidden_lines_removed`, `hidden_lines_visible`, `wireframe`), zoomed to fit. The defaults are isometric, shaded with edges and zoomed; with `current` your view and display are kept and nothing is zoomed unless asked.
+- A drawing shows `sheet` (your shown sheet by default), zoomed to fit. `orientation`, `display` and `highlight` are refused for a drawing, and `sheet` for a model.
+- `highlight` selects faces, edges, features or components (references or names) for the picture, so they show in SOLIDWORKS' selection colour: a quick way to see which entity a reference names.
+- `width_px` and `height_px` are 64 to 4096 pixels; the default is 1280 x 960.
+- `path` is a `.png` in an existing folder (replaced only with `overwrite: true`). Without it, the picture goes to `%LOCALAPPDATA%\solidworks-mcp\screenshots\<title>-<utc time>.png`; that folder keeps its newest 200 pictures.
+
+The document is made active for the picture. Afterwards the view (orientation, zoom and position), the display style, the sheet shown, your selection and the active document are put back, and read back to prove it; nothing is saved. The picture is checked on disk: a PNG of the size asked, written by this call, and not blank: enough of its pixels must differ from the background (read down the picture's left edge, so SOLIDWORKS' gradient background counts as background), and, zoomed to fit, they must span enough of it. A blank picture answers `verification_failed` (`picture_blank`) and is left for you to look at. A minimised SOLIDWORKS draws nothing, so the call is refused until its window is restored; the add-in never moves, restores or resizes SOLIDWORKS' window. While you are editing a sketch or have a command open, the call waits (`busy`, `user_editing`), because it changes the view and the selection.
 
 ### The escape hatch
 
@@ -330,6 +343,7 @@ In your running SOLIDWORKS, an agent can:
 - make sheet-metal parts with flanges, hems and bends, change their thickness, radius and allowance, flatten them, cut across bends, and write their flat patterns as DXF or DWG checked against the flat size;
 - make drawings of parts and assemblies: sheets, model, projected, section, detail and flat-pattern views, exploded assembly views, dimensions, notes, centre marks and lines, datums and tolerance frames, bills of materials and balloons, and the drawing's custom properties (see **Drawings**);
 - export drawings as PDF, DXF and DWG, each file checked on disk;
+- see a part, an assembly or a drawing sheet as a picture, with chosen entities highlighted (`sw_document_screenshot`);
 - see what you have selected;
 - reach the rest of SOLIDWORKS' API through `sw_api_call`.
 
@@ -482,5 +496,17 @@ Remove-Item env:SWMCP_LIVE
 Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-drawings-suite\report.md`.
 
 Its case 40 is the make-a-drawing scenario. It plays `tests/SwAgent.Live.Tests/Scenarios/drawing.transcript.json` through the MCP server's own tools: the block and a Ø10 x 30 mm pin, sketched, extruded and assembled with an exploded view; a drawing with the block's front, top and right views and section A, its dimensions imported, its width and the hole's diameter dimensioned, datum A and a position tolerance of Ø0.1 to A; an Assembly sheet with the assembly exploded, a bill of materials and balloons; then the drawing saved and written as PDF. The width must read 60.000 mm, the diameter 10.000 mm, the bill two rows, and the PDF two A3 pages. The calls and their answers are kept in the run's `drawing-transcript.jsonl`.
+
+#### Model I/O suite
+
+`ModelIoSuite` makes the same 60 x 40 x 20 mm block with its Ø10 mm hole, an assembly of two of them and an A3 drawing of the block, and pictures each with `sw_document_screenshot`: the block isometric into the screenshots folder, front in wireframe at 400 x 300 to a path (refused a second time without `overwrite`), from your current view, with the hole's cut highlighted (the selection must come back empty), the assembly, and the drawing's sheet while the block stays the active document. Every PNG is read back by the suite as well as by the add-in. Case 8 calls the tool through the MCP server and expects an `image/png` block holding the file's bytes. Case 9 reports the smallest share of non-background pixels and the smallest span seen, which is what `PictureFile`'s blank thresholds are set below. It never ends SOLIDWORKS, and stops if any document it did not create is open:
+
+```powershell
+$env:SWMCP_LIVE = "1"
+dotnet test tests/SwAgent.Live.Tests -c Release --filter "FullyQualifiedName~SwAgent.Live.Tests.ModelIoSuite"
+Remove-Item env:SWMCP_LIVE
+```
+
+Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-model-io-suite\report.md`.
 
 The canary, `Canary`, checks that a sketch call made through COM from outside SOLIDWORKS still crashes it. It is expected to crash SOLIDWORKS. It crashed SOLIDWORKS 2027 SP0 as it did 2026 SP4 (7.C). It never runs by default: it needs `SWMCP_CANARY=1` as well, and is run on its own with `--filter "FullyQualifiedName~Canary"`, after a SOLIDWORKS update.
