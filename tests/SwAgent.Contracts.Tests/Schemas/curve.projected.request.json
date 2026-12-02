@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "description": "Projects a sketch onto faces (onto_faces), or onto another sketch (onto_sketch: the curve where the two sketches, each pulled along its own normal, meet). A curve is a feature: feature.sweep takes it as a path or guide, feature.loft as a guide. Checked: the feature exists as a projected curve, rebuilds without error and has length; onto faces, every point sampled along it lies on one of the faces to 1e-6 mm; onto a sketch, every point lies over both sketches seen along each one's normal (to 1e-6 mm for lines, arcs and circles, 0.01 mm for other curves); and the part's volume is unchanged. Otherwise the curve is deleted and the part is as it was (rolled back); the sketches stay. Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "sketch": {
+      "type": "string",
+      "description": "The 2D sketch to project: its name or reference."
+    },
+    "onto_faces": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The faces to project onto: their references (model.find kind face). Give this or onto_sketch."
+    },
+    "onto_sketch": {
+      "type": "string",
+      "description": "Another 2D sketch, on a plane not parallel to the first: its name or reference. Give this or onto_faces."
+    },
+    "reverse": {
+      "type": "boolean",
+      "description": "Onto faces: project against the sketch's normal instead of along it. Default false."
+    }
+  },
+  "required": [
+    "sketch"
+  ],
+  "additionalProperties": false
+}

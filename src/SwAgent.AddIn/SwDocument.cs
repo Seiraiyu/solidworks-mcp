@@ -340,6 +340,33 @@ public interface ISwDocument
     /// <summary>A Delete/Keep Body feature; null when SOLIDWORKS made none.</summary>
     object? DeleteBodies(System.Collections.Generic.IReadOnlyList<object> bodies, bool keep);
 
+    /// <summary>A helix or spiral on a 2D sketch holding one circle (design 1135, Curves; plan 11.C); the new feature, or null when SOLIDWORKS made none.</summary>
+    object? Helix(object sketch, HelixSpec spec);
+
+    /// <summary>A curve through points in the part, mm, in order (closed: back to the first); the new feature, or null when SOLIDWORKS made none.</summary>
+    object? CurveThroughPoints(System.Collections.Generic.IReadOnlyList<Point3> points, bool closed);
+
+    /// <summary>A sketch projected onto faces, or (faces empty) onto another sketch; the new feature, or null when SOLIDWORKS made none.</summary>
+    object? ProjectedCurve(object sketch, System.Collections.Generic.IReadOnlyList<object> faces, object? ontoSketch, bool reverse);
+
+    /// <summary>Edges, sketch segments and curve features joined into one curve; the new feature, or null when SOLIDWORKS made none.</summary>
+    object? CompositeCurve(System.Collections.Generic.IReadOnlyList<object> entities);
+
+    /// <summary>
+    /// The edges a curve feature is (a helix, projected, composite or through-points curve: SOLIDWORKS' IReferenceCurve),
+    /// in its order; empty for any feature that is not a curve. <see cref="CurvesOf"/> measures each.
+    /// </summary>
+    System.Collections.Generic.IReadOnlyList<object> CurveEdges(object feature);
+
+    /// <summary>The cylinder a circular edge bounds (its diameter, and whether it is a hole or a shaft), for a cosmetic thread; null when the edge is not a circle on a cylindrical face.</summary>
+    ThreadSite? ThreadSiteOf(object edge);
+
+    /// <summary>A cosmetic thread; the new feature, or null when SOLIDWORKS made none.</summary>
+    object? CosmeticThread(CosmeticThreadSpec spec);
+
+    /// <summary>What a cosmetic thread's definition reads back (ICosmeticThreadFeatureData); null when the feature is not one.</summary>
+    CosmeticThreadFacts? ReadCosmeticThread(object feature);
+
     /// <summary>
     /// Every equation and global variable in the equation manager's order (IEquationMgr), each read in the active
     /// configuration, with the document's length unit, the equation manager's angle unit, and the external file the
@@ -684,4 +711,36 @@ public sealed class AppearanceSubject
 
     /// <summary>The feature, face or component; null for the document, and for a body, which is found by name when it is read or written.</summary>
     public object? Entity { get; }
+}
+
+/// <summary>The cylinder a circular edge bounds: its diameter, mm, and whether it is a hole (material outside it) or a shaft.</summary>
+public sealed class ThreadSite
+{
+    public ThreadSite(double diameterMm, bool hole)
+    {
+        DiameterMm = diameterMm;
+        Hole = hole;
+    }
+
+    public double DiameterMm { get; }
+    public bool Hole { get; }
+}
+
+/// <summary>A cosmetic thread as its definition reads back: standard (null for none), size, end, depth and diameter, mm.</summary>
+public sealed class CosmeticThreadFacts
+{
+    public CosmeticThreadFacts(HoleStandard? standard, string? size, ThreadEnd end, double depthMm, double diameterMm)
+    {
+        Standard = standard;
+        Size = size;
+        End = end;
+        DepthMm = depthMm;
+        DiameterMm = diameterMm;
+    }
+
+    public HoleStandard? Standard { get; }
+    public string? Size { get; }
+    public ThreadEnd End { get; }
+    public double DepthMm { get; }
+    public double DiameterMm { get; }
 }

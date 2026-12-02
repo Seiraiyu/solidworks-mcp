@@ -105,10 +105,10 @@ public sealed class SweepSpec
 {
     public bool Cut { get; set; }
 
-    /// <summary>A sketch, or a model edge.</summary>
+    /// <summary>A sketch, a curve feature, or a model edge.</summary>
     public object Path { get; set; } = new object();
 
-    /// <summary>Guide curve sketches, in order.</summary>
+    /// <summary>Guide sketches or curve features, in order.</summary>
     public System.Collections.Generic.List<object> Guides { get; } = new System.Collections.Generic.List<object>();
 
     public bool Merge { get; set; } = true;
@@ -122,6 +122,8 @@ public sealed class LoftSpec
 {
     public bool Cut { get; set; }
     public System.Collections.Generic.List<object> Profiles { get; } = new System.Collections.Generic.List<object>();
+
+    /// <summary>Guide sketches or curve features, in order.</summary>
     public System.Collections.Generic.List<object> Guides { get; } = new System.Collections.Generic.List<object>();
     public bool Merge { get; set; } = true;
 
@@ -228,4 +230,47 @@ public sealed class MirrorSpec
     public bool Body { get; set; }
 
     public object Plane { get; set; } = new object();
+}
+
+/// <summary>A helix or spiral as ISwDocument.Helix makes it: every number resolved (the mode's two given, the third worked out), mm and degrees.</summary>
+public sealed class HelixSpec
+{
+    public HelixMode Mode { get; set; }
+    public double PitchMm { get; set; }
+    public double Revolutions { get; set; }
+
+    /// <summary>0 for a spiral.</summary>
+    public double HeightMm { get; set; }
+
+    public double StartAngleDeg { get; set; }
+    public bool Clockwise { get; set; }
+
+    /// <summary>0 for no taper.</summary>
+    public double TaperDeg { get; set; }
+
+    public bool TaperOutward { get; set; }
+    public bool Reverse { get; set; }
+}
+
+/// <summary>A cosmetic thread as ISwDocument.CosmeticThread makes it: the edge resolved, mm.</summary>
+public sealed class CosmeticThreadSpec
+{
+    public object Edge { get; set; } = new object();
+
+    /// <summary>A hole's (internal) thread, or a shaft's.</summary>
+    public bool Hole { get; set; }
+
+    /// <summary>Null for a thread given by its diameter.</summary>
+    public HoleStandard? Standard { get; set; }
+
+    /// <summary>As MetricThreads writes it (M8x1.25); null for a thread given by its diameter.</summary>
+    public string? Size { get; set; }
+
+    /// <summary>The thread's other diameter: the major for a hole, the minor for a shaft.</summary>
+    public double DiameterMm { get; set; }
+
+    public ThreadEnd End { get; set; }
+
+    /// <summary>For blind; 0 otherwise.</summary>
+    public double DepthMm { get; set; }
 }

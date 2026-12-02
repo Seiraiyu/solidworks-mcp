@@ -44,6 +44,7 @@ public static class OperationFamilies
         ["equation"] = TimeSpan.FromSeconds(60),
         ["appearance"] = TimeSpan.FromSeconds(30),
         ["file"] = TimeSpan.FromSeconds(120),
+        ["curve"] = TimeSpan.FromSeconds(60),
     };
 
     public static bool TryGetDefault(string family, out TimeSpan deadline) => Defaults.TryGetValue(family, out deadline);

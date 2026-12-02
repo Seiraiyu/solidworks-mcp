@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "description": "Makes a curve through points in the part's space, in order (SOLIDWORKS' Curve Through XYZ Points). A curve is a feature: feature.sweep takes it as a path or guide, feature.loft as a guide. Points in mm. Checked: the feature exists and rebuilds without error, every point lies on the curve to 1e-6 mm, its ends are the first and last points (closed: its ends meet), and the part's volume is unchanged. Otherwise the curve is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "points": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A point in the part's model space, in millimetres.",
+        "properties": {
+          "x": {
+            "type": "number",
+            "description": "X, mm."
+          },
+          "y": {
+            "type": "number",
+            "description": "Y, mm."
+          },
+          "z": {
+            "type": "number",
+            "description": "Z, mm."
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The points, mm in the part, in the order the curve passes through them: at least two (three for a closed curve), no two the same."
+    },
+    "closed": {
+      "type": "boolean",
+      "description": "Close the curve back to the first point. Default false."
+    }
+  },
+  "required": [
+    "points"
+  ],
+  "additionalProperties": false
+}

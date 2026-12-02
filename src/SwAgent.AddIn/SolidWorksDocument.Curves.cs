@@ -29,7 +29,13 @@ internal sealed partial class SolidWorksDocument
         return (outer.GetEdges() as object[] ?? new object[0]).OfType<IEdge>();
     }
 
-    /// <summary>The edge's curve between its own parameters: a circle's parametrisation turns counterclockwise about its axis, so the arc runs that way from the first point to the last.</summary>
+    /// <summary>
+    /// The edge's curve between its own parameters: a circle's parametrisation turns counterclockwise about its axis, so
+    /// the arc runs that way from the first point to the last. Its ends are the edge's own (GetCurveParams3's StartPoint
+    /// and EndPoint): plan 11.C's live run measured Evaluate2 on a line whose parameters run negative 20 mm off the edge
+    /// (a block's left-top edge, u -0.02 to 0, evaluated to (0, 40, 10) and (0, 20, 10) for an edge from (0, 20, 10) to
+    /// (0, 0, 10)), while StartPoint and EndPoint were right.
+    /// </summary>
     static ModelCurve EdgeCurve(IEdge edge)
     {
         var curve = (ICurve)edge.GetCurve();
@@ -40,7 +46,12 @@ internal sealed partial class SolidWorksDocument
             var p = (double[])curve.Evaluate2(u, 0);
             return new Point3(p[0] * Mm, p[1] * Mm, p[2] * Mm);
         }
-        Point3 start = At(u0), end = At(u1);
+        Point3 Model(object point)
+        {
+            var p = (double[])point;
+            return new Point3(p[0] * Mm, p[1] * Mm, p[2] * Mm);
+        }
+        Point3 start = Model(span.StartPoint), end = Model(span.EndPoint);
         if (curve.IsLine()) return ModelCurve.Line(start, end);
         double length = curve.GetLength3(u0, u1) * Mm;
         if (curve.IsCircle())

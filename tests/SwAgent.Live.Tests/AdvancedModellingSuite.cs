@@ -20,7 +20,7 @@ public sealed class AdvancedModellingSuiteRun : LiveRun
 
 /// <summary>
 /// The advanced-modelling live suite (design 1135, Testing; plan 11.A covers bodies, cases 1 to 12 without 8 (body.split, deferred), and the closing case
-/// 100; plan 11.B 3D sketches, converts and offsets, cases 13 to 19; plans 11.C to 11.F add their cases between them). Every case drives seiraiyu2's SOLIDWORKS through
+/// 100; plan 11.B 3D sketches, converts and offsets, cases 13 to 19; plan 11.C curves and cosmetic threads, cases 20 to 28 without 25 (curve.split_line, out: #73); plans 11.D to 11.F add theirs between them). Every case drives seiraiyu2's SOLIDWORKS through
 /// SwAgent.Client exactly as swmcp serve does, in [Step] order, and checks values exactly. Its part has two 20 mm cubes
 /// overlapping by 10 mm: A from x 0 to 20 (the scratch block), B from x 10 to 30. Every change a case makes is deleted
 /// again before the next, so each starts from the two cubes. Skipped unless SWMCP_LIVE=1.
@@ -439,6 +439,153 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
         Assert.Contains(made.Checks!, c => c.StartsWith(FormattableString.Invariant($"c: 1 segments, {source.LengthMm:0.######} mm")));
         var read = await Call<SketchReadRequest, SketchReadResult>(new SketchReadRequest { Document = _block, Sketch = "copied" });
         return $"{source.Name} ({source.LengthMm:0.###} mm) -> {string.Join("; ", made.Checks!)}; relations {string.Join(", ", read.Relations.Select(r => r.Type))}";
+    });
+
+    /// <summary>The part for the curve and thread cases (20 on): a 40 × 20 × 10 block; and its helix.</summary>
+    static string? _curves;
+    static string? _helix;
+
+    async Task<string> FindOne(TopologyKind kind, Point3 near, GeometryType? geometry = null)
+    {
+        var found = await Call<ModelFindRequest, ModelFindResult>(new ModelFindRequest { Document = _curves, Kind = kind, Near = near, MaxDistanceMm = 0.01, Geometry = geometry, Limit = 1 });
+        return found.Entities.Single().Reference!;
+    }
+
+    async Task<int> TreeCount() => (await Call<ModelTreeRequest, ModelTreeResult>(new ModelTreeRequest { Document = _curves })).Features.Count;
+
+    [SkippableFact, Step(20)]
+    public Task A_helix_is_as_long_as_its_turns() => _run.CaseAsync(20, "a helix on a 10 mm circle, pitch 5 mm, 4 revolutions: 4 × √((20π)² + 25) mm long", async () =>
+    {
+        await _run.RequireOnlyOwnDocumentsAsync();
+        var block = await Call<DiagScratchBlockRequest, DocumentInfo>(new DiagScratchBlockRequest { Path = New("curves", ".SLDPRT"), XMm = 40, YMm = 20, ZMm = 10 });
+        _curves = block.Path!;
+        var coil = await Call<SketchCreateRequest, SketchCreateResult>(new SketchCreateRequest
+        {
+            Document = _curves, On = "front", Name = "coil",
+            Circles = new List<SketchCircle> { new SketchCircle { Id = "c", Center = new Point2(-30, 10), RadiusMm = 10 } },
+        });
+        var helix = await Call<CurveHelixRequest, FeatureResult>(new CurveHelixRequest { Document = _curves, Sketch = coil.Sketch.Name, PitchMm = 5, Revolutions = 4 });
+        double expected = 4 * Math.Sqrt(Math.Pow(20 * Math.PI, 2) + 25);
+        Assert.Contains(helix.Checks, c => c.EndsWith(FormattableString.Invariant($"= {expected:0.######} mm")));
+        Assert.Equal(helix.Change.VolumeBeforeMm3, helix.Change.VolumeAfterMm3);
+        _helix = helix.Feature.Name;
+        return $"{helix.Feature.Name}: {string.Join("; ", helix.Checks)}";
+    });
+
+    [SkippableFact, Step(21)]
+    public Task A_circle_swept_along_the_helix_is_a_spring() => _run.CaseAsync(21, "a 1 mm circle swept along the helix: a spring of π × 0.5² × 2π × 10 × 4 mm³", async () =>
+    {
+        Skip.If(_helix == null, "case 20 made no helix");
+        // The helix starts at (-20, 10, 0), as plan 11.C's diagnostic pass measured; its profile goes on the plane through its axis and start,
+        // 10 mm from top, where the sketch's x is x and its y is -z.
+        var plane = await Call<RefgeomPlaneRequest, FeatureResult>(new RefgeomPlaneRequest { Document = _curves, Mode = PlaneMode.Offset, From = "top", DistanceMm = 10 });
+        var wire = await Call<SketchCreateRequest, SketchCreateResult>(new SketchCreateRequest
+        {
+            Document = _curves, On = plane.Feature.Name!, Name = "wire",
+            Circles = new List<SketchCircle> { new SketchCircle { Id = "w", Center = new Point2(-20, 0), RadiusMm = 0.5 } },
+        });
+        var spring = await Call<FeatureSweepRequest, FeatureResult>(new FeatureSweepRequest { Document = _curves, Profile = wire.Sketch.Name, Path = _helix, Merge = false });
+        // A profile in a plane through the axis, carried along a helix, sweeps its area × the circle its centroid turns on, per turn.
+        double expected = Math.PI * 0.25 * 2 * Math.PI * 10 * 4;
+        double grew = spring.Change.VolumeAfterMm3 - spring.Change.VolumeBeforeMm3;
+        Near(expected, grew, "the spring's volume", 1e-3);
+        await Call<FeatureDeleteRequest, FeatureDeleteResult>(new FeatureDeleteRequest { Document = _curves, Features = new List<string> { spring.Feature.Name! } });
+        return FormattableString.Invariant($"{spring.Feature.Name} grew the part by {grew:0.######} mm³; π × 0.5² × 2π × 10 × 4 = {expected:0.######}");
+    });
+
+    [SkippableFact, Step(22)]
+    public Task A_curve_through_five_points_passes_through_each() => _run.CaseAsync(22, "a curve through five points passes through each and ends at the first and last", async () =>
+    {
+        Skip.If(_curves == null, "case 20 made no part");
+        var points = new List<Point3> { Q(0, 0, 30), Q(10, 5, 35), Q(20, 0, 40), Q(30, -5, 35), Q(40, 0, 30) };
+        var curve = await Call<CurveThroughPointsRequest, FeatureResult>(new CurveThroughPointsRequest { Document = _curves, Points = points });
+        Assert.Contains("all 5 points lie on it, to 1e-6 mm", curve.Checks);
+        Assert.Contains("it runs from (0, 0, 30) to (40, 0, 30), to 1e-6 mm", curve.Checks);
+        return $"{curve.Feature.Name}: {string.Join("; ", curve.Checks)}";
+    });
+
+    [SkippableFact, Step(23)]
+    public Task A_sketch_projected_onto_the_top_lies_on_it() => _run.CaseAsync(23, "a line on front projected onto the block's top face lies on it", async () =>
+    {
+        Skip.If(_curves == null, "case 20 made no part");
+        var shadow = await Call<SketchCreateRequest, SketchCreateResult>(new SketchCreateRequest
+        {
+            Document = _curves, On = "front", Name = "shadow",
+            Lines = new List<SketchLine> { new SketchLine { Id = "l", Start = new Point2(5, 5), End = new Point2(35, 15) } },
+        });
+        string top = await FindOne(TopologyKind.Face, Q(20, 10, 10));
+        var curve = await Call<CurveProjectedRequest, FeatureResult>(new CurveProjectedRequest { Document = _curves, Sketch = shadow.Sketch.Name, OntoFaces = new List<string> { top } });
+        Assert.Contains(curve.Checks, c => c.Contains("lie on the faces, to 1e-6 mm"));
+        await Call<FeatureDeleteRequest, FeatureDeleteResult>(new FeatureDeleteRequest { Document = _curves, Features = new List<string> { curve.Feature.Name! } });
+        return string.Join("; ", curve.Checks);
+    });
+
+    [SkippableFact, Step(24)]
+    public Task Two_top_edges_joined_are_60_mm() => _run.CaseAsync(24, "the block's front-top and left-top edges joined into one composite curve of 60 mm", async () =>
+    {
+        Skip.If(_curves == null, "case 20 made no part");
+        string front = await FindOne(TopologyKind.Edge, Q(20, 0, 10)), left = await FindOne(TopologyKind.Edge, Q(0, 10, 10));
+        var curve = await Call<CurveCompositeRequest, FeatureResult>(new CurveCompositeRequest { Document = _curves, Entities = new List<string> { front, left } });
+        Assert.Contains("it is one chain 60 mm long, as long as its 2 entities together", curve.Checks);
+        await Call<FeatureDeleteRequest, FeatureDeleteResult>(new FeatureDeleteRequest { Document = _curves, Features = new List<string> { curve.Feature.Name! } });
+        return string.Join("; ", curve.Checks);
+    });
+
+    [SkippableFact, Step(26)]
+    public Task An_M8_thread_on_its_tap_drill_reads_back() => _run.CaseAsync(26, "an M8 × 1.25 cosmetic thread on a 6.8 mm hole reads back, the volume unchanged", async () =>
+    {
+        Skip.If(_curves == null, "case 20 made no part");
+        var tap = await Call<SketchCreateRequest, SketchCreateResult>(new SketchCreateRequest
+        {
+            Document = _curves, On = "front", Name = "tap",
+            Circles = new List<SketchCircle> { new SketchCircle { Id = "h", Center = new Point2(10, 10), RadiusMm = 3.4 } },
+        });
+        await Call<FeatureExtrudeRequest, FeatureResult>(new FeatureExtrudeRequest { Document = _curves, Sketch = tap.Sketch.Name, Mode = FeatureMode.Cut, End = ExtrudeEnd.ThroughAll });
+        string edge = await FindOne(TopologyKind.Edge, Q(13.4, 10, 10), GeometryType.Circle);
+        var thread = await Call<FeatureCosmeticThreadRequest, FeatureResult>(new FeatureCosmeticThreadRequest { Document = _curves, Edge = edge, Size = "M8x1.25", DepthMm = 8 });
+        Assert.Contains("it reads back as iso M8x1.25, blind 8 mm", thread.Checks);
+        Near(thread.Change.VolumeBeforeMm3, thread.Change.VolumeAfterMm3, "the volume", 1e-9);
+        return $"{thread.Feature.Name}: {string.Join("; ", thread.Checks)}";
+    });
+
+    [SkippableFact, Step(27)]
+    public Task An_M8_thread_on_a_10_mm_hole_is_refused() => _run.CaseAsync(27, "an M8 × 1.25 thread on a 10 mm hole is refused, naming the nearest size; nothing made", async () =>
+    {
+        Skip.If(_curves == null, "case 20 made no part");
+        var bore = await Call<SketchCreateRequest, SketchCreateResult>(new SketchCreateRequest
+        {
+            Document = _curves, On = "front", Name = "bore",
+            Circles = new List<SketchCircle> { new SketchCircle { Id = "b", Center = new Point2(30, 10), RadiusMm = 5 } },
+        });
+        await Call<FeatureExtrudeRequest, FeatureResult>(new FeatureExtrudeRequest { Document = _curves, Sketch = bore.Sketch.Name, Mode = FeatureMode.Cut, End = ExtrudeEnd.ThroughAll });
+        string edge = await FindOne(TopologyKind.Edge, Q(35, 10, 10), GeometryType.Circle);
+        int features = await TreeCount();
+        var e = await Refused(() => Call<FeatureCosmeticThreadRequest, FeatureResult>(new FeatureCosmeticThreadRequest { Document = _curves, Edge = edge, Size = "M8x1.25", DepthMm = 8 }));
+        Assert.Equal(ErrorCode.InvalidArgument, e.Code);
+        Assert.Contains("the nearest is M12x1.75", e.Message);
+        Assert.Equal(features, await TreeCount());
+        return $"refused: {e.Message}";
+    });
+
+    [SkippableFact, Step(28)]
+    public Task Wrong_curve_requests_change_nothing() => _run.CaseAsync(28, "refusals: a helix on a line, a composite of edges that do not meet, a curve through one point; nothing made", async () =>
+    {
+        Skip.If(_curves == null, "case 20 made no part");
+        // Its own line: case 23's shadow sketch goes with the projected curve that absorbed it.
+        var straight = await Call<SketchCreateRequest, SketchCreateResult>(new SketchCreateRequest
+        {
+            Document = _curves, On = "front", Name = "straight",
+            Lines = new List<SketchLine> { new SketchLine { Id = "l", Start = new Point2(5, 5), End = new Point2(35, 15) } },
+        });
+        int features = await TreeCount();
+        var helix = await Refused(() => Call<CurveHelixRequest, FeatureResult>(new CurveHelixRequest { Document = _curves, Sketch = straight.Sketch.Name, PitchMm = 5, Revolutions = 4 }));
+        Assert.Contains("exactly one circle", helix.Message);
+        string front = await FindOne(TopologyKind.Edge, Q(20, 0, 10)), back = await FindOne(TopologyKind.Edge, Q(20, 20, 0));
+        var apart = await Refused(() => Call<CurveCompositeRequest, FeatureResult>(new CurveCompositeRequest { Document = _curves, Entities = new List<string> { front, back } }));
+        var one = await Refused(() => Call<CurveThroughPointsRequest, FeatureResult>(new CurveThroughPointsRequest { Document = _curves, Points = new List<Point3> { Q(0, 0, 50) } }));
+        Assert.All(new[] { helix, apart, one }, e => Assert.Equal(ErrorCode.InvalidArgument, e.Code));
+        Assert.Equal(features, await TreeCount());
+        return $"refused: {helix.Message} | {apart.Message} | {one.Message}";
     });
 
     [SkippableFact, Step(100)]

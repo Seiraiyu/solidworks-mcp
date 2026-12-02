@@ -1,0 +1,60 @@
+{
+  "type": "object",
+  "description": "Makes a helix, or a flat spiral, from a sketch that holds exactly one circle: the curve starts on the circle and winds about its centre, rising along the sketch's normal (a helix) or moving out in its plane (a spiral). A curve is a feature: feature.sweep takes it as a path or guide, feature.loft as a guide. Lengths in mm, angles in degrees. Checked: the feature exists as a helix and rebuilds without error; its ends are where the parameters put them, to 1e-6 mm (its start on the circle at start_angle_deg); a helix without taper is revolutions × √((2πr)² + pitch²) long, to 5e-5 relative (SOLIDWORKS 2027 builds helices a few parts in 100,000 short of the formula); and the part's volume is unchanged. Otherwise the curve is deleted and the part is as it was (rolled back); the sketch stays. Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "sketch": {
+      "type": "string",
+      "description": "The sketch: its name (Sketch2) or reference. A 2D sketch holding exactly one circle (construction geometry aside), which sets the helix's centre, radius and axis."
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "pitch_and_revolutions",
+        "height_and_revolutions",
+        "height_and_pitch",
+        "spiral"
+      ],
+      "description": "pitch_and_revolutions (the default: pitch_mm and revolutions), height_and_revolutions (height_mm and revolutions), height_and_pitch (height_mm and pitch_mm), or spiral (a flat spiral: pitch_mm, how far it moves out per revolution, and revolutions)."
+    },
+    "pitch_mm": {
+      "type": "number",
+      "description": "How far it rises per revolution, mm, more than 0; for a spiral, how far it moves out per revolution. For pitch_and_revolutions, height_and_pitch and spiral."
+    },
+    "revolutions": {
+      "type": "number",
+      "description": "How many turns, more than 0 and at most 1000; fractions are allowed. For pitch_and_revolutions, height_and_revolutions and spiral."
+    },
+    "height_mm": {
+      "type": "number",
+      "description": "Its height along the circle's axis, mm, more than 0. For height_and_revolutions and height_and_pitch."
+    },
+    "start_angle_deg": {
+      "type": "number",
+      "description": "Where on the circle it starts, degrees, 0 (the default) to less than 360, measured from the sketch's x axis."
+    },
+    "clockwise": {
+      "type": "boolean",
+      "description": "Wind clockwise, seen from the side the sketch's normal points to; by default it winds counterclockwise about the normal. SOLIDWORKS' Clockwise option. Default false."
+    },
+    "taper_deg": {
+      "type": "number",
+      "description": "A taper, degrees, more than 0 and less than 90: the radius changes by the height × tan(taper). A helix only."
+    },
+    "taper_outward": {
+      "type": "boolean",
+      "description": "The taper widens the helix as it rises, instead of narrowing it (the default). Only with taper_deg."
+    },
+    "reverse": {
+      "type": "boolean",
+      "description": "Rise the other way, against the sketch's normal. Default false. A helix only."
+    }
+  },
+  "required": [
+    "sketch"
+  ],
+  "additionalProperties": false
+}

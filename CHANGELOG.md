@@ -144,6 +144,16 @@ tools and their parameters.
 - `sw_mate_list` reads a mate's `pinion_diameter_mm` and `reverse`.
 - The add-in and swmcp speak protocol 31.
 
+### Curves and cosmetic threads
+
+- `sw_curve_helix`, `sw_curve_through_points`, `sw_curve_projected` and `sw_curve_composite`: helices and
+  spirals, curves through points, and projected and composite curves, each checked by
+  measuring what SOLIDWORKS built and rolled back on failure. Sweeps take curves as paths and guides, lofts as guides.
+- `sw_feature_cosmetic_thread`: cosmetic threads on holes and shafts by ISO or ANSI metric size, the cylinder checked
+  against the size before anything is made, and the thread read back after.
+- Split lines are not offered yet: on SOLIDWORKS 2027 no call shape of its API made one (#73).
+- The add-in and swmcp speak protocol 32.
+
 ## 0.5.0 (2026-11-28)
 
 The SOLIDWORKS 2027 release: solidworks-mcp now runs on SOLIDWORKS 2027, on any service pack, and no longer on

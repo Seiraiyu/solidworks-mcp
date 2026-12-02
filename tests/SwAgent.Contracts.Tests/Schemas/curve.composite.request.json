@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "description": "Joins edges, sketch segments and curves end to end into one curve (a composite curve). A curve is a feature: feature.sweep takes it as a path or guide, feature.loft as a guide. Checked before anything is made: the entities meet end to end (invalid_argument names the gap otherwise). Afterwards: the feature exists as a composite curve, rebuilds without error, is one connected chain as long as the entities together to 1e-6 mm, and the part's volume is unchanged. Otherwise the curve is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "entities": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What to join, each once: edges' and sketch segments' references (model.find, sketch.read), and curves by name or reference. Their ends must meet."
+    }
+  },
+  "required": [
+    "entities"
+  ],
+  "additionalProperties": false
+}

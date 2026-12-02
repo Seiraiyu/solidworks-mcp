@@ -27,10 +27,10 @@ public sealed class FeatureSweepOperation : ModelChangeOperation<FeatureSweepReq
         var references = Services.References;
         var (profile, _) = references.Resolve(doc, request.Profile, "profile", ReferenceKind.Sketch);
         var contents = FeatureFacts.Profile(doc, profile, "profile", What(request));
-        var (path, _) = references.Resolve(doc, request.Path, "path", ReferenceKind.Sketch, ReferenceKind.Edge);
+        var (path, _) = CurveFacts.PathOrGuide(references, doc, request.Path, "path", edges: true);
         if (ReferenceEquals(path, profile)) throw FeatureFacts.Invalid("path", "path: the path must be another sketch or an edge, not the profile itself");
         var spec = new SweepSpec { Cut = cut, Path = path, Merge = request.Merge ?? true };
-        var guides = FeatureFacts.Entities(references, doc, request.Guides, "guides", ReferenceKind.Sketch);
+        var guides = CurveFacts.Guides(references, doc, request.Guides);
         for (int i = 0; i < guides.Count; i++)
         {
             if (ReferenceEquals(guides[i], profile) || ReferenceEquals(guides[i], path))
@@ -57,7 +57,7 @@ public sealed class FeatureSweepOperation : ModelChangeOperation<FeatureSweepReq
         {
             var references = Services.References;
             var (profile, _) = references.Resolve(doc, request.Profile, "profile", ReferenceKind.Sketch);
-            var (path, kind) = references.Resolve(doc, request.Path, "path", ReferenceKind.Sketch, ReferenceKind.Edge);
+            var (path, kind) = references.Resolve(doc, request.Path, "path", ReferenceKind.Sketch, ReferenceKind.Edge, ReferenceKind.Feature);
             var contents = doc.ReadSketch(profile);
             var region = FeatureFacts.Region(contents);
             var line = kind == ReferenceKind.Sketch ? FeatureFacts.OnlyLine(doc.ReadSketch(path)) : null;
@@ -97,7 +97,7 @@ public sealed class FeatureLoftOperation : ModelChangeOperation<FeatureLoftReque
         var spec = new LoftSpec { Cut = cut, Merge = request.Merge ?? true };
         spec.Profiles.AddRange(FeatureFacts.Entities(references, doc, request.Profiles, "profiles", ReferenceKind.Sketch));
         for (int i = 0; i < spec.Profiles.Count; i++) FeatureFacts.Profile(doc, spec.Profiles[i], $"/profiles/{i}", What(request));
-        var guides = FeatureFacts.Entities(references, doc, request.Guides, "guides", ReferenceKind.Sketch);
+        var guides = CurveFacts.Guides(references, doc, request.Guides);
         for (int i = 0; i < guides.Count; i++)
         {
             if (spec.Profiles.Any(p => ReferenceEquals(p, guides[i])))
