@@ -30,7 +30,8 @@ public static class Protocol
     /// 26: advanced mates: mate.symmetric, mate.profile_center; limits on mate.add and mate.edit, checked by read-back; MateInfo kind, limits and values; mate.edit suppresses any mate; changes and document.rebuild put the user's selection back (selection_lost).
     /// 27: 3DEXPERIENCE open: document.open takes plm_id (always read-only); its path is optional, one or the other.
     /// 28: sketch extras: sketch.create_3d; converts and offsets in sketch.create and sketch.modify; sketch.read and sketch.modify on 3D sketches (SketchSummary.three_d, start3, end3, center3, at3; at optional); relations along_x, along_y, along_z and on_plane; SketchCreateResult.checks.
-    public const int Version = 28;
+    /// 29: appearances: appearance.list, appearance.set, appearance.clear.
+    public const int Version = 29;
 
     public const string PipeNamePrefix = "solidworks-mcp-";
 

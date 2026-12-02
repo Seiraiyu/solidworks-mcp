@@ -23,8 +23,8 @@ public sealed class ModelDataSuiteRun : LiveRun
 
 /// <summary>
 /// The model-data live suite (design 1123, Testing; plan 9.A covers custom properties, cases 1 to 6, and the closing case
-/// 100; plan 9.B materials, cases 7 to 11; plan 9.C equations, cases 12 to 17; plan 9.D adds appearances between
-/// them). Every case drives seiraiyu2's SOLIDWORKS through SwAgent.Client exactly as swmcp serve does, in [Step] order,
+/// 100; plan 9.B materials, cases 7 to 11; plan 9.C equations, cases 12 to 17; plan 9.D
+/// appearances, cases 18 to 22). Every case drives seiraiyu2's SOLIDWORKS through SwAgent.Client exactly as swmcp serve does, in [Step] order,
 /// and checks values exactly. It builds its own
 /// documents in its scratch directory, records each before creating it, never ends SOLIDWORKS, stops the run if a
 /// document it did not create is open, and closes everything it made at the end. Skipped unless SWMCP_LIVE=1.
@@ -476,6 +476,142 @@ public sealed class ModelDataSuite : IClassFixture<ModelDataSuiteRun>
         var deleted = await DeleteEquations(asm, target, "Gap");
         Assert.Empty(deleted.Equations);
         return $"held as {string.Join(" | ", list.Equations.Select(e => e.Text))}; {driven.Target} {driven.Value} {driven.Unit}";
+    });
+
+    /// <summary>The 40 x 20 x 10 mm block the appearance cases use, made by case 18 with a second configuration, Long; Default active.</summary>
+    static string? _ablock;
+
+    /// <summary>Case 18's extrusion, with its faces' references.</summary>
+    static FeatureResult? _aboss;
+
+    Task<AppearanceChangeResult> SetAppearance(string document, AppearanceTarget? target, string? colour, double? transparency = null, List<string>? configurations = null) =>
+        Call<AppearanceSetRequest, AppearanceChangeResult>(new AppearanceSetRequest { Document = document, Target = target, Colour = colour, Transparency = transparency, Configurations = configurations });
+
+    Task<AppearanceChangeResult> ClearAppearance(string document, AppearanceTarget? target, List<string>? configurations = null) =>
+        Call<AppearanceClearRequest, AppearanceChangeResult>(new AppearanceClearRequest { Document = document, Target = target, Configurations = configurations });
+
+    Task<AppearanceListResult> ListAppearances(string document, string? configuration = null) =>
+        Call<AppearanceListRequest, AppearanceListResult>(new AppearanceListRequest { Document = document, Configuration = configuration });
+
+    static string Shown(IEnumerable<AppearanceEntry> entries) =>
+        string.Join("; ", entries.Select(a => $"{a.Target.Kind} {a.Target.Name ?? a.Target.Feature} {a.Configuration} {a.Colour}/{a.Transparency} {a.Source}"));
+
+    [SkippableFact, Step(18)]
+    public Task The_part_takes_a_colour_in_every_configuration_and_another_in_one() => _run.CaseAsync(18,
+        "appearance.set #3366CC at 0.25 on the part in Default and Long; #CC3333 in Long only while Default is active: Default stays #3366CC, Long keeps 0.25", async () =>
+    {
+        await _run.RequireOnlyOwnDocumentsAsync();
+        var made = await Call<DocumentNewRequest, DocumentNewResult>(new DocumentNewRequest { Type = DocumentType.Part, Path = New("ablock", ".SLDPRT") });
+        string path = made.Document.Path!;
+        var sketch = await Call<SketchCreateRequest, SketchCreateResult>(new SketchCreateRequest
+        {
+            Document = path, On = "front",
+            Rectangles = new List<SketchRectangle> { new SketchRectangle { Id = "r", Corner1 = new Point2(0, 0), Corner2 = new Point2(40, 20) } },
+        });
+        _aboss = await Call<FeatureExtrudeRequest, FeatureResult>(new FeatureExtrudeRequest { Document = path, Sketch = sketch.Sketch.Name, DepthMm = 10 });
+        _ablock = path;
+        await Call<ConfigurationAddRequest, ConfigurationResult>(new ConfigurationAddRequest { Document = path, Name = "Long" });
+        await Activate(path, "Default");
+        var before = await ListAppearances(path);
+        var all = await SetAppearance(path, null, "#3366CC", 0.25);
+        Assert.Equal(new[] { "Default", "Long" }, all.Appearances.Select(a => a.Configuration));
+        Assert.All(all.Appearances, a => Assert.Equal(("#3366CC", 0.25, AppearanceSource.Own), (a.Colour, Math.Round(a.Transparency, 2), a.Source)));
+        await SetAppearance(path, null, "#CC3333", configurations: new List<string> { "Long" });
+        var inDefault = await ListAppearances(path);
+        var inLong = await ListAppearances(path, "Long");
+        Assert.Equal(("Default", true), (inDefault.Configuration, inDefault.Active));
+        Assert.Equal("#3366CC", inDefault.Appearances[0].Colour);
+        Assert.Equal(("#CC3333", 0.25), (inLong.Appearances[0].Colour, Math.Round(inLong.Appearances[0].Transparency, 2)));
+        return $"before: {Shown(before.Appearances)}; after: {Shown(inDefault.Appearances.Take(1))} | {Shown(inLong.Appearances.Take(1))}";
+    });
+
+    [SkippableFact, Step(19)]
+    public Task A_feature_and_a_face_take_their_own_and_a_face_cleared_shows_its_features() => _run.CaseAsync(19,
+        "Boss-Extrude1 #33CC33 in both; one of its faces #FFCC00 in Default only, so Long's face has none of its own; the face cleared shows #33CC33 again", async () =>
+    {
+        Skip.If(_ablock == null || _aboss == null, "case 18 made no block");
+        string path = _ablock!;
+        var feature = new AppearanceTarget { Kind = AppearanceTargetKind.Feature, Name = _aboss!.Feature.Name };
+        await SetAppearance(path, feature, "#33CC33");
+        var face = new AppearanceTarget { Kind = AppearanceTargetKind.Face, Reference = _aboss.Faces[0].Reference };
+        await SetAppearance(path, face, "#FFCC00", configurations: new List<string> { "Default" });
+        var inDefault = await ListAppearances(path);
+        Assert.Equal("#33CC33", inDefault.Appearances.Single(a => a.Target.Kind == AppearanceTargetKind.Feature).Colour);
+        var own = inDefault.Appearances.Single(a => a.Target.Kind == AppearanceTargetKind.Face);
+        Assert.Equal(("#FFCC00", _aboss.Feature.Name), (own.Colour, own.Target.Feature));
+        var inLong = await ListAppearances(path, "Long");
+        Assert.DoesNotContain(inLong.Appearances, a => a.Target.Kind == AppearanceTargetKind.Face);
+        var cleared = await ClearAppearance(path, face);
+        var shows = cleared.Appearances.Single(a => a.Configuration == "Default");
+        Assert.Equal(("#33CC33", AppearanceSource.Inherited), (shows.Colour, shows.Source));
+        return $"Default: {Shown(inDefault.Appearances)}; Long: {Shown(inLong.Appearances)}; cleared: {Shown(cleared.Appearances)}";
+    });
+
+    [SkippableFact, Step(20)]
+    public Task A_body_takes_its_own_in_the_active_configuration() => _run.CaseAsync(20,
+        "two-body part: the 10 mm cube #9933CC in the active configuration, the block body keeps the part's; another configuration named for a body is refused", async () =>
+    {
+        await _run.RequireOnlyOwnDocumentsAsync();
+        var two = await Call<DiagScratchBlockRequest, DocumentInfo>(new DiagScratchBlockRequest { Path = New("abodies", ".SLDPRT"), XMm = 40, YMm = 20, ZMm = 10 });
+        string path = two.Path!;
+        var sketch = await Call<SketchCreateRequest, SketchCreateResult>(new SketchCreateRequest
+        {
+            Document = path, On = "front",
+            Rectangles = new List<SketchRectangle> { new SketchRectangle { Id = "r", Corner1 = new Point2(100, 0), Corner2 = new Point2(110, 10) } },
+        });
+        await Call<FeatureExtrudeRequest, FeatureResult>(new FeatureExtrudeRequest { Document = path, Sketch = sketch.Sketch.Name, DepthMm = 10, Merge = false });
+        await Call<ConfigurationAddRequest, ConfigurationResult>(new ConfigurationAddRequest { Document = path, Name = "Other" });
+        var bodies = (await GetMaterial(path)).Configurations.Single(c => c.Active).Bodies;
+        string cube = bodies.Single(b => Math.Abs(b.VolumeMm3 - 1000) < 1e-3).Body;
+        string block = bodies.Single(b => b.Body != cube).Body;
+        var set = await SetAppearance(path, new AppearanceTarget { Kind = AppearanceTargetKind.Body, Name = cube }, "#9933CC");
+        string active = Assert.Single(set.Appearances).Configuration;
+        var listed = await ListAppearances(path);
+        var own = listed.Appearances.Single(a => a.Target.Kind == AppearanceTargetKind.Body);
+        Assert.Equal((cube, "#9933CC"), (own.Target.Name, own.Colour));
+        Assert.DoesNotContain(listed.Appearances, a => a.Target.Kind == AppearanceTargetKind.Body && a.Target.Name == block);
+        string other = active == "Default" ? "Other" : "Default";
+        var refused = await Refused(() => SetAppearance(path, new AppearanceTarget { Kind = AppearanceTargetKind.Body, Name = cube }, "#000000", configurations: new List<string> { other }));
+        Assert.Equal(ErrorCode.InvalidArgument, refused.Code);
+        return $"{cube} {own.Colour} in {active}; {other} refused: {refused.Message}";
+    });
+
+    [SkippableFact, Step(21)]
+    public Task A_component_and_the_assembly_take_their_own_and_the_parts_file_is_untouched() => _run.CaseAsync(21,
+        "assembly of ablock: ablock-1 #FF6600 and the assembly #666666 read back; ablock.SLDPRT still #3366CC; a feature named in the assembly is refused", async () =>
+    {
+        Skip.If(_ablock == null, "case 18 made no block");
+        await _run.RequireOnlyOwnDocumentsAsync();
+        var made = await Call<DocumentNewRequest, DocumentNewResult>(new DocumentNewRequest { Type = DocumentType.Assembly, Path = New("astand", ".SLDASM") });
+        string asm = made.Document.Path!;
+        await Call<AssemblyInsertRequest, AssemblyInsertResult>(new AssemblyInsertRequest { Document = asm, Path = _ablock! });
+        string name = $"{Path.GetFileNameWithoutExtension(_ablock!)}-1";
+        await SetAppearance(asm, new AppearanceTarget { Kind = AppearanceTargetKind.Component, Name = name }, "#FF6600");
+        await SetAppearance(asm, null, "#666666");
+        var listed = await ListAppearances(asm);
+        Assert.Equal("#666666", listed.Appearances[0].Colour);
+        var component = listed.Appearances.Single(a => a.Target.Kind == AppearanceTargetKind.Component);
+        Assert.Equal((name, "#FF6600"), (component.Target.Name, component.Colour));
+        Assert.Equal("#3366CC", (await ListAppearances(_ablock!, "Default")).Appearances[0].Colour);
+        var refused = await Refused(() => SetAppearance(asm, new AppearanceTarget { Kind = AppearanceTargetKind.Feature, Name = "Boss-Extrude1" }, "#000000"));
+        Assert.Equal(ErrorCode.InvalidArgument, refused.Code);
+        return $"assembly: {Shown(listed.Appearances)}; feature refused: {refused.Message}";
+    });
+
+    [SkippableFact, Step(22)]
+    public Task Bad_colours_and_targets_are_refused_with_nothing_written() => _run.CaseAsync(22,
+        "#33CC3, a face named by name and an unknown body are refused; the part's appearances are as they were", async () =>
+    {
+        Skip.If(_ablock == null, "case 18 made no block");
+        string path = _ablock!;
+        var before = await ListAppearances(path);
+        var colour = await Refused(() => SetAppearance(path, null, "#33CC3"));
+        var face = await Refused(() => SetAppearance(path, new AppearanceTarget { Kind = AppearanceTargetKind.Face, Name = "Boss-Extrude1" }, "#000000"));
+        var body = await Refused(() => SetAppearance(path, new AppearanceTarget { Kind = AppearanceTargetKind.Body, Name = "Sphere" }, "#000000"));
+        Assert.All(new[] { colour, face, body }, e => Assert.Equal(ErrorCode.InvalidArgument, e.Code));
+        var after = await ListAppearances(path);
+        Assert.Equal(Shown(before.Appearances), Shown(after.Appearances));
+        return $"colour: {colour.Message}; face: {face.Message}; body: {body.Message}";
     });
 
     [SkippableFact, Step(100)]
