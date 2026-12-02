@@ -8,6 +8,7 @@
     <Project Path="src/SwAgent.Mcp/SwAgent.Mcp.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/EnoSwApiItf.Stub/EnoSwApiItf.Stub.csproj" />
     <Project Path="tests/SwAgent.AddIn.Core.Tests/SwAgent.AddIn.Core.Tests.csproj" />
     <Project Path="tests/SwAgent.AddIn.Loader.Tests/SwAgent.AddIn.Loader.Tests.csproj" />
     <Project Path="tests/SwAgent.AddIn.Tests/SwAgent.AddIn.Tests.csproj" />

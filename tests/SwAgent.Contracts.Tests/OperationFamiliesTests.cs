@@ -18,6 +18,7 @@ public class OperationFamiliesTests
     {
         Assert.Equal(TimeSpan.FromSeconds(10), OperationFamilies.DefaultDeadline("session"));
         Assert.Equal(TimeSpan.FromSeconds(5), OperationFamilies.DefaultDeadline("addin"));
+        Assert.Equal(TimeSpan.FromSeconds(120), OperationFamilies.DefaultDeadline("platform"));
         Assert.Equal(TimeSpan.FromSeconds(10), OperationFamilies.DefaultDeadline("dialog"));
         Assert.Equal(TimeSpan.FromMinutes(10), OperationFamilies.DefaultDeadline("diag"));
         Assert.Equal(TimeSpan.FromSeconds(60), OperationFamilies.DefaultDeadline("document"));

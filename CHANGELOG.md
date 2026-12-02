@@ -21,6 +21,28 @@ tools and their parameters.
   the mass it gives, and rolled back on failure. An assembly is refused with its part files.
 - The add-in and swmcp speak protocol 20.
 
+### Screenshots
+
+- `sw_document_screenshot`: SOLIDWORKS' own picture of a part, an assembly or a drawing sheet, as a PNG returned to
+  the agent as an image and kept on disk, checked not to be blank. The view, display style, sheet, selection and
+  active document are put back afterwards and read back to prove it; nothing is saved. A drawing sheet keeps its
+  layout; only a model is re-centred.
+- The add-in and swmcp speak protocol 21.
+
+### 3DEXPERIENCE awareness and guards
+
+- Every document says whether it lives on the 3DEXPERIENCE platform: `platform` (its PLM id and model type) in each
+  document's info, read with SOLIDWORKS' documented `GetPLMID`.
+- `sw_platform_status`: whether SOLIDWORKS is online to the platform, and which calls of the PLM Services add-in's API
+  swmcp can use now.
+- swmcp never writes to the platform: `sw_document_save` and `sw_document_save_as` refuse a platform document, and an
+  assembly that would save one first, with the new `platform_document` (exit 33). The escape hatch refuses
+  `SaveTo3DExperience`, `Make3DExperienceCompatible`, `Set3DExperienceType` and any save of a platform document.
+- `platform_unavailable` (exit 23) and the `operation.progress` event, for the platform calls to come.
+- On SOLIDWORKS R2027x the PLM Services add-in does not hand out its API object, so its calls are reported
+  unavailable; finding another route is plan 8.B's first task.
+- The add-in and swmcp speak protocol 22.
+
 ### Equations
 
 - `sw_equation_list`, `sw_equation_set` and `sw_equation_delete`: equations and global variables of parts and
@@ -29,7 +51,7 @@ tools and their parameters.
   and rolled back on failure.
 - `sw_dimension_set` refuses a dimension an equation drives and names the equation. Until now it set the value, and
   the next rebuild undid it.
-- The add-in and swmcp speak protocol 21.
+- The add-in and swmcp speak protocol 23.
 
 ## 0.5.0 (2026-11-28)
 

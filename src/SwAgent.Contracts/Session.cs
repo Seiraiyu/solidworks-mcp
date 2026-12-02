@@ -82,6 +82,9 @@ public sealed class DocumentInfo
 
     [Description("False for a document SOLIDWORKS loaded only because an open assembly uses it: it has no window of its own.")]
     public bool Visible { get; set; } = true;
+
+    [Description("Where the document lives on the 3DEXPERIENCE platform; absent for a local document. swmcp never saves a platform document.")]
+    public DocumentPlatform? Platform { get; set; }
 }
 
 public enum DocumentType

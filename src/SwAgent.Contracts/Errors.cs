@@ -30,6 +30,15 @@ public enum ErrorCode
 
     /// <summary>swmcp and SOLIDWORKS run at different elevation or integrity levels, so swmcp cannot reach SOLIDWORKS.</summary>
     ElevationMismatch,
+
+    /// <summary>
+    /// The 3DEXPERIENCE platform cannot be reached through SOLIDWORKS: no platform session, offline, or the PLM Services
+    /// add-in or a call swmcp needs is missing. Details give reason and missing.
+    /// </summary>
+    PlatformUnavailable,
+
+    /// <summary>The operation would save a document that lives on the 3DEXPERIENCE platform; swmcp never writes to the platform.</summary>
+    PlatformDocument,
 }
 
 /// <summary>A failure as an agent sees it: a stable code, what to do next, and structured details.</summary>

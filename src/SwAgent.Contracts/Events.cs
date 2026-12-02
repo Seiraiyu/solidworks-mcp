@@ -155,6 +155,21 @@ public sealed class OperationCompletedEvent
     public string AnsweredAs { get; set; } = "";
 }
 
+[Event("operation.progress")]
+[Description("A long operation's progress, as SOLIDWORKS or the 3DEXPERIENCE add-in reports it.")]
+public sealed class OperationProgressEvent
+{
+    [Required]
+    [Description("The operation.")]
+    public string Method { get; set; } = "";
+
+    [Description("Steps done, as last reported.")]
+    public int Actual { get; set; }
+
+    [Description("Steps in all, as last reported.")]
+    public int Total { get; set; }
+}
+
 [Event("session.closing")]
 [Description("The add-in is unloading: SOLIDWORKS is exiting or the add-in was turned off.")]
 public sealed class SessionClosingEvent

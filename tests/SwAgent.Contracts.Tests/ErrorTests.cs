@@ -16,6 +16,7 @@ public class ErrorTests
             "sw_not_running", "sw_crashed", "sw_multiple_instances", "addin_not_loaded", "addin_incompatible",
             "timeout", "busy", "dialog_open", "invalid_argument", "reference_unresolved", "wrong_document_type",
             "operation_failed", "verification_failed", "api_error", "sw_starting", "sw_unsupported_version", "elevation_mismatch",
+            "platform_unavailable", "platform_document",
         };
         Assert.Equal(expected, WireNames.EnumNames(typeof(ErrorCode)).ToArray());
     }
@@ -35,6 +36,6 @@ public class ErrorTests
     public void New_codes_are_added_at_the_end()
     {
         Assert.Equal("sw_starting", WireNames.ForEnum(ErrorCode.SwStarting));
-        Assert.Equal(ErrorCode.ElevationMismatch, Enum.GetValues(typeof(ErrorCode)).Cast<ErrorCode>().Last());
+        Assert.Equal(ErrorCode.PlatformDocument, Enum.GetValues(typeof(ErrorCode)).Cast<ErrorCode>().Last());
     }
 }

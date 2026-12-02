@@ -93,6 +93,9 @@ public class LateBinder
     /// <summary>SOLIDWORKS itself, a document, or anything else, for the refused-member rules.</summary>
     public virtual ApiObjectKind Classify(object target) => ApiObjectKind.Other;
 
+    /// <summary>True when the object is a document, or a document's extension, that lives on the 3DEXPERIENCE platform.</summary>
+    public virtual bool OnPlatform(object target) => false;
+
     /// <summary>The interface an object is known by, for example IModelDocExtension.</summary>
     public virtual string InterfaceName(object target) => target.GetType().Name;
 
@@ -201,6 +204,8 @@ public static class ApiCaller
             string segment = segments[i];
             var signature = binder.Signature(current, segment);
             ApiCallGuard.Check(segment, binder.Classify(current), signature?.Name, member);
+            var on = current;
+            ApiCallGuard.CheckPlatform(segment, () => binder.OnPlatform(on), signature?.Name, member);
             outcome.Interfaces.Add(binder.InterfaceName(current));
             spelled.Add(signature?.Name ?? segment);
             if (i < segments.Count - 1)

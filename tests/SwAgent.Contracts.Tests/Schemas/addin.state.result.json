@@ -124,6 +124,32 @@
           "visible": {
             "type": "boolean",
             "description": "False for a document SOLIDWORKS loaded only because an open assembly uses it: it has no window of its own."
+          },
+          "platform": {
+            "type": "object",
+            "properties": {
+              "plm_id": {
+                "type": "string",
+                "description": "Its PLM id (physical id) on the platform."
+              },
+              "model_type": {
+                "type": "string",
+                "enum": [
+                  "standard",
+                  "part_supply",
+                  "three_d_experience",
+                  "xcad",
+                  "unknown"
+                ],
+                "description": "What SOLIDWORKS says it is: standard, part_supply, three_d_experience, xcad, or unknown."
+              }
+            },
+            "required": [
+              "plm_id",
+              "model_type"
+            ],
+            "additionalProperties": false,
+            "description": "Where the document lives on the 3DEXPERIENCE platform; absent for a local document. swmcp never saves a platform document."
           }
         },
         "required": [
@@ -228,6 +254,10 @@
     "interop_loaded": {
       "type": "string",
       "description": "The SolidWorks.Interop.sldworks version loaded in SOLIDWORKS, which the add-in runs against (the loader's resolver binds it)."
+    },
+    "platform_api": {
+      "type": "string",
+      "description": "The 3DEXPERIENCE PLM Services add-in's API the platform bridge bound (EnoSwApiItf and its version); absent until a platform call binds it."
     }
   },
   "required": [

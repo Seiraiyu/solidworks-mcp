@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
+using SwAgent.AddIn.Core;
 using SwAgent.Contracts;
 
 namespace SwAgent.AddIn;
@@ -73,6 +75,18 @@ public interface ISolidWorksApplication
     /// Options > File Locations > Material Databases (ISldWorks.GetMaterialDatabases). Design 1123, Material.
     /// </summary>
     IReadOnlyList<string> MaterialDatabases();
+
+    /// <summary>ISldWorks.Get3DExperienceState: none (also when SOLIDWORKS cannot say), online or offline.</summary>
+    PlatformState ReadPlatformState();
+
+    /// <summary>The 3DEXPERIENCE PLM Services add-in's object (ISldWorks.GetAddInObject), or null when it is not loaded.</summary>
+    object? PlatformAddInObject();
+
+    /// <summary>
+    /// Opens the platform item <paramref name="plmId"/> silently, read-only when asked: OpenDoc7 with
+    /// IDocumentSpecification.PLMObjectSpecification.PLMID (design 1124).
+    /// </summary>
+    OpenOutcome OpenByPlmId(string plmId, bool readOnly);
 
     /// <summary>SOLIDWORKS' own ISldWorks, for api.call's app target only (the escape hatch calls it by late binding).</summary>
     object ApiObject();
@@ -193,6 +207,40 @@ internal sealed class SolidWorksApplication : ISolidWorksApplication
         return paths;
     }
 
+    public PlatformState ReadPlatformState()
+    {
+        int state;
+        try
+        {
+            state = _sw.Get3DExperienceState();
+        }
+        catch (COMException)
+        {
+            return PlatformState.None;
+        }
+        return state switch
+        {
+            (int)sw3DExperienceState_e.sw3DExperienceState_Online => PlatformState.Online,
+            (int)sw3DExperienceState_e.sw3DExperienceState_Offline => PlatformState.Offline,
+            _ => PlatformState.None,
+        };
+    }
+
+    public object? PlatformAddInObject() => _sw.GetAddInObject(PlatformMembers.AddInClsid);
+
+    public OpenOutcome OpenByPlmId(string plmId, bool readOnly)
+    {
+        if (!(_sw.GetOpenDocSpec("") is IDocumentSpecification spec))
+            throw new SwAgentException(ErrorCode.ApiError, "SOLIDWORKS gave no document specification (GetOpenDocSpec) to open a platform item with");
+        if (!(spec.PLMObjectSpecification is IPLMObjectSpecification plm))
+            throw new SwAgentException(ErrorCode.ApiError, "SOLIDWORKS' document specification has no PLMObjectSpecification, so a platform item cannot be opened by its PLM id");
+        plm.PLMID = plmId;
+        spec.Silent = true;
+        spec.ReadOnly = readOnly;
+        var doc = _sw.OpenDoc7(spec);
+        return new OpenOutcome(doc == null ? null : new SolidWorksDocument(_sw, doc), spec.Error, spec.Warning);
+    }
+
     public object ApiObject() => _sw;
 
     public DocumentInfo CreateScratchPart(string path)
@@ -278,8 +326,46 @@ internal sealed class SolidWorksApplication : ISolidWorksApplication
             Type = MapType(doc.GetType()),
             Dirty = doc.GetSaveFlag(),
             Visible = doc.Visible,
+            Platform = PlatformOf(doc),
         };
     }
+
+    /// <summary>
+    /// The document's place on the 3DEXPERIENCE platform from its PLM id (IModelDocExtension.GetPLMID), or null for a
+    /// local document (empty id) or when SOLIDWORKS cannot say.
+    /// </summary>
+    internal static DocumentPlatform? PlatformOf(IModelDoc2 doc)
+    {
+        string? plmId;
+        try
+        {
+            plmId = doc.Extension.GetPLMID();
+        }
+        catch (COMException)
+        {
+            return null;
+        }
+        if (string.IsNullOrEmpty(plmId)) return null;
+        int modelType;
+        try
+        {
+            modelType = doc.Extension.Get3DExperienceModelType();
+        }
+        catch (COMException)
+        {
+            modelType = -1;
+        }
+        return new DocumentPlatform { PlmId = plmId!, ModelType = MapModelType(modelType) };
+    }
+
+    internal static PlatformModelType MapModelType(int swType) => swType switch
+    {
+        (int)sw3DExperienceModelType_e.sw3DExperienceModelType_Standard => PlatformModelType.Standard,
+        (int)sw3DExperienceModelType_e.sw3DExperienceModelType_PartSupply => PlatformModelType.PartSupply,
+        (int)sw3DExperienceModelType_e.sw3DExperienceModelType_3DExperience => PlatformModelType.ThreeDExperience,
+        (int)sw3DExperienceModelType_e.sw3DExperienceModelType_xCad => PlatformModelType.Xcad,
+        _ => PlatformModelType.Unknown,
+    };
 
     internal static DocumentType MapType(int swType) => swType switch
     {

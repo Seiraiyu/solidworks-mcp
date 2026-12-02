@@ -72,6 +72,9 @@ public sealed class AddinStateResult
 
     [Description("The SolidWorks.Interop.sldworks version loaded in SOLIDWORKS, which the add-in runs against (the loader's resolver binds it).")]
     public string? InteropLoaded { get; set; }
+
+    [Description("The 3DEXPERIENCE PLM Services add-in's API the platform bridge bound (EnoSwApiItf and its version); absent until a platform call binds it.")]
+    public string? PlatformApi { get; set; }
 }
 
 [Description("The request on the UI thread.")]

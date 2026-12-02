@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>EnoSwApiItf</AssemblyName>
+    <RootNamespace>EnoSwApiItf</RootNamespace>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+</Project>

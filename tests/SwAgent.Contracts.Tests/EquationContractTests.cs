@@ -8,9 +8,9 @@ namespace SwAgent.Contracts.Tests;
 public class EquationContractTests
 {
     [Fact]
-    public void Protocol_21_and_later_speak_equations()
+    public void Protocol_23_and_later_speak_equations()
     {
-        Assert.True(Protocol.Version >= 21, $"protocol {Protocol.Version} speaks equations from 21 on");
+        Assert.True(Protocol.Version >= 23, $"protocol {Protocol.Version} speaks equations from 23 on");
     }
 
     [Fact]

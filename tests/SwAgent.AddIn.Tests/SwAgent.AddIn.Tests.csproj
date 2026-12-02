@@ -7,6 +7,7 @@
   </PropertyGroup>
   <Import Project="..\..\build\SolidWorksInterop.props" />
   <ItemGroup>
+    <Reference Include="System.Drawing" />
     <Reference Include="System.IO.Compression" />
   </ItemGroup>
   <ItemGroup>
@@ -19,5 +20,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\SwAgent.AddIn\SwAgent.AddIn.csproj" />
+    <ProjectReference Include="..\EnoSwApiItf.Stub\EnoSwApiItf.Stub.csproj" />
   </ItemGroup>
 </Project>
