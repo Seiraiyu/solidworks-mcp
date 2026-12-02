@@ -20,6 +20,7 @@ It offers these tools:
 - Appearances: `sw_appearance_list` reads the colour and transparency of a part or assembly and of each body, feature, face or component with its own, `sw_appearance_set` sets them per configuration, and `sw_appearance_clear` removes them. See **Appearances**.
 - Bodies: `sw_body_list` lists a part's solid and surface bodies with references, volumes and centres; `sw_body_combine` (add, subtract, common), `sw_body_move_copy` and `sw_body_delete` change them, each checked by the bodies' measured volumes and centres. Extrudes, revolves, sweeps and lofts take `bodies`, the bodies they act on. See **Bodies**.
 - Curves: `sw_curve_helix` (helices and spirals), `sw_curve_through_points`, `sw_curve_projected` and `sw_curve_composite`, each checked by measuring the curve; sweeps take curves as paths and guides, lofts as guides. `sw_feature_cosmetic_thread` threads holes and shafts by ISO or ANSI metric size. See **Curves**.
+- Surfaces: `sw_surface_extrude`, `sw_surface_revolve`, `sw_surface_sweep`, `sw_surface_loft` and `sw_surface_planar` make surfaces from sketches (a planar one from edges too), each checked by its area and its open edges, with the solid bodies left as they were. See **Surfaces**.
 - Assemblies: `sw_assembly_insert` puts a part or subassembly in as a component, `sw_assembly_components` lists them with their placement and state, `sw_component_place` moves one, `sw_component_set` fixes, floats, suppresses, resolves, hides it or changes its configuration, and `sw_component_delete` deletes components (and component patterns). `sw_model_find`, `sw_model_measure`, `sw_model_mass`, `sw_model_bounding_box`, `sw_model_rebuild_status`, `sw_selection_get` and the configuration tools take assemblies too. See **Assemblies**.
 - `sw_selection_get` reads what is selected in a part.
 - Sketches: `sw_sketch_create` draws a whole sketch in one call (lines, centerlines, arcs, circles, rectangles, polygons, slots, splines and points, then relations, then named driving dimensions), `sw_sketch_read` reads one back and `sw_sketch_modify` adds to or removes from one.
@@ -240,6 +241,20 @@ Curves are features: `sw_model_tree` lists them, `sw_feature_delete` takes them 
 - Split lines are not offered yet: on SOLIDWORKS 2027 no call shape of its API made one (issue #73).
 
 A curve or cosmetic thread never changes the part's volume; if it does, it is rolled back.
+
+### Surfaces
+
+Surfaces are features that make surface bodies: `sw_body_list` lists them with their area, every change's evidence counts them, and `sw_feature_delete` takes one back. A surface never changes the part's solid bodies; if it does, it is rolled back. Profiles may be open.
+
+- `sw_surface_extrude` extrudes a sketch blind, mid-plane, up to a vertex or surface, or both ways. Blind, its area must be the profile's length × the depth, to 1e-6 relative.
+- `sw_surface_revolve` revolves a sketch about a line of its own, a reference axis or a straight edge. Its area must be Pappus' (the angle × each piece's length × its centroid's distance from the axis) for a profile of lines, arcs and circles.
+- `sw_surface_sweep` sweeps a sketch along a sketch, a curve or an edge, with guides. Along one line normal to the profile, its area must be the profile's length × the line's.
+- `sw_surface_loft` lofts through sketches in order, with guides.
+- `sw_surface_planar` fills a closed sketch, or a closed loop of edges, with a flat surface of the region's area.
+
+Except where the surface closes on itself (a full turn, a closed path), the profile must lie on the new surface's open edges, to 1e-6 mm. On SOLIDWORKS 2027 the areas match the formulas to every digit reported.
+
+- Capping a surface extrude's ends is not offered yet: on SOLIDWORKS 2027 its API caps only one end (issue #78). Close the other with `sw_surface_planar`.
 
 ### Closing documents
 
@@ -717,7 +732,7 @@ Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-platform-suite\r
 
 #### Advanced-modelling suite
 
-`AdvancedModellingSuite` checks multibody parts (and, from plans 11.B to 11.F, 3D sketches, curves, threads, surfaces and weldments). Its part holds two 20 mm cubes overlapping by 10 mm. Their references survive a forced rebuild. A 3 mm hole through both, scoped to one cube, takes 565.487 mm³ from it and nothing from the other. Adding the cubes gives 12000 mm³, subtracting one from the other 4000 mm³, their common part 4000 mm³. A copy moved 50 mm along x is centred at x 70, and a cube turned 90° about z is centred at (-10, 10, 10). Deleting a cube leaves the other, keeping one deletes the other, and wrong requests change nothing. Every change is deleted again before the next case. Its sketch cases (13 to 18) work on a 40 × 20 × 10 block of their own: a fully defined 3D sketch of a 100 × 60 × 40 box's edges, read back in the part's coordinates; the block's top face converted onto front (120 mm) and offset 5 mm outward (160 mm); a 2 mm circle swept along a 3D-sketch line (π × 50 mm³); and refusals that leave the box untouched.
+`AdvancedModellingSuite` checks multibody parts (and, from plans 11.B to 11.F, 3D sketches, curves, threads, surfaces and weldments). Its part holds two 20 mm cubes overlapping by 10 mm. Their references survive a forced rebuild. A 3 mm hole through both, scoped to one cube, takes 565.487 mm³ from it and nothing from the other. Adding the cubes gives 12000 mm³, subtracting one from the other 4000 mm³, their common part 4000 mm³. A copy moved 50 mm along x is centred at x 70, and a cube turned 90° about z is centred at (-10, 10, 10). Deleting a cube leaves the other, keeping one deletes the other, and wrong requests change nothing. Every change is deleted again before the next case. Its sketch cases (13 to 18) work on a 40 × 20 × 10 block of their own: a fully defined 3D sketch of a 100 × 60 × 40 box's edges, read back in the part's coordinates; the block's top face converted onto front (120 mm) and offset 5 mm outward (160 mm); a 2 mm circle swept along a 3D-sketch line (π × 50 mm³); and refusals that leave the box untouched. Its surface cases (29 to 36 without 31, capped ends: #78) work on a block of their own: an open 30 mm line extruded 20 mm (600 mm²), a half circle of radius 10 mm extruded 20 mm (200π mm²), a 10 mm line 20 mm from its axis revolved a full turn (400π mm²) and a quarter turn (100π mm²), a 10 mm line swept 50 mm along its normal (500 mm²), a loft between two lines bounded by both, planar surfaces in a 40 × 40 square (1600 mm²) and in the block's top edges (800 mm²), and refusals that make nothing.
 
 ```powershell
 $env:SWMCP_LIVE = "1"

@@ -154,6 +154,17 @@ tools and their parameters.
 - Split lines are not offered yet: on SOLIDWORKS 2027 no call shape of its API made one (#73).
 - The add-in and swmcp speak protocol 32.
 
+### Surfaces from sketches
+
+- `sw_surface_extrude`, `sw_surface_revolve`, `sw_surface_sweep`, `sw_surface_loft` and `sw_surface_planar`:
+  extruded, revolved, swept, lofted and planar surfaces from sketches (planar from edges too), each checked by
+  measuring the surface bodies SOLIDWORKS built (their area against the profile's, their open edges against the
+  profile) and rolled back on failure. Surfaces leave the solid bodies as they were.
+- Capped surface-extrude ends are not offered yet: on SOLIDWORKS 2027 the API caps only one end (#78).
+- Fixed: `sw_body_list` and every change's evidence gave a surface body's boundary length as its area (SOLIDWORKS'
+  mass properties of a surface body). A surface body's area is now the sum of its faces'. Solid bodies are unchanged.
+- The add-in and swmcp speak protocol 33.
+
 ## 0.5.0 (2026-11-28)
 
 The SOLIDWORKS 2027 release: solidworks-mcp now runs on SOLIDWORKS 2027, on any service pack, and no longer on

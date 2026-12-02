@@ -1,0 +1,464 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using SwAgent.AddIn.Core;
+using SwAgent.Contracts;
+using SwAgent.Contracts.Serialization;
+
+namespace SwAgent.AddIn.Operations;
+
+/// <summary>What the surface operations (design 1135, Surfaces; plan 11.D) share: SOLIDWORKS' type names, the tolerances and the checks.</summary>
+public static class SurfaceFacts
+{
+    // SOLIDWORKS' type names (IFeature.GetTypeName2), as plan 11.D's diagnostic pass (Task 9) read them on 2027.
+    public const string ExtrudeType = "ExtruRefSurface";
+    public const string RevolveType = "RevolvRefSurf";
+    public const string SweepType = "SweepRefSurface";
+    public const string LoftType = "BlendRefSurface";
+    public const string PlanarType = "PlanarSurface";
+
+    /// <summary>
+    /// A surface's area to the one its profile gives, relative (design 1135). Task 9 could not measure SOLIDWORKS against
+    /// it: the body area it read was the boundary's length (fixed: a surface body's area is now its faces'). The live
+    /// suite (run 20261202-123122-082) measured every surface at its formula to all six decimals reported (600, 200π, 400π,
+    /// 100π, 500, 1600 and 800 mm², and the loft's 30√1000), so 1e-6 stands (Q1595).
+    /// </summary>
+    public const double AreaTolerance = 1e-6;
+
+    /// <summary><see cref="AreaTolerance"/> as the checks write it.</summary>
+    public const string AreaToleranceText = "1e-6";
+
+    /// <summary>How close a profile's points must lie to the surface's open edges, mm.</summary>
+    public const double EdgeToleranceMm = 1e-6;
+
+    /// <summary>The names of the part's surface bodies now.</summary>
+    public static HashSet<string> SurfaceNames(ISwDocument doc) =>
+        new HashSet<string>(doc.ListBodies().Where(b => b.Kind == BodyKind.Surface).Select(b => b.Name), StringComparer.Ordinal);
+
+    /// <summary>A 2D sketch's drawn curves (construction geometry and <paramref name="except"/> aside) in the part's model space.</summary>
+    public static List<ModelCurve> Drawn(ISwDocument doc, SketchContents c, object? except = null) =>
+        c.Segments.Where(s => !s.Construction && !ReferenceEquals(s.Entity, except)).SelectMany(s => doc.CurvesOf(s.Entity)).ToList();
+
+    /// <summary>The surface bodies the feature made (not in <paramref name="before"/>): at least one, with area; verification_failed otherwise.</summary>
+    public static List<BodyFacts> NewSurfaces(ISwDocument doc, FeatureResult result, string what, HashSet<string> before)
+    {
+        var made = doc.ListBodies().Where(b => b.Kind == BodyKind.Surface && !before.Contains(b.Name)).ToList();
+        if (made.Count == 0)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the {what} {result.Feature.Name} made no surface body",
+                new JsonObject { ["check"] = "surface_body", ["expected"] = "at least 1", ["measured"] = 0 });
+        }
+        double area = made.Sum(b => b.AreaMm2);
+        if (!(area > 0))
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the {what} {result.Feature.Name} made surface bodies with no area",
+                new JsonObject { ["check"] = "surface_area", ["measured"] = area });
+        }
+        result.Checks.Add(FormattableString.Invariant($"it made {made.Count} surface {(made.Count == 1 ? "body" : "bodies")} ({string.Join(", ", made.Select(b => b.Name))}) of {area:0.######} mm²"));
+        return made;
+    }
+
+    /// <summary>The surface's area is <paramref name="expected"/> to <see cref="AreaTolerance"/> relative; <paramref name="why"/> says where the number comes from.</summary>
+    public static void AreaIs(FeatureResult result, string what, double expected, double measured, string why)
+    {
+        if (Math.Abs(measured - expected) > AreaTolerance * Math.Max(1, Math.Abs(expected)))
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                FormattableString.Invariant($"the {what} {result.Feature.Name} is {measured:0.######} mm², not {why} = {expected:0.######} mm²"),
+                new JsonObject { ["check"] = "surface_area", ["expected"] = expected, ["measured"] = measured, ["why"] = why });
+        }
+        result.Checks.Add(FormattableString.Invariant($"its area is {measured:0.######} mm²: {why} = {expected:0.######} mm², to {AreaToleranceText} relative"));
+    }
+
+    /// <summary>Every point along <paramref name="curves"/> lies on an open edge of the bodies made, to <see cref="EdgeToleranceMm"/>; <paramref name="by"/> names the curves, <paramref name="lie"/> agrees with it.</summary>
+    public static void Bounded(ISwDocument doc, FeatureResult result, string what, IReadOnlyList<BodyFacts> made, IReadOnlyList<ModelCurve> curves, string by, string lie = "lies")
+    {
+        var edges = made.SelectMany(b => doc.OpenEdges(b.Body)).ToList();
+        if (edges.Count == 0)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the {what} {result.Feature.Name} has no open edges, so {by} is not its boundary",
+                new JsonObject { ["check"] = "boundary", ["expected"] = "open edges", ["measured"] = 0 });
+        }
+        foreach (var p in curves.SelectMany(c => CurveChains.Samples(c)))
+        {
+            double off = edges.Min(e => doc.DistanceMm(e, p));
+            if (off > EdgeToleranceMm)
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    FormattableString.Invariant($"a point of {by}, {p}, is {off:0.######} mm off every open edge of {result.Feature.Name}"),
+                    new JsonObject { ["check"] = "boundary", ["expected"] = 0.0, ["measured"] = off });
+            }
+        }
+        result.Checks.Add($"{by} {lie} on its open edges, to 1e-6 mm");
+    }
+
+    /// <summary>The up_to entity of an extrude end: a vertex or point for up_to_vertex, a face or plane for up_to_surface.</summary>
+    public static object UpTo(ReferenceService references, ISwDocument doc, string text, ExtrudeEnd end, string field) => end == ExtrudeEnd.UpToVertex
+        ? references.Resolve(doc, text, field, ReferenceKind.Vertex, ReferenceKind.Point).Entity
+        : references.Resolve(doc, text, field, ReferenceKind.Face, ReferenceKind.Plane).Entity;
+}
+
+/// <summary>
+/// A surface feature (design 1135, Surfaces; plan 11.D). Make checks the request and makes the feature, recording the
+/// numbers it will check; Check reads back that the feature has its type, made at least one new surface body with area
+/// and faces, passes the operation's own Measure, and left the solid bodies and their volume as they were. A failure
+/// deletes the feature (never its sketches): ModelChangeOperation rolls the transaction back.
+/// </summary>
+public abstract class SurfaceOperation<TRequest> : ModelChangeOperation<TRequest, FeatureResult>
+    where TRequest : class
+{
+    HashSet<string> _before = new HashSet<string>(StringComparer.Ordinal);
+
+    protected SurfaceOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    /// <summary>What the surface is called in messages (surface extrude).</summary>
+    protected abstract string What { get; }
+
+    /// <summary>SOLIDWORKS' type name for it (a <see cref="SurfaceFacts"/> constant).</summary>
+    protected abstract string Type { get; }
+
+    /// <summary>Checks the request, resolves what it names, and makes the feature: never null (FeatureFacts.NotMade when SOLIDWORKS made none).</summary>
+    protected abstract object Make(ISwDocument doc, TRequest request);
+
+    /// <summary>The operation's own checks of the surface bodies it made.</summary>
+    protected abstract void Measure(ISwDocument doc, TRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made);
+
+    protected sealed override FeatureResult Change(ISwDocument doc, TRequest request, ModelTransaction tx, IOperationContext context)
+    {
+        _before = SurfaceFacts.SurfaceNames(doc);
+        return FeatureFacts.Made(Services.References, doc, Make(doc, request), tx);
+    }
+
+    protected sealed override void Check(ISwDocument doc, TRequest request, FeatureResult result)
+    {
+        FeatureFacts.ExpectType(doc, result, Type, What);
+        var made = SurfaceFacts.NewSurfaces(doc, result, What, _before);
+        FeatureFacts.MadeFaces(result, What);
+        Measure(doc, request, result, made);
+        int solids = doc.SolidBodyCount();
+        if (solids != BodiesBefore)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the {What} {result.Feature.Name} left {solids} solid bodies where there were {BodiesBefore}",
+                new JsonObject { ["check"] = "solid_bodies", ["expected"] = BodiesBefore, ["measured"] = solids });
+        }
+        FeatureFacts.VolumeChanged(result, What, VolumeBefore, Volume(doc, solids), 0);
+    }
+}
+
+/// <summary>surface.extrude (design 1135, Surfaces): a sketch's profile extruded into a surface, checked by its area and boundary.</summary>
+public sealed class SurfaceExtrudeOperation : SurfaceOperation<SurfaceExtrudeRequest>
+{
+    List<ModelCurve> _profile = new List<ModelCurve>();
+    double? _expected;
+    string _why = "";
+    bool _oneWay;
+
+    public SurfaceExtrudeOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "surface extrude";
+
+    protected override string Type => SurfaceFacts.ExtrudeType;
+
+    protected override string? DocumentOf(SurfaceExtrudeRequest request) => request.Document;
+
+    protected override object Make(ISwDocument doc, SurfaceExtrudeRequest request)
+    {
+        var spec = Spec(request);
+        var references = Services.References;
+        var (sketch, _) = references.Resolve(doc, request.Sketch, "sketch", ReferenceKind.Sketch);
+        var contents = CurveFacts.Sketch2d(doc, sketch, "sketch", What);
+        if (request.UpTo != null) spec.UpTo = SurfaceFacts.UpTo(references, doc, request.UpTo, spec.End, "up_to");
+        if (request.Direction2?.UpTo != null) spec.Direction2!.UpTo = SurfaceFacts.UpTo(references, doc, request.Direction2.UpTo, spec.Direction2.End, "/direction2/up_to");
+        _profile = SurfaceFacts.Drawn(doc, contents);
+        _oneWay = spec.End != ExtrudeEnd.MidPlane && spec.Direction2 == null;
+        _expected = null;
+        bool blind = (spec.End == ExtrudeEnd.Blind || spec.End == ExtrudeEnd.MidPlane) && (spec.Direction2 == null || spec.Direction2.End == ExtrudeEnd.Blind);
+        if (blind)
+        {
+            double length = SurfaceAreas.Length(_profile);
+            double depth = spec.DepthMm + (spec.Direction2?.DepthMm ?? 0);
+            _expected = SurfaceAreas.Extruded(length, depth, 0);
+            _why = FormattableString.Invariant($"the profile's {length:0.######} mm × {depth:0.######} mm");
+        }
+        return doc.SurfaceExtrude(sketch, spec)
+            ?? throw FeatureFacts.NotMade(doc, What, $"from {contents.Name}", "check that the sketch has something drawn and that the end can be reached");
+    }
+
+    /// <summary>Blind: the area; one way: the profile on the open edges.</summary>
+    protected override void Measure(ISwDocument doc, SurfaceExtrudeRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made)
+    {
+        if (_expected is double expected) SurfaceFacts.AreaIs(result, What, expected, made.Sum(b => b.AreaMm2), _why);
+        if (_oneWay) SurfaceFacts.Bounded(doc, result, What, made, _profile, "the profile");
+    }
+
+    static bool UpToEnd(ExtrudeEnd e) => e == ExtrudeEnd.UpToVertex || e == ExtrudeEnd.UpToSurface;
+
+    /// <summary>The request as SOLIDWORKS takes it, every field checked: invalid_argument names the first that is wrong.</summary>
+    internal static SurfaceExtrudeSpec Spec(SurfaceExtrudeRequest r)
+    {
+        var e = r.End ?? ExtrudeEnd.Blind;
+        string end = WireNames.ForEnum(e);
+        if (e == ExtrudeEnd.ThroughAll || e == ExtrudeEnd.UpToNext)
+            throw FeatureFacts.Invalid("end", $"a surface extrude ends blind, mid_plane, up_to_vertex or up_to_surface, not {end}: SOLIDWORKS' surface extrude has no such end");
+        bool depthEnd = e == ExtrudeEnd.Blind || e == ExtrudeEnd.MidPlane;
+        if (depthEnd) FeatureFacts.Length(r.DepthMm, "depth_mm", $"a {end} surface extrude");
+        else if (r.DepthMm != null) throw FeatureFacts.Invalid("depth_mm", $"depth_mm is for blind and mid_plane only, and this surface extrude ends {end}");
+        if (UpToEnd(e) && r.UpTo == null) throw FeatureFacts.Invalid("up_to", $"a surface extrude that ends {end} needs up_to: the {(e == ExtrudeEnd.UpToVertex ? "vertex or point" : "face or plane")} it ends at");
+        if (!UpToEnd(e) && r.UpTo != null) throw FeatureFacts.Invalid("up_to", $"up_to is for up_to_vertex and up_to_surface only, and this surface extrude ends {end}");
+        if (e == ExtrudeEnd.MidPlane && r.Reverse == true) throw FeatureFacts.Invalid("reverse", "a mid_plane surface extrude goes both ways, so it cannot be reversed");
+        var spec = new SurfaceExtrudeSpec { End = e, DepthMm = r.DepthMm ?? 0, Reverse = r.Reverse == true };
+        if (r.Direction2 == null) return spec;
+        if (e == ExtrudeEnd.MidPlane) throw FeatureFacts.Invalid("direction2", "a mid_plane surface extrude already goes both ways, so it takes no direction2");
+        var d = r.Direction2;
+        var e2 = d.End ?? ExtrudeEnd.Blind;
+        string end2 = WireNames.ForEnum(e2);
+        if (e2 != ExtrudeEnd.Blind && !UpToEnd(e2)) throw FeatureFacts.Invalid("/direction2/end", $"a surface extrude's second direction ends blind, up_to_vertex or up_to_surface, not {end2}");
+        if (e2 == ExtrudeEnd.Blind) FeatureFacts.Length(d.DepthMm, "/direction2/depth_mm", "a blind second direction");
+        else if (d.DepthMm != null) throw FeatureFacts.Invalid("/direction2/depth_mm", $"depth_mm is for a blind second direction, and this one ends {end2}");
+        if (UpToEnd(e2) && d.UpTo == null) throw FeatureFacts.Invalid("/direction2/up_to", $"a second direction that ends {end2} needs up_to");
+        if (!UpToEnd(e2) && d.UpTo != null) throw FeatureFacts.Invalid("/direction2/up_to", $"up_to is for up_to_vertex and up_to_surface only, and this second direction ends {end2}");
+        spec.Direction2 = new ExtrudeSecond { End = e2, DepthMm = d.DepthMm ?? 0 };
+        return spec;
+    }
+}
+
+/// <summary>surface.revolve (design 1135, Surfaces): a sketch's profile revolved into a surface, checked by Pappus' area and its boundary.</summary>
+public sealed class SurfaceRevolveOperation : SurfaceOperation<SurfaceRevolveRequest>
+{
+    List<ModelCurve> _profile = new List<ModelCurve>();
+    double? _expected;
+    string _why = "";
+    bool _full;
+
+    public SurfaceRevolveOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "surface revolve";
+
+    protected override string Type => SurfaceFacts.RevolveType;
+
+    protected override string? DocumentOf(SurfaceRevolveRequest request) => request.Document;
+
+    protected override object Make(ISwDocument doc, SurfaceRevolveRequest request)
+    {
+        double angle = request.AngleDeg ?? 360;
+        if (double.IsNaN(angle) || !(angle > 0 && angle <= 360)) throw FeatureFacts.Invalid("angle_deg", "angle_deg must be more than 0 and at most 360 degrees");
+        var references = Services.References;
+        var (sketch, _) = references.Resolve(doc, request.Sketch, "sketch", ReferenceKind.Sketch);
+        var contents = CurveFacts.Sketch2d(doc, sketch, "sketch", What);
+        var (axis, kind) = references.Resolve(doc, request.Axis, "axis", ReferenceKind.SketchEntity, ReferenceKind.Axis, ReferenceKind.Edge);
+        var info = doc.Describe(axis);
+        if (kind == ReferenceKind.SketchEntity && info.Feature != contents.Name)
+            throw FeatureFacts.Invalid("axis", $"axis: that line is in {info.Feature}, not {contents.Name}; give a line or centerline of the sketch being revolved, a reference axis or a straight edge");
+        if (kind != ReferenceKind.Axis && info.Geometry != GeometryType.Line)
+            throw FeatureFacts.Invalid("axis", $"axis: a surface revolve turns about a straight line, and this is a {WireNames.ForEnum(info.Geometry)}");
+        _profile = SurfaceFacts.Drawn(doc, contents, except: axis);
+        if (_profile.Count == 0) throw FeatureFacts.Invalid("sketch", $"sketch: {contents.Name} holds only its axis; draw the profile to revolve beside it");
+        _full = angle >= 360;
+        _expected = null;
+        var line = AxisLine(doc, axis, kind, info);
+        if (line != null)
+        {
+            _expected = SurfaceAreas.Revolved(_profile, line.Value.Point, line.Value.Direction, contents.Normal, angle);
+            _why = FormattableString.Invariant($"Pappus' {angle:0.###}° × each piece's length × its centroid's distance from the axis");
+        }
+        var spec = new SurfaceRevolveSpec { Axis = axis, AngleDeg = angle, Reverse = request.Reverse == true };
+        return doc.SurfaceRevolve(sketch, spec)
+            ?? throw FeatureFacts.NotMade(doc, What, $"from {contents.Name}", "check that the profile lies wholly on one side of the axis");
+    }
+
+    /// <summary>The axis in the part: a line's or edge's start and direction (CurvesOf), or a reference axis's origin and direction; null when neither is known.</summary>
+    static (Point3 Point, Vector3 Direction)? AxisLine(ISwDocument doc, object axis, ReferenceKind kind, EntityInfo info)
+    {
+        if (kind == ReferenceKind.Axis)
+        {
+            if (info.Origin == null || info.Axis == null) return null;
+            return (info.Origin, info.Axis);
+        }
+        var curve = doc.CurvesOf(axis).FirstOrDefault(c => c.Kind == CurveKind.Line);
+        if (curve == null) return null;
+        return (curve.Start, SketchCurves.Minus(curve.End, curve.Start));
+    }
+
+    /// <summary>Pappus' area when it holds; less than a full turn, the profile on the open edges.</summary>
+    protected override void Measure(ISwDocument doc, SurfaceRevolveRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made)
+    {
+        if (_expected is double expected) SurfaceFacts.AreaIs(result, What, expected, made.Sum(b => b.AreaMm2), _why);
+        if (!_full) SurfaceFacts.Bounded(doc, result, What, made, _profile, "the profile");
+    }
+}
+
+/// <summary>surface.sweep (design 1135, Surfaces): a sketch's profile swept along a path into a surface, checked by its boundary and, along one line on its normal, its area.</summary>
+public sealed class SurfaceSweepOperation : SurfaceOperation<SurfaceSweepRequest>
+{
+    List<ModelCurve> _profile = new List<ModelCurve>();
+    double? _expected;
+    string _why = "";
+    bool _closedPath;
+
+    public SurfaceSweepOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "surface sweep";
+
+    protected override string Type => SurfaceFacts.SweepType;
+
+    protected override string? DocumentOf(SurfaceSweepRequest request) => request.Document;
+
+    protected override object Make(ISwDocument doc, SurfaceSweepRequest request)
+    {
+        var references = Services.References;
+        var (profile, _) = references.Resolve(doc, request.Profile, "profile", ReferenceKind.Sketch);
+        var contents = CurveFacts.Sketch2d(doc, profile, "profile", What);
+        var (path, kind) = CurveFacts.PathOrGuide(references, doc, request.Path, "path", edges: true);
+        if (ReferenceEquals(path, profile)) throw FeatureFacts.Invalid("path", "path: the path must be another sketch, a curve or an edge, not the profile itself");
+        var spec = new SurfaceSweepSpec { Path = path };
+        var guides = CurveFacts.Guides(references, doc, request.Guides);
+        for (int i = 0; i < guides.Count; i++)
+        {
+            if (ReferenceEquals(guides[i], profile) || ReferenceEquals(guides[i], path))
+                throw FeatureFacts.Invalid($"/guides/{i}", $"/guides/{i} is the profile or the path; a guide is a sketch or curve of its own");
+        }
+        spec.Guides.AddRange(guides);
+        _profile = SurfaceFacts.Drawn(doc, contents);
+        var pathCurves = kind == ReferenceKind.Sketch
+            ? SurfaceFacts.Drawn(doc, doc.ReadSketch(path))
+            : kind == ReferenceKind.Feature
+                ? doc.CurveEdges(path).SelectMany(e => doc.CurvesOf(e)).ToList()
+                : doc.CurvesOf(path).ToList();
+        _closedPath = SurfaceAreas.Closed(pathCurves);
+        _expected = null;
+        var line = kind == ReferenceKind.Sketch && guides.Count == 0 ? FeatureFacts.OnlyLine(doc.ReadSketch(path)) : null;
+        if (line != null && SketchCurves.Parallel(line.Value.Direction, contents.Normal))
+        {
+            double length = SurfaceAreas.Length(_profile);
+            _expected = length * line.Value.LengthMm;
+            _why = FormattableString.Invariant($"the profile's {length:0.######} mm × the path's {line.Value.LengthMm:0.######} mm along its normal");
+        }
+        return doc.SurfaceSweep(profile, spec)
+            ?? throw FeatureFacts.NotMade(doc, What, $"of {contents.Name}", "check that the path starts on the profile's plane and that the profile does not cross itself as it follows the path");
+    }
+
+    /// <summary>The area along one line on the normal; unless the path is closed, the profile on the open edges.</summary>
+    protected override void Measure(ISwDocument doc, SurfaceSweepRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made)
+    {
+        if (_expected is double expected) SurfaceFacts.AreaIs(result, What, expected, made.Sum(b => b.AreaMm2), _why);
+        if (!_closedPath) SurfaceFacts.Bounded(doc, result, What, made, _profile, "the profile");
+    }
+}
+
+/// <summary>surface.loft (design 1135, Surfaces): a surface lofted through sketch profiles, checked by its boundary.</summary>
+public sealed class SurfaceLoftOperation : SurfaceOperation<SurfaceLoftRequest>
+{
+    List<ModelCurve> _ends = new List<ModelCurve>();
+
+    public SurfaceLoftOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "surface loft";
+
+    protected override string Type => SurfaceFacts.LoftType;
+
+    protected override string? DocumentOf(SurfaceLoftRequest request) => request.Document;
+
+    protected override object Make(ISwDocument doc, SurfaceLoftRequest request)
+    {
+        if (request.Profiles.Count < 2) throw FeatureFacts.Invalid("profiles", "a surface loft needs at least two profiles, in the order it passes through them");
+        var references = Services.References;
+        var spec = new SurfaceLoftSpec();
+        spec.Profiles.AddRange(FeatureFacts.Entities(references, doc, request.Profiles, "profiles", ReferenceKind.Sketch));
+        var contents = spec.Profiles.Select((p, i) => CurveFacts.Sketch2d(doc, p, $"/profiles/{i}", What)).ToList();
+        var guides = CurveFacts.Guides(references, doc, request.Guides);
+        for (int i = 0; i < guides.Count; i++)
+        {
+            if (spec.Profiles.Any(p => ReferenceEquals(p, guides[i])))
+                throw FeatureFacts.Invalid($"/guides/{i}", $"/guides/{i} is one of the profiles; a guide is a sketch or curve of its own");
+        }
+        spec.Guides.AddRange(guides);
+        _ends = SurfaceFacts.Drawn(doc, contents[0]).Concat(SurfaceFacts.Drawn(doc, contents[contents.Count - 1])).ToList();
+        return doc.SurfaceLoft(spec)
+            ?? throw FeatureFacts.NotMade(doc, What, $"through {spec.Profiles.Count} profiles", "check that each profile is on its own plane, that they are all open or all closed, and that every guide touches every profile");
+    }
+
+    /// <summary>The first and last profiles on the open edges.</summary>
+    protected override void Measure(ISwDocument doc, SurfaceLoftRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made) =>
+        SurfaceFacts.Bounded(doc, result, What, made, _ends, "the first and last profiles", "lie");
+}
+
+/// <summary>surface.planar (design 1135, Surfaces): a flat surface in a closed sketch profile or loop of edges, checked by its faces, area and boundary.</summary>
+public sealed class SurfacePlanarOperation : SurfaceOperation<SurfacePlanarRequest>
+{
+    List<ModelCurve> _loop = new List<ModelCurve>();
+    double? _expected;
+    string _why = "";
+
+    public SurfacePlanarOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "planar surface";
+
+    protected override string Type => SurfaceFacts.PlanarType;
+
+    protected override string? DocumentOf(SurfacePlanarRequest request) => request.Document;
+
+    protected override object Make(ISwDocument doc, SurfacePlanarRequest request)
+    {
+        if ((request.Sketch != null) == (request.Edges != null))
+            throw FeatureFacts.Invalid("sketch", "give sketch or edges, one of them: a 2D sketch's closed profile, or the edges of one closed loop in a plane");
+        var references = Services.References;
+        object? sketch = null;
+        var edges = new List<object>();
+        string from;
+        if (request.Sketch != null)
+        {
+            (sketch, _) = references.Resolve(doc, request.Sketch, "sketch", ReferenceKind.Sketch);
+            var contents = CurveFacts.Sketch2d(doc, sketch, "sketch", What);
+            _loop = SurfaceFacts.Drawn(doc, contents);
+            if (!SurfaceAreas.Closed(_loop)) throw FeatureFacts.Invalid("sketch", $"sketch: {contents.Name}'s profile is open; a planar surface fills a closed one");
+            _expected = FeatureFacts.Region(contents)?.AreaMm2;
+            _why = $"the region {contents.Name}'s profile encloses";
+            from = $"from {contents.Name}";
+        }
+        else
+        {
+            if (request.Edges!.Count == 0) throw FeatureFacts.Invalid("edges", "edges names no edge; give the edges of one closed loop");
+            edges = FeatureFacts.Entities(references, doc, request.Edges, "edges", ReferenceKind.Edge);
+            _loop = edges.SelectMany(e => doc.CurvesOf(e)).ToList();
+            if (!SurfaceAreas.Closed(_loop)) throw FeatureFacts.Invalid("edges", "the edges do not close a loop: each edge's ends must meet another edge's");
+            _expected = SurfaceAreas.LoopArea(_loop);
+            _why = $"the region its {edges.Count} edges bound";
+            from = $"from {edges.Count} edges";
+        }
+        return doc.SurfacePlanar(sketch, edges)
+            ?? throw FeatureFacts.NotMade(doc, What, from, "check that the loop is closed, lies in one plane and does not cross itself");
+    }
+
+    /// <summary>Every face a plane, the region's area where it is measured, and the loop on the open edges.</summary>
+    protected override void Measure(ISwDocument doc, SurfacePlanarRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made)
+    {
+        var curved = result.Faces.Where(f => f.Geometry != GeometryType.Plane).ToList();
+        if (curved.Count > 0)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                $"the {What} {result.Feature.Name} made {curved.Count} faces that are not planes ({string.Join(", ", curved.Select(f => WireNames.ForEnum(f.Geometry)))})",
+                new JsonObject { ["check"] = "planar", ["expected"] = "plane", ["measured"] = WireNames.ForEnum(curved[0].Geometry) });
+        }
+        result.Checks.Add("every face it made is a plane");
+        if (_expected is double expected) SurfaceFacts.AreaIs(result, What, expected, made.Sum(b => b.AreaMm2), _why);
+        SurfaceFacts.Bounded(doc, result, What, made, _loop, "its boundary");
+    }
+}

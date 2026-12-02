@@ -367,6 +367,24 @@ public interface ISwDocument
     /// <summary>What a cosmetic thread's definition reads back (ICosmeticThreadFeatureData); null when the feature is not one.</summary>
     CosmeticThreadFacts? ReadCosmeticThread(object feature);
 
+    /// <summary>A surface extrude of a 2D sketch (design 1135, Surfaces; plan 11.D); the new feature, or null when SOLIDWORKS made none.</summary>
+    object? SurfaceExtrude(object sketch, SurfaceExtrudeSpec spec);
+
+    /// <summary>A surface revolve of a 2D sketch about <see cref="SurfaceRevolveSpec.Axis"/>; the new feature, or null when SOLIDWORKS made none.</summary>
+    object? SurfaceRevolve(object sketch, SurfaceRevolveSpec spec);
+
+    /// <summary>A surface sweep of a 2D sketch along <see cref="SurfaceSweepSpec.Path"/>; the new feature, or null when SOLIDWORKS made none.</summary>
+    object? SurfaceSweep(object profile, SurfaceSweepSpec spec);
+
+    /// <summary>A surface loft through <see cref="SurfaceLoftSpec.Profiles"/> in order; the new feature, or null when SOLIDWORKS made none.</summary>
+    object? SurfaceLoft(SurfaceLoftSpec spec);
+
+    /// <summary>A planar surface from a 2D sketch's closed profile, or (sketch null) from edges closing one loop; the new feature, or null when SOLIDWORKS made none.</summary>
+    object? SurfacePlanar(object? sketch, System.Collections.Generic.IReadOnlyList<object> edges);
+
+    /// <summary>The edges of a body (a <see cref="BodyFacts.Body"/>) that bound only one of its faces: a surface's boundary. <see cref="CurvesOf"/> and <see cref="DistanceMm"/> measure each.</summary>
+    System.Collections.Generic.IReadOnlyList<object> OpenEdges(object body);
+
     /// <summary>
     /// Every equation and global variable in the equation manager's order (IEquationMgr), each read in the active
     /// configuration, with the document's length unit, the equation manager's angle unit, and the external file the

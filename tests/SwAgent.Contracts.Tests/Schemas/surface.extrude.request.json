@@ -1,0 +1,69 @@
+{
+  "type": "object",
+  "description": "Extrudes a sketch's profile, open or closed, into a surface along the sketch's normal, optionally the other way too. Its ends are left open: capping them is not offered (SOLIDWORKS 2027 caps only one end; close the other with surface.planar). A surface has area, not volume: the part's solid bodies are left as they are. Lengths in mm. Checked: the feature exists as a surface extrude, rebuilds without error, made a new surface body with faces, and left the solid bodies and their volume unchanged; blind (one way, mid_plane, or blind both ways), its area is the profile's length × the depth, to 1e-6 relative; one way, the profile lies on its open edges, to 1e-6 mm. Otherwise the feature is deleted and the part is as it was (rolled back); the sketch stays. Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "sketch": {
+      "type": "string",
+      "description": "The 2D sketch to extrude: its name (Sketch3) or reference. Everything drawn in it (construction geometry aside) is the profile, open or closed."
+    },
+    "end": {
+      "type": "string",
+      "enum": [
+        "blind",
+        "through_all",
+        "up_to_next",
+        "up_to_vertex",
+        "up_to_surface",
+        "mid_plane"
+      ],
+      "description": "blind (depth_mm along the normal; the default), mid_plane (depth_mm in total, half each side), up_to_vertex or up_to_surface (both name up_to). A surface extrude has no through_all or up_to_next."
+    },
+    "depth_mm": {
+      "type": "number",
+      "description": "How far, mm, for blind and mid_plane; more than 0. Not given for the other ends."
+    },
+    "up_to": {
+      "type": "string",
+      "description": "For up_to_vertex, a vertex or point; for up_to_surface, a face or plane: its reference or name."
+    },
+    "reverse": {
+      "type": "boolean",
+      "description": "Extrude the other way, against the sketch's normal. Not with mid_plane. Default false."
+    },
+    "direction2": {
+      "type": "object",
+      "properties": {
+        "end": {
+          "type": "string",
+          "enum": [
+            "blind",
+            "through_all",
+            "up_to_next",
+            "up_to_vertex",
+            "up_to_surface",
+            "mid_plane"
+          ],
+          "description": "blind (depth_mm; the default), up_to_vertex or up_to_surface (both name up_to)."
+        },
+        "depth_mm": {
+          "type": "number",
+          "description": "How far, mm, for blind; more than 0. Not given for the other ends."
+        },
+        "up_to": {
+          "type": "string",
+          "description": "For up_to_vertex, a vertex or point; for up_to_surface, a face or plane: its reference or name."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Extrude the other way from the sketch plane as well, with its own end. Not with mid_plane."
+    }
+  },
+  "required": [
+    "sketch"
+  ],
+  "additionalProperties": false
+}

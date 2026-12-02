@@ -274,3 +274,50 @@ public sealed class CosmeticThreadSpec
     /// <summary>For blind; 0 otherwise.</summary>
     public double DepthMm { get; set; }
 }
+
+/// <summary>A surface extrude as ISwDocument.SurfaceExtrude makes it: mm, the up-to entities resolved (plan 11.D).</summary>
+public sealed class SurfaceExtrudeSpec
+{
+    /// <summary>Blind, MidPlane, UpToVertex or UpToSurface.</summary>
+    public ExtrudeEnd End { get; set; }
+
+    /// <summary>For blind and mid_plane; 0 otherwise.</summary>
+    public double DepthMm { get; set; }
+
+    /// <summary>The face, plane, vertex or point an up_to end names; null otherwise.</summary>
+    public object? UpTo { get; set; }
+
+    public bool Reverse { get; set; }
+
+    /// <summary>The second direction (no draft: DraftDeg stays 0), or null for one direction.</summary>
+    public ExtrudeSecond? Direction2 { get; set; }
+}
+
+/// <summary>A surface revolve as ISwDocument.SurfaceRevolve makes it: degrees, the axis resolved.</summary>
+public sealed class SurfaceRevolveSpec
+{
+    /// <summary>A line or centerline in the sketch, a reference axis or a straight edge.</summary>
+    public object Axis { get; set; } = new object();
+
+    public double AngleDeg { get; set; } = 360;
+    public bool Reverse { get; set; }
+}
+
+/// <summary>A surface sweep as ISwDocument.SurfaceSweep makes it: the path and guides resolved.</summary>
+public sealed class SurfaceSweepSpec
+{
+    /// <summary>A sketch, a curve feature, or a model edge.</summary>
+    public object Path { get; set; } = new object();
+
+    /// <summary>Guide sketches or curve features, in order.</summary>
+    public System.Collections.Generic.List<object> Guides { get; } = new System.Collections.Generic.List<object>();
+}
+
+/// <summary>A surface loft as ISwDocument.SurfaceLoft makes it: the profiles and guides resolved, in order.</summary>
+public sealed class SurfaceLoftSpec
+{
+    public System.Collections.Generic.List<object> Profiles { get; } = new System.Collections.Generic.List<object>();
+
+    /// <summary>Guide sketches or curve features, in order.</summary>
+    public System.Collections.Generic.List<object> Guides { get; } = new System.Collections.Generic.List<object>();
+}

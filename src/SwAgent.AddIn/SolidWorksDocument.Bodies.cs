@@ -31,6 +31,7 @@ internal sealed partial class SolidWorksDocument
     {
         // IBody2.GetMassProperties(density): centre of mass x, y, z (m), volume (m³), area (m²), mass, … At density 1 the
         // centre and the volume are what matter; a surface body has no volume, and its centre is its area's (measured in 11.A's live run).
+        // A surface body's area is its faces' (BodyArea): there, index 4 is its boundary's length (plan 11.D's diagnostic pass).
         var p = body.GetMassProperties(1.0) as double[] ?? new double[6];
         var lo = new double[3];
         var hi = new double[3];
@@ -40,7 +41,7 @@ internal sealed partial class SolidWorksDocument
             hi[axis] = Extreme(body, axis, 1);
         }
         string name = body.Name ?? "";
-        return new BodyFacts(body, name, kind, body.GetFaceCount(), kind == BodyKind.Solid ? p[3] * 1e9 : 0, p[4] * Mm2,
+        return new BodyFacts(body, name, kind, body.GetFaceCount(), kind == BodyKind.Solid ? p[3] * 1e9 : 0, AreaMm2(body, kind, p),
             new Point3(p[0] * Mm, p[1] * Mm, p[2] * Mm), Box(new[] { lo[0], lo[1], lo[2], hi[0], hi[1], hi[2] }), !body.Visible,
             cutList.TryGetValue(name, out var item) ? item : null);
     }
@@ -64,8 +65,18 @@ internal sealed partial class SolidWorksDocument
     public (int Count, double AreaMm2) SurfaceSummary()
     {
         if (!(Doc is IPartDoc part) || !(part.GetBodies2((int)swBodyType_e.swSheetBody, false) is object[] sheets)) return (0, 0);
-        double area = sheets.OfType<IBody2>().Sum(b => b.GetMassProperties(1.0) is double[] p && p.Length > 4 ? p[4] * Mm2 : 0);
+        double area = sheets.OfType<IBody2>().Sum(b => AreaMm2(b, BodyKind.Surface, null));
         return (sheets.Length, area);
+    }
+
+    /// <summary>A body's area, mm²: a solid's from its mass properties, a surface's from its faces (BodyArea says why).</summary>
+    static double AreaMm2(IBody2 body, BodyKind kind, double[]? massProperties)
+    {
+        double mass = kind == BodyKind.Solid && massProperties != null && massProperties.Length > 4 ? massProperties[4] : 0;
+        var faces = kind == BodyKind.Solid
+            ? Enumerable.Empty<double>()
+            : (body.GetFaces() as object[] ?? new object[0]).OfType<IFace2>().Select(f => f.GetArea());
+        return SwAgent.AddIn.Core.BodyArea.Mm2(kind, mass, faces);
     }
 
     public IReadOnlyList<object> TopologyOf(object body, TopologyKind kind)
