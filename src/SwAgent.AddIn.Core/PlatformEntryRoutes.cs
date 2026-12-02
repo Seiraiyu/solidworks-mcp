@@ -39,6 +39,16 @@ public static class PlatformEntryRoutes
     public const string ImplAssembly = "TaskPaneInfra";
     public const string ImplType = "TaskPaneInfra.EnoSwInterfaceImpl";
 
+    /// <summary>
+    /// The routes the bridge binds over outside the probe, in order: those measured to work on R2027x. 8.A measured that
+    /// the CLSID gives null; plan 8.B, Task 7 adds what Task 6's run bound. Kept first because it costs nothing.
+    /// </summary>
+    public static readonly IReadOnlyList<string> Measured = new[] { AddInClsid };
+
+    /// <summary>True when <paramref name="route"/> is one of <see cref="Measured"/> (a ProgID route matches its prefix).</summary>
+    public static bool IsMeasured(PlatformEntryRoute route) =>
+        Measured.Any(m => route.Name == m || (m == AddInProgIdPrefix && route.Name.StartsWith(AddInProgIdPrefix, StringComparison.Ordinal)));
+
     /// <summary>The add-in's ProgID and version-independent ProgID from its COM registration, then each without its version digits, each once.</summary>
     public static IReadOnlyList<string> ProgIds(RegistryKey classesRoot)
     {

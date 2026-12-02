@@ -124,6 +124,20 @@ public sealed partial class PlatformApi
     /// <summary>What the add-in handed out, for the probe and the log.</summary>
     public string EntryKind => Describe(_entry);
 
+    /// <summary>True once a call found the add-in's objects gone (a disconnected COM object, the add-in reloaded): bind again.</summary>
+    public bool Broken { get; private set; }
+
+    static readonly int[] GoneHResults =
+    {
+        unchecked((int)0x80010108), // RPC_E_DISCONNECTED
+        unchecked((int)0x80010007), // RPC_E_SERVER_DIED
+        unchecked((int)0x80010012), // RPC_E_SERVER_DIED_DNE
+        unchecked((int)0x800401FD), // CO_E_OBJNOTCONNECTED
+    };
+
+    static bool IsGone(Exception e) =>
+        e is InvalidComObjectException || e is ObjectDisposedException || (e is COMException com && GoneHResults.Contains(com.ErrorCode));
+
     public static string Describe(object o) =>
         Marshal.IsComObject(o) ? $"COM object ({o.GetType().FullName})" : $"managed {o.GetType().FullName}";
 
@@ -249,7 +263,7 @@ public sealed partial class PlatformApi
         return method;
     }
 
-    static object? Invoke(MethodInfo method, object target, object?[] args, string what)
+    object? Invoke(MethodInfo method, object target, object?[] args, string what)
     {
         try
         {
@@ -259,12 +273,21 @@ public sealed partial class PlatformApi
         {
             var inner = e.InnerException;
             if (inner is SwAgentException known) throw known;
-            throw new SwAgentException(ErrorCode.ApiError, $"the 3DEXPERIENCE add-in failed in {what}: {inner.Message}", new JsonObject
-            {
-                ["member"] = what,
-                ["hresult"] = (long)inner.HResult,
-                ["exception"] = inner.GetType().FullName,
-            });
+            if (IsGone(inner)) Broken = true;
+            throw Failed(what, inner);
+        }
+        catch (Exception e) when (IsGone(e))
+        {
+            Broken = true;
+            throw Failed(what, e);
         }
     }
+
+    static SwAgentException Failed(string what, Exception inner) =>
+        new SwAgentException(ErrorCode.ApiError, $"the 3DEXPERIENCE add-in failed in {what}: {inner.Message}", new JsonObject
+        {
+            ["member"] = what,
+            ["hresult"] = (long)inner.HResult,
+            ["exception"] = inner.GetType().FullName,
+        });
 }
