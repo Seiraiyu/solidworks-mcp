@@ -10,7 +10,7 @@ tools and their parameters.
 - `sw_document_pack_and_go` copies a saved part, assembly or drawing, with every document it uses, into a folder with SOLIDWORKS' Pack and Go: `include_drawings`, `prefix` and `suffix`; Toolbox parts stay where they are (`kept_outside`).
 - Refused before anything is written: a document never saved (an imported part counts, whatever its path), unsaved changes (Pack and Go copies what SOLIDWORKS holds in memory), a 3DEXPERIENCE document (use `sw_platform_export`), a target file that exists, the document's own folder with no prefix or suffix, and `flatten: false` (a known gap: SOLIDWORKS 2027 SP0 keeps each copy's full source path instead of the folders below the document's).
 - Checked on disk: every copy is there and not empty, every reference a copy stores is found in the folder before the original (`found_at`), and the originals are unchanged; a failed check deletes every file the call wrote. A Pack and Go that does not list the document itself fails before anything is written. An assembly it packs, and its drawing with `include_drawings`, are listed in `marked_dirty` and never saved behind you.
-- The add-in and swmcp speak protocol 36.
+- The add-in and swmcp speak protocol 37.
 
 ### Custom properties
 
@@ -197,6 +197,18 @@ tools and their parameters.
 - `sw_model_find` without `body` searches every body of a part, surface bodies too (it searched the solid bodies
   only, so a surface's edges could be found only by naming its body).
 - The add-in and swmcp speak protocol 35.
+
+### References and where-used
+
+- `sw_file_references`: the files an open document or a file on disk uses (components, drawing models, external
+  references), each with the path it stores, where SOLIDWORKS finds it, and found, substituted, missing or unsaved;
+  nested by level; an open document's external references with their feature, status and configuration. Checked
+  against the disk, `sw_assembly_components` and `sw_drawing_read`. A file on disk is read without opening it.
+- `sw_file_where_used`: the assemblies, drawings and parts in given folders that use a file, directly or through
+  another, by stored path or by file name. Stops at `max_files` or 80% of the deadline with `complete: false`
+  instead of timing out, and reading the users again stops at 95%; unreadable files are listed and skipped.
+- The README's upgrade note no longer names a protocol version; each release's entry here does.
+- The add-in and swmcp speak protocol 36.
 
 ## 0.5.0 (2026-11-28)
 
