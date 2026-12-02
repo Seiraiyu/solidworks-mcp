@@ -57,6 +57,8 @@ public static class MateChecks
         {
             Name = facts.Name, Type = facts.Type, SolidWorksType = facts.SolidWorksType, Alignment = facts.Alignment, Flipped = facts.Flipped,
             DistanceMm = facts.DistanceMm, AngleDeg = facts.AngleDeg, Suppressed = facts.Suppressed, Error = facts.Error,
+            Kind = facts.Kind, MinMm = facts.MinMm, MaxMm = facts.MaxMm, MinDeg = facts.MinDeg, MaxDeg = facts.MaxDeg, Ratio = facts.Ratio,
+            DistancePerTurnMm = facts.DistancePerTurnMm, Option = facts.Option, Percent = facts.Percent, LockRotation = facts.LockRotation,
         };
         info.Reference = references.Issue(doc, mate, doc.Describe(mate));
         foreach (var (component, entity) in facts.Entities)
