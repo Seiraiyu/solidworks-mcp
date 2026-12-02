@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "description": "Lists the files a document uses: an open document (document, or the active one when neither is given) or a SOLIDWORKS file on disk (path), which is read without opening it. Each reference gives its kind (component, drawing_model or external), the path the document stores, where SOLIDWORKS finds it now and its state: found (at the stored path), substituted (another file of the same name SOLIDWORKS loads in its place by its search rules), missing (nowhere), or unsaved (a document loaded in this session that has never been saved, whose path SOLIDWORKS reports is not trusted). For a file open in this session: loaded, dirty and read_only. For an external reference of an open document: the feature that holds it, its status (in_context, out_of_context, locked, broken, dangling) and its configuration; a file on disk lists its derived and base parts but not those details, and external_note says so. With nested (default true) the references of references follow, each with its level (1 for direct) and the file that uses it. Changes nothing. Checked: every found and substituted file is on disk and every missing one is not; for an open assembly the components listed equal assembly.components' files; for an open drawing the models equal those drawing.read names. Otherwise verification_failed naming the file.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "An open document: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when neither document nor path is given."
+    },
+    "path": {
+      "type": "string",
+      "description": "Full path of a .SLDPRT, .SLDASM or .SLDDRW on disk, read without opening it; when it is open in this session, the open document is read instead. Give document or path, not both."
+    },
+    "nested": {
+      "type": "boolean",
+      "description": "List the references of references too, each with its level. Default true."
+    }
+  },
+  "additionalProperties": false
+}
