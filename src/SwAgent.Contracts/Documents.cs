@@ -214,6 +214,9 @@ public sealed class RebuildResult
     [Required]
     [Description("Each feature with an error or warning.")]
     public List<RebuildItem> Items { get; set; } = new List<RebuildItem>();
+
+    [Description("The user's selected items that could not be put back after the rebuild (each by type and reference), because the rebuild deleted or replaced them. Absent when the whole selection was put back, as it is after every rebuild.")]
+    public List<string>? SelectionLost { get; set; }
 }
 
 [Description("A feature with a rebuild error or warning.")]

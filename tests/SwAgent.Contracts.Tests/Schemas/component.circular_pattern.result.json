@@ -453,6 +453,13 @@
             "additionalProperties": false
           },
           "description": "How far the position of each component the change made, edited or moved is defined now."
+        },
+        "selection_lost": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The user's selected items that could not be put back after the change's rebuild (each by type and reference), because the change deleted or replaced them. Absent when the whole selection was put back, as it is after every change."
         }
       },
       "required": [

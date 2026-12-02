@@ -101,6 +101,13 @@
         "additionalProperties": false
       },
       "description": "Each feature with an error or warning."
+    },
+    "selection_lost": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The user's selected items that could not be put back after the rebuild (each by type and reference), because the rebuild deleted or replaced them. Absent when the whole selection was put back, as it is after every rebuild."
     }
   },
   "required": [
