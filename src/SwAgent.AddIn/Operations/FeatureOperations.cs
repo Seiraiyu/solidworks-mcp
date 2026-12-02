@@ -14,6 +14,8 @@ public sealed class FeatureExtrudeOperation : ModelChangeOperation<FeatureExtrud
     {
     }
 
+    BodyScope? _scope;
+
     protected override string? DocumentOf(FeatureExtrudeRequest request) => request.Document;
 
     static string What(FeatureExtrudeRequest request) => request.Mode == FeatureMode.Cut ? "cut extrude" : "boss extrude";
@@ -21,6 +23,7 @@ public sealed class FeatureExtrudeOperation : ModelChangeOperation<FeatureExtrud
     protected override FeatureResult Change(ISwDocument doc, FeatureExtrudeRequest request, ModelTransaction tx, IOperationContext context)
     {
         var spec = Spec(request);
+        _scope = BodyScope.Resolve(Services.References, doc, request.Bodies, spec.Cut, spec.Merge);
         var references = Services.References;
         var (sketch, _) = references.Resolve(doc, request.Sketch, "sketch", ReferenceKind.Sketch);
         if (request.UpTo != null) spec.UpTo = UpTo(doc, request.UpTo, spec.End, "up_to");
@@ -28,7 +31,9 @@ public sealed class FeatureExtrudeOperation : ModelChangeOperation<FeatureExtrud
         var profile = FeatureFacts.Profile(doc, sketch, "sketch", What(request));
         var feature = doc.Extrude(sketch, spec)
             ?? throw FeatureFacts.NotMade(doc, What(request), $"from {profile.Name}", "check that its profile is closed and that the end can be reached");
-        return FeatureFacts.Made(references, doc, feature, tx);
+        var made = FeatureFacts.Made(references, doc, feature, tx);
+        _scope?.Apply(doc, feature, What(request));
+        return made;
     }
 
     object UpTo(ISwDocument doc, string text, ExtrudeEnd end, string field) => end == ExtrudeEnd.UpToVertex
@@ -65,6 +70,7 @@ public sealed class FeatureExtrudeOperation : ModelChangeOperation<FeatureExtrud
             }
         }
         FeatureFacts.MadeFaces(result, What(request));
+        _scope?.Check(doc, result, What(request));
     }
 
     /// <summary>The request as SOLIDWORKS takes it, every field checked: invalid_argument names the first that is wrong.</summary>
@@ -129,6 +135,8 @@ public sealed class FeatureRevolveOperation : ModelChangeOperation<FeatureRevolv
     {
     }
 
+    BodyScope? _scope;
+
     protected override string? DocumentOf(FeatureRevolveRequest request) => request.Document;
 
     static string What(FeatureRevolveRequest request) => request.Mode == FeatureMode.Cut ? "cut revolve" : "boss revolve";
@@ -139,6 +147,7 @@ public sealed class FeatureRevolveOperation : ModelChangeOperation<FeatureRevolv
         if (double.IsNaN(angle) || !(angle > 0 && angle <= 360)) throw FeatureFacts.Invalid("angle_deg", "angle_deg must be more than 0 and at most 360 degrees");
         bool cut = request.Mode == FeatureMode.Cut;
         if (cut && request.Merge != null) throw FeatureFacts.Invalid("merge", "merge is for a boss; a cut always removes material from the bodies it meets");
+        _scope = BodyScope.Resolve(Services.References, doc, request.Bodies, cut, request.Merge ?? true);
         var references = Services.References;
         var (sketch, _) = references.Resolve(doc, request.Sketch, "sketch", ReferenceKind.Sketch);
         var profile = FeatureFacts.Profile(doc, sketch, "sketch", What(request));
@@ -151,7 +160,9 @@ public sealed class FeatureRevolveOperation : ModelChangeOperation<FeatureRevolv
         var spec = new RevolveSpec { Cut = cut, Axis = axis, AngleDeg = angle, Reverse = request.Reverse == true, Merge = request.Merge ?? true };
         var feature = doc.Revolve(sketch, spec)
             ?? throw FeatureFacts.NotMade(doc, What(request), $"from {profile.Name}", "check that its profile is closed and lies wholly on one side of the axis");
-        return FeatureFacts.Made(references, doc, feature, tx);
+        var made = FeatureFacts.Made(references, doc, feature, tx);
+        _scope?.Apply(doc, feature, What(request));
+        return made;
     }
 
     /// <summary>The feature is a revolution, the volume moved the right way, and a boss on an empty part about a line of its own sketch is exactly Pappus' volume.</summary>
@@ -179,6 +190,7 @@ public sealed class FeatureRevolveOperation : ModelChangeOperation<FeatureRevolv
             }
         }
         FeatureFacts.MadeFaces(result, What(request));
+        _scope?.Check(doc, result, What(request));
     }
 }
 

@@ -59,3 +59,67 @@ public sealed class BodyListOperation : Operation<BodyListRequest, BodyListResul
         }
     }
 }
+
+/// <summary>
+/// A feature's scope (design 1135, Bodies): the solid bodies a cut cuts or a merging boss merges into, applied by
+/// editing the feature's definition just after it is made, and checked by every other solid body keeping its volume.
+/// </summary>
+public sealed class BodyScope
+{
+    BodyScope(List<BodyFacts> scoped, List<BodyFacts> outside)
+    {
+        Scoped = scoped;
+        Outside = outside;
+    }
+
+    public List<BodyFacts> Scoped { get; }
+    public List<BodyFacts> Outside { get; }
+
+    /// <summary>The scope <paramref name="bodies"/> names, or null without one; invalid_argument for a boss that does not merge, an empty list, a surface or a body named twice.</summary>
+    public static BodyScope? Resolve(ReferenceService references, ISwDocument doc, IReadOnlyList<string>? bodies, bool cut, bool merge)
+    {
+        if (bodies == null) return null;
+        if (bodies.Count == 0) throw FeatureFacts.Invalid("bodies", "bodies: name at least one body, or leave bodies out for SOLIDWORKS' own choice");
+        if (!cut && !merge) throw FeatureFacts.Invalid("bodies", "bodies is the bodies a boss merges into; with merge false the boss is a body of its own and merges into none");
+        var scoped = new List<BodyFacts>();
+        for (int i = 0; i < bodies.Count; i++)
+        {
+            var b = references.ResolveBody(doc, bodies[i], $"/bodies/{i}", BodyKind.Solid);
+            if (scoped.Any(s => s.Name == b.Name)) throw FeatureFacts.Invalid($"/bodies/{i}", $"/bodies/{i} names {b.Name} again");
+            scoped.Add(b);
+        }
+        var outside = doc.ListBodies().Where(b => b.Kind == BodyKind.Solid && scoped.All(s => s.Name != b.Name)).ToList();
+        return new BodyScope(scoped, outside);
+    }
+
+    string Names(IEnumerable<BodyFacts> bodies) => string.Join(", ", bodies.Select(b => b.Name));
+
+    /// <summary>Limits <paramref name="feature"/> to the scope; operation_failed when SOLIDWORKS refuses (the caller's transaction deletes the feature).</summary>
+    public void Apply(ISwDocument doc, object feature, string what)
+    {
+        if (!doc.SetFeatureScope(feature, Scoped.Select(b => b.Body).ToList()))
+        {
+            throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not limit the {what} to {Names(Scoped)}",
+                new JsonObject { ["bodies"] = Scoped.Select(b => (object?)b.Name).ToList() });
+        }
+        doc.Rebuild(false);
+    }
+
+    /// <summary>Every solid body outside the scope is still there with its volume (within 1e-9 relative: an untouched body measures the same).</summary>
+    public void Check(ISwDocument doc, FeatureResult result, string what)
+    {
+        var now = doc.ListBodies().Where(b => b.Kind == BodyKind.Solid).ToList();
+        foreach (var b in Outside)
+        {
+            var same = now.FirstOrDefault(n => n.Name == b.Name);
+            if (same == null || !BodyChecks.SameVolume(b.VolumeMm3, same.VolumeMm3, 1e-9))
+            {
+                string after = same == null ? "gone" : FormattableString.Invariant($"{same.VolumeMm3:0.###} mm³");
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    FormattableString.Invariant($"the {what} changed {b.Name}, which is outside its scope ({Names(Scoped)}): {b.VolumeMm3:0.###} mm³ -> {after}"),
+                    new JsonObject { ["check"] = "scope", ["body"] = b.Name });
+            }
+        }
+        result.Checks.Add($"the {Outside.Count} bodies outside the scope ({Names(Outside)}) kept their volumes");
+    }
+}
