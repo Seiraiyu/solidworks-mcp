@@ -120,3 +120,60 @@ public class CurveHelixTests : FeatureTestBase
         Assert.Empty(doc.Helices);
     }
 }
+
+public class CurveThroughPointsTests : FeatureTestBase
+{
+    internal FeatureResult Through(CurveThroughPointsRequest request) => Run(new CurveThroughPointsOperation(Services), request);
+
+    internal static List<Point3> Five() => new List<Point3>
+    {
+        new Point3(0, 0, 30), new Point3(10, 5, 35), new Point3(20, 0, 40), new Point3(30, -5, 35), new Point3(40, 0, 30),
+    };
+
+    [Fact]
+    public void A_curve_through_five_points_passes_through_each_and_ends_at_the_last()
+    {
+        var doc = Part();
+        var made = Through(new CurveThroughPointsRequest { Points = Five() });
+        Assert.Equal("Curve1", made.Feature.Name);
+        Assert.Contains("all 5 points lie on it, to 1e-6 mm", made.Checks);
+        Assert.Contains("it runs from (0, 0, 30) to (40, 0, 30), to 1e-6 mm", made.Checks);
+        Assert.Equal(5, doc.DistanceAsked.Count);
+        Assert.False(doc.PointCurves.Single().Closed);
+    }
+
+    [Fact]
+    public void A_closed_curve_meets_itself()
+    {
+        var doc = Part();
+        var made = Through(new CurveThroughPointsRequest { Points = Five().Take(4).ToList(), Closed = true });
+        Assert.Contains("its ends meet: it is closed", made.Checks);
+        Assert.True(doc.PointCurves.Single().Closed);
+    }
+
+    [Fact]
+    public void A_curve_missing_a_point_or_ending_elsewhere_is_rolled_back()
+    {
+        var doc = Part();
+        doc.CurveMissMm = 0.001;
+        var e = Fails(() => Through(new CurveThroughPointsRequest { Points = Five() }));
+        Assert.Equal(("point_on_curve", "/points/0"), ((string)e.Error.Details!["check"]!, (string)e.Error.Details["field"]!));
+        doc.CurveMissMm = 0;
+        doc.CurveEndError = 0.01;
+        Assert.Equal("curve_ends", Fails(() => Through(new CurveThroughPointsRequest { Points = Five() })).Error.Details!["check"]);
+        Assert.Equal("closed", Fails(() => Through(new CurveThroughPointsRequest { Points = Five(), Closed = true })).Error.Details!["check"]);
+        Assert.DoesNotContain(doc.Tree, f => f.Type == CurveFacts.ThroughPointsType);
+    }
+
+    [Fact]
+    public void Requests_that_cannot_make_a_curve_name_their_field()
+    {
+        var doc = Part();
+        string Field(List<Point3> points, bool? closed = null) => (string)Fails(() => Through(new CurveThroughPointsRequest { Points = points, Closed = closed })).Error.Details!["field"]!;
+        Assert.Equal("points", Field(new List<Point3> { new Point3(0, 0, 0) }));
+        Assert.Equal("points", Field(Five().Take(2).ToList(), closed: true));
+        Assert.Equal("/points/2", Field(new List<Point3> { new Point3(0, 0, 0), new Point3(1, 0, 0), new Point3(0, 0, 0) }));
+        Assert.Equal("/points/1", Field(new List<Point3> { new Point3(0, 0, 0), new Point3(1e6, 0, 0) }));
+        Assert.Empty(doc.PointCurves);
+    }
+}

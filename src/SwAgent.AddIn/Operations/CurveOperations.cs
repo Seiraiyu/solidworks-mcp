@@ -213,3 +213,73 @@ public sealed class CurveHelixOperation : ModelChangeOperation<CurveHelixRequest
         FeatureFacts.VolumeChanged(result, what, VolumeBefore, Volume(doc, doc.SolidBodyCount()), 0);
     }
 }
+
+/// <summary>curve.through_points (design 1135, Curves): a curve through XYZ points, checked point by point.</summary>
+public sealed class CurveThroughPointsOperation : ModelChangeOperation<CurveThroughPointsRequest, FeatureResult>
+{
+    const string What = "curve through points";
+
+    object? _feature;
+
+    public CurveThroughPointsOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string? DocumentOf(CurveThroughPointsRequest request) => request.Document;
+
+    protected override FeatureResult Change(ISwDocument doc, CurveThroughPointsRequest request, ModelTransaction tx, IOperationContext context)
+    {
+        bool closed = request.Closed == true;
+        var points = request.Points;
+        if (points.Count < (closed ? 3 : 2))
+            throw FeatureFacts.Invalid("points", closed ? "a closed curve needs at least three points" : "a curve needs at least two points");
+        for (int i = 0; i < points.Count; i++)
+        {
+            var p = points[i];
+            if (new[] { p.X, p.Y, p.Z }.Any(v => double.IsNaN(v) || double.IsInfinity(v) || Math.Abs(v) > SketchDraft.Reach))
+                throw FeatureFacts.Invalid($"/points/{i}", $"/points/{i} must be within {SketchDraft.Reach} mm of the origin along each axis");
+            int seen = points.Take(i).ToList().FindIndex(q => SketchCurves.Distance(p, q) <= CurveFacts.PointToleranceMm);
+            if (seen >= 0) throw FeatureFacts.Invalid($"/points/{i}", $"/points/{i} is where /points/{seen} is");
+        }
+        var feature = _feature = doc.CurveThroughPoints(points, closed)
+            ?? throw FeatureFacts.NotMade(doc, "curve", $"through {points.Count} points", "check that the points do not double back on themselves");
+        return FeatureFacts.Made(Services.References, doc, feature, tx);
+    }
+
+    /// <summary>Every point is on the curve, it ends at the first and last points (or meets itself, closed), and the volume is unchanged.</summary>
+    protected override void Check(ISwDocument doc, CurveThroughPointsRequest request, FeatureResult result)
+    {
+        FeatureFacts.ExpectType(doc, result, CurveFacts.ThroughPointsType, What);
+        var chain = CurveFacts.Chain(result, CurveFacts.Curves(doc, result, _feature!, What), What);
+        var edges = doc.CurveEdges(_feature!);
+        var points = request.Points;
+        for (int i = 0; i < points.Count; i++)
+        {
+            double off = edges.Min(e => doc.DistanceMm(e, points[i]));
+            if (off > CurveFacts.PointToleranceMm)
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    FormattableString.Invariant($"/points/{i} {points[i]} is {off:0.######} mm off {result.Feature.Name}"),
+                    new JsonObject { ["check"] = "point_on_curve", ["field"] = $"/points/{i}", ["expected"] = 0.0, ["measured"] = off });
+            }
+        }
+        result.Checks.Add($"all {points.Count} points lie on it, to 1e-6 mm");
+        if (request.Closed == true)
+        {
+            if (!chain.Closed)
+            {
+                double apart = SketchCurves.Distance(chain.Start, chain.End);
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    FormattableString.Invariant($"{result.Feature.Name} was asked to be closed, and its ends are {apart:0.######} mm apart"),
+                    new JsonObject { ["check"] = "closed", ["expected"] = 0.0, ["measured"] = apart });
+            }
+            result.Checks.Add("its ends meet: it is closed");
+        }
+        else
+        {
+            CurveFacts.EndsAt(result, What, chain, points[0], points[points.Count - 1]);
+        }
+        FeatureFacts.VolumeChanged(result, What, VolumeBefore, Volume(doc, doc.SolidBodyCount()), 0);
+    }
+}
