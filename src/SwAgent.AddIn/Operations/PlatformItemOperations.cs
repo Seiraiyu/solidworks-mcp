@@ -109,3 +109,35 @@ public sealed class PlatformItemOperation : Operation<PlatformItemRequest, Platf
             throw new SwAgentException(ErrorCode.VerificationFailed, $"the item {(open ? "opened" : "closed")} while it was read; ask again");
     }
 }
+
+/// <summary>
+/// platform.bookmarks (design 1124, plan 8.B): the recent bookmarks, or an item's, from the PLM add-in's API.
+/// platform_unavailable when it cannot be bound, as on R2027x until a route binds (plan 8.B, Task 6). Reads only.
+/// </summary>
+public sealed class PlatformBookmarksOperation : Operation<PlatformBookmarksRequest, PlatformBookmarksResult>
+{
+    readonly AddInServices _services;
+
+    public PlatformBookmarksOperation(AddInServices services)
+    {
+        _services = services;
+    }
+
+    protected override PlatformBookmarksResult Run(PlatformBookmarksRequest request, IOperationContext context)
+    {
+        string? plmId = request.PlmId == null ? null : PlatformExportRules.PlmId(request.PlmId, "plm_id");
+        var api = _services.Platform();
+        string? text = plmId == null ? api.RecentBookmarks() : api.Bookmarks(plmId, withParent: true);
+        var list = PlatformBookmarkText.Parse(text);
+        return list == null
+            ? new PlatformBookmarksResult { Raw = text }
+            : new PlatformBookmarksResult { Bookmarks = list };
+    }
+
+    /// <summary>Every bookmark listed has an id.</summary>
+    protected override void Verify(PlatformBookmarksRequest request, PlatformBookmarksResult result, IOperationContext context)
+    {
+        if (result.Bookmarks.Any(b => b.Id.Length == 0))
+            throw new SwAgentException(ErrorCode.VerificationFailed, "a bookmark was listed without an id");
+    }
+}
