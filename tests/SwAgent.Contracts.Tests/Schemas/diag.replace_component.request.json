@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "description": "Live testing only (plan 12.C's diagnostic pass): asks ReplaceComponents2 once, with the one recipe given, to replace one component's file. It reports the component before and after (name, file, configuration, origin, and each mate's error), and whether the same component object survived. Then it replaces the file back. Refused unless diagnostics are on.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The assembly: its title, its full path, or its file name with the extension. The active document when absent."
+    },
+    "component": {
+      "type": "string",
+      "description": "The component to replace, by reference or name."
+    },
+    "path": {
+      "type": "string",
+      "description": "The replacement part or assembly file."
+    },
+    "configuration": {
+      "type": "string",
+      "description": "The replacement's configuration; its active one when absent."
+    },
+    "recipe": {
+      "type": "integer",
+      "description": "The one recipe to ask with: 0 (components mark 0) or 1 (components mark 1)."
+    }
+  },
+  "required": [
+    "component",
+    "path",
+    "recipe"
+  ],
+  "additionalProperties": false
+}

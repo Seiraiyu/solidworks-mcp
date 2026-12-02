@@ -1,0 +1,162 @@
+{
+  "type": "object",
+  "description": "What one ReplaceComponents2 call did.",
+  "properties": {
+    "tried": {
+      "type": "string",
+      "description": "What the add-in tried and what SOLIDWORKS returned."
+    },
+    "replaced": {
+      "type": "boolean",
+      "description": "True when SOLIDWORKS reported it replaced."
+    },
+    "configurations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The replacement's configurations, as read."
+    },
+    "loaded": {
+      "type": "boolean",
+      "description": "True when reading them loaded the file."
+    },
+    "before": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Its name."
+        },
+        "path": {
+          "type": "string",
+          "description": "Its file."
+        },
+        "configuration": {
+          "type": "string",
+          "description": "Its configuration."
+        },
+        "origin": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number",
+              "description": "X, mm."
+            },
+            "y": {
+              "type": "number",
+              "description": "Y, mm."
+            },
+            "z": {
+              "type": "number",
+              "description": "Z, mm."
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ],
+          "additionalProperties": false,
+          "description": "Its origin, mm."
+        },
+        "components": {
+          "type": "integer",
+          "description": "Top-level components then."
+        },
+        "mates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Each mate that uses it: name: its error, or ok, or gone."
+        }
+      },
+      "required": [
+        "name",
+        "origin",
+        "components",
+        "mates"
+      ],
+      "additionalProperties": false,
+      "description": "The component before."
+    },
+    "after": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Its name."
+        },
+        "path": {
+          "type": "string",
+          "description": "Its file."
+        },
+        "configuration": {
+          "type": "string",
+          "description": "Its configuration."
+        },
+        "origin": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number",
+              "description": "X, mm."
+            },
+            "y": {
+              "type": "number",
+              "description": "Y, mm."
+            },
+            "z": {
+              "type": "number",
+              "description": "Z, mm."
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ],
+          "additionalProperties": false,
+          "description": "Its origin, mm."
+        },
+        "components": {
+          "type": "integer",
+          "description": "Top-level components then."
+        },
+        "mates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Each mate that uses it: name: its error, or ok, or gone."
+        }
+      },
+      "required": [
+        "name",
+        "origin",
+        "components",
+        "mates"
+      ],
+      "additionalProperties": false,
+      "description": "The component after, when it was found."
+    },
+    "same_object": {
+      "type": "boolean",
+      "description": "True when the component object from before still answered after."
+    },
+    "put_back": {
+      "type": "string",
+      "description": "How putting it back went."
+    }
+  },
+  "required": [
+    "tried",
+    "replaced",
+    "configurations",
+    "loaded",
+    "before",
+    "put_back"
+  ],
+  "additionalProperties": false
+}

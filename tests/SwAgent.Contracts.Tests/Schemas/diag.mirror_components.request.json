@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "description": "Live testing only (plan 12.C's diagnostic pass): asks MirrorComponents3 once, with the one recipe given, to mirror the components about the plane as copies or opposite-hand parts. It reports what SOLIDWORKS returned and made, each seed's and each new component's file, transform, volume and centre of mass, and the files on disk. Then it deletes what was made, and the files it wrote. Recipe -1 is the object-array probe, refused unless every selection recipe failed for the kind (Q1564); a recipe that crashed SOLIDWORKS is refused. Leaves the assembly as it found it. Refused unless diagnostics are on.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The assembly: its title, its full path, or its file name with the extension. The active document when absent."
+    },
+    "components": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The components to mirror, by reference or name."
+    },
+    "plane": {
+      "type": "string",
+      "description": "The plane or planar face to mirror about, as component.mirror takes it."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "copy",
+        "opposite_hand"
+      ],
+      "description": "Copies or opposite-hand parts."
+    },
+    "recipe": {
+      "type": "integer",
+      "description": "The one recipe to ask with: 0 to 3 (the add-in's selections, in order), or -1 for the object-array probe."
+    },
+    "folder": {
+      "type": "string",
+      "description": "Opposite hand: the folder for the new files; the first seed's folder when absent."
+    },
+    "suffix": {
+      "type": "string",
+      "description": "Opposite hand: the suffix for the new files' names; -mirror when absent."
+    }
+  },
+  "required": [
+    "components",
+    "plane",
+    "kind",
+    "recipe"
+  ],
+  "additionalProperties": false
+}

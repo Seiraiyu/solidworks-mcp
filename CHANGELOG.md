@@ -165,6 +165,22 @@ tools and their parameters.
   mass properties of a surface body). A surface body's area is now the sum of its faces'. Solid bodies are unchanged.
 - The add-in and swmcp speak protocol 33.
 
+### Mirror and replace components
+
+- `sw_component_replace` replaces components' file with another part or assembly by selection, with mates
+  re-attached, in the configuration given or the file's active one. `all_instances` replaces every top-level instance of
+  the same file. Each mate that used them is listed `kept` or `broken`. A broken mate puts the old file back unless
+  `allow_broken_mates` is true, so broken mates are never left silently. The result says which old component became
+  which: SOLIDWORKS renames a replaced component after its new file, and one replaced back gets a new instance number.
+- **On SOLIDWORKS 2027 SP0 a replace usually breaks mates**, even with a part of the same shape. In 12.C's live
+  measurement, a concentric and a coincident mate both broke when a pin was replaced by a pin of the same diameter.
+  Expect `verification_failed`, and pass `allow_broken_mates` only when you will fix the mates yourself.
+- Mirroring components is not offered. SOLIDWORKS 2027 SP0's `MirrorComponents3` made nothing, neither copies (#76) nor
+  opposite-hand parts (#77), by any selection tried. The object-array probe (Q1564) made nothing at its first copy.
+- `diag.mirror_components` and `diag.replace_component` (internal, diagnostics on) ask one recipe at a time and read
+  back what SOLIDWORKS made. Assembly changes can now tolerate the rebuild errors a request allows.
+- The add-in and swmcp speak protocol 34.
+
 ### Surface editing
 
 - `sw_surface_offset`, `sw_surface_knit`, `sw_surface_fill` and `sw_surface_thicken`: faces offset or copied into
@@ -173,7 +189,7 @@ tools and their parameters.
 - Trimming surfaces is not offered yet: on SOLIDWORKS 2027 the API trims only a side it picks itself (#81).
 - `sw_model_find` without `body` searches every body of a part, surface bodies too (it searched the solid bodies
   only, so a surface's edges could be found only by naming its body).
-- The add-in and swmcp speak protocol 34.
+- The add-in and swmcp speak protocol 35.
 
 ## 0.5.0 (2026-11-28)
 
