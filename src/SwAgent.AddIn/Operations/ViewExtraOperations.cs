@@ -291,3 +291,30 @@ public sealed class ViewBreakOperation : DrawingChangeOperation<ViewBreakRequest
         result.View = Describe(doc, drawing, _view);
     }
 }
+
+/// <summary>
+/// view.crop. On SOLIDWORKS 2027 SP0 nothing takes a crop off again (12.E's diagnostic pass, #94), so a failed crop could
+/// not be rolled back: design 1142 Q-A (Q1606) makes it a stated gap, refused before anything is drawn. The seam
+/// (ISwDrawing.Crop, Uncrop) and diag.view_extras stay, so the crop can be offered once a way to take one off is found.
+/// </summary>
+public sealed class ViewCropOperation : DrawingChangeOperation<ViewCropRequest, ViewCropResult>
+{
+    public ViewCropOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string? DocumentOf(ViewCropRequest request) => request.Document;
+
+    protected override ViewCropResult Change(ISwDocument doc, ISwDrawing drawing, ViewCropRequest request, ModelTransaction tx, IOperationContext context)
+    {
+        ViewExtras.Recipe(ViewExtraKind.Crop, "crop");
+        if (ViewExtraRecipes.RollbackUncrop() == null)
+            throw new SwAgentException(ErrorCode.OperationFailed, "the add-in makes no crop: it has no way to take one off again, so a failed crop could not be rolled back. Nothing was changed", new JsonObject { ["gap"] = "crop" });
+        throw new SwAgentException(ErrorCode.OperationFailed, "the add-in makes no crop yet: a way to take a crop off was found, but view.crop has not been built on it. Nothing was changed", new JsonObject { ["gap"] = "crop" });
+    }
+
+    protected override void Check(ISwDocument doc, ISwDrawing drawing, ViewCropRequest request, ViewCropResult result)
+    {
+    }
+}
