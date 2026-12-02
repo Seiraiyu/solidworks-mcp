@@ -45,8 +45,11 @@ public static class ComponentRecipes
     /// <summary>The index of the object-array probe's recipe.</summary>
     public const int ArraysRecipe = -1;
 
-    // Candidates before 12.C's diagnostic pass. MirrorComponents3's documentation does not describe a selection; these are
-    // the marks 4.D's patterns took (seeds 1, direction 2, and the reverse) and the plane passed as its argument.
+    // Pinned by 12.C's diagnostic pass (SOLIDWORKS 2027 SP0, 2026-12-02, run 20261202-121129-244): copy none, opposite hand
+    // none, replace 0. Every one of these returned null and made nothing for both kinds, in under 0.1 s, and none crashed
+    // (#76, #77). They are kept so that the diagnostic can still name them. MirrorComponents3's documentation does not
+    // describe a selection; these are the marks 4.D's patterns took (seeds 1, direction 2, and the reverse) and the plane
+    // passed as its argument.
     static readonly MirrorRecipe[] MirrorCandidates =
     {
         new MirrorRecipe(0, "plane mark 1, components mark 2, nothing passed", 1, 2),
@@ -66,7 +69,8 @@ public static class ComponentRecipes
     static readonly Dictionary<int, string> Crashed = new Dictionary<int, string>();
 
     /// <summary>Kinds every selection recipe failed for in the pass: the only kinds the probe may run for (Task 8).</summary>
-    static readonly HashSet<ComponentMirrorKind> SelectionFailed = new HashSet<ComponentMirrorKind>();
+    // 12.C's diagnostic pass, run 20261202-121129-244: copy #76, opposite hand #77. The probe (Task 9) is due for both.
+    static readonly HashSet<ComponentMirrorKind> SelectionFailed = new HashSet<ComponentMirrorKind> { ComponentMirrorKind.Copy, ComponentMirrorKind.OppositeHand };
 
     /// <summary>Kinds made through the arrays because the probe passed (Task 9).</summary>
     static readonly HashSet<ComponentMirrorKind> ArraysShip = new HashSet<ComponentMirrorKind>();
@@ -78,12 +82,14 @@ public static class ComponentRecipes
 
     public static MirrorRecipe Mirror(int index) => index == ArraysRecipe ? Arrays : MirrorCandidates[index];
 
-    /// <summary>The recipes to try for a kind, in order: none for a gap, the arrays once they ship, the pinned one, or every candidate that has not crashed.</summary>
+    /// <summary>The recipes to try for a kind, in order: none for a gap, the arrays once they ship, the pinned one, none while selection has failed and the probe is undecided, or every candidate that has not crashed.</summary>
     public static IReadOnlyList<MirrorRecipe> MirrorFor(ComponentMirrorKind kind)
     {
         if (Gaps.ContainsKey(kind)) return Array.Empty<MirrorRecipe>();
         if (ArraysShip.Contains(kind)) return new[] { Arrays };
         if (Pinned.TryGetValue(kind, out int index)) return new[] { MirrorCandidates[index] };
+        // No selection makes this kind, and the probe has not shipped it: nothing to ask until Task 9 decides.
+        if (SelectionFailed.Contains(kind)) return Array.Empty<MirrorRecipe>();
         return MirrorCandidates.Where(r => !Crashed.ContainsKey(r.Index)).ToList();
     }
 
@@ -109,8 +115,11 @@ public static class ComponentRecipes
         (1, "components mark 1", 1),
     };
 
-    /// <summary>The replace recipe pinned by the pass (Task 8); null until then.</summary>
-    static readonly int? ReplacePinned = null;
+    // Pinned by 12.C's diagnostic pass (run 20261202-121129-244): ReplaceComponents2 on components mark 0 returned true. SOLIDWORKS
+    // renames a replaced component after its new file (mir-pin-1 became mir-longpin-1), and a put-back does not restore
+    // the instance number (it came back as mir-pin-2). So checks compare files and counts, never names. Whether the
+    // IComponent2 survives is measured by the replace re-run before Task 9's probe.
+    static readonly int? ReplacePinned = 0;
 
     /// <summary>The replace recipes to try: <paramref name="only"/>, the pinned one, or both candidates.</summary>
     public static IReadOnlyList<(int Index, string Label, int Mark)> ReplaceFor(int? only)

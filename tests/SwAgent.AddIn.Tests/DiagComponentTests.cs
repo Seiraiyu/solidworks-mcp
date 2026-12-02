@@ -50,12 +50,29 @@ public class DiagComponentTests : MirrorTestBase
     }
 
     [Fact]
-    public void The_array_probe_is_refused_before_selection_has_failed_and_SOLIDWORKS_is_not_asked()
+    public void The_array_probe_is_asked_now_that_selection_failed_for_the_kind()
     {
-        var e = Fails(() => Mirror(ComponentMirrorKind.Copy, recipe: ComponentRecipes.ArraysRecipe));
-        Assert.Equal(ErrorCode.InvalidArgument, e.Code);
-        Assert.Contains("Q1564", e.Message);
-        Assert.Empty(Asm.MirrorRecipesAsked);
+        // 12.C's pass (run 20261202-121129-244) put both kinds in ComponentRecipes.SelectionFailed, so Q1564's probe is due.
+        var r = Mirror(ComponentMirrorKind.Copy, recipe: ComponentRecipes.ArraysRecipe);
+        Assert.Equal(ComponentRecipes.ArraysRecipe, Assert.Single(Asm.MirrorRecipesAsked));
+        Assert.StartsWith("recipe -1: object-array probe", r.Recipe);
+        Assert.Empty(Asm.MirrorItems);
+    }
+
+    [Fact]
+    public void A_put_back_that_takes_a_new_instance_number_still_leaves_the_assembly_as_found()
+    {
+        // SOLIDWORKS 2027 put mir-pin-1 back as mir-pin-2 (12.C's pass): the check compares files and counts, not names.
+        Asm.ReplaceRenumbers = true;
+        var r = Run(new DiagReplaceComponentOperation(Diagnostics()), new DiagReplaceRequest
+        {
+            Document = "stand.SLDASM", Component = "pin-1", Path = PathOf("longpin.SLDPRT"), Recipe = 0,
+        });
+        Assert.True(r.Replaced);
+        Assert.Equal("longpin-1", r.After!.Name);
+        Assert.StartsWith("True", r.PutBack);
+        Assert.Equal("pin-2", Pin.Info.Name);
+        Assert.Equal(PathOf("pin.SLDPRT"), Pin.Info.Path);
     }
 
     [Fact]

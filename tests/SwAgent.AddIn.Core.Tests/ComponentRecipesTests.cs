@@ -7,25 +7,23 @@ namespace SwAgent.AddIn.Core.Tests;
 
 public class ComponentRecipesTests
 {
+    // 12.C's diagnostic pass (run 20261202-121129-244): every selection recipe returned null for both kinds, and none crashed.
     [Theory]
     [InlineData(ComponentMirrorKind.Copy)]
     [InlineData(ComponentMirrorKind.OppositeHand)]
-    public void Until_the_pass_every_selection_candidate_is_tried_and_none_passes_an_array(ComponentMirrorKind kind)
+    public void Selection_made_neither_kind_so_no_selection_recipe_is_tried_and_the_probe_is_due(ComponentMirrorKind kind)
     {
-        var list = ComponentRecipes.MirrorFor(kind);
-        Assert.Equal(4, list.Count);
-        Assert.All(list, r => Assert.False(r.Arrays));
-        Assert.Equal(list.Select(r => r.Index), Enumerable.Range(0, 4));
+        Assert.Empty(ComponentRecipes.MirrorFor(kind));
+        Assert.Null(ComponentRecipes.Refusal(ComponentRecipes.ArraysRecipe, kind));
         Assert.Null(ComponentRecipes.MirrorGap(kind));
     }
 
-    [Fact]
-    public void The_array_probe_is_refused_while_selection_has_not_failed()
+    [Theory]
+    [InlineData(ComponentMirrorKind.Copy)]
+    [InlineData(ComponentMirrorKind.OppositeHand)]
+    public void No_selection_recipe_crashed_so_each_may_still_be_asked_by_the_diagnostic(ComponentMirrorKind kind)
     {
-        string? why = ComponentRecipes.Refusal(ComponentRecipes.ArraysRecipe, ComponentMirrorKind.Copy);
-        Assert.Contains("object-array", why);
-        Assert.Contains("Q1564", why);
-        Assert.Null(ComponentRecipes.Refusal(0, ComponentMirrorKind.Copy));
+        foreach (var r in ComponentRecipes.Candidates) Assert.Null(ComponentRecipes.Refusal(r.Index, kind));
     }
 
     [Fact]
@@ -33,9 +31,9 @@ public class ComponentRecipesTests
         Assert.Contains("0 to 3", ComponentRecipes.Refusal(7, ComponentMirrorKind.Copy));
 
     [Fact]
-    public void Replace_tries_mark_0_then_mark_1_or_one_asked_for()
+    public void Replace_is_pinned_to_mark_0_or_one_asked_for()
     {
-        Assert.Equal(new[] { 0, 1 }, ComponentRecipes.ReplaceFor(null).Select(r => r.Mark));
+        Assert.Equal(0, Assert.Single(ComponentRecipes.ReplaceFor(null)).Mark);
         Assert.Equal(1, Assert.Single(ComponentRecipes.ReplaceFor(1)).Mark);
     }
 }

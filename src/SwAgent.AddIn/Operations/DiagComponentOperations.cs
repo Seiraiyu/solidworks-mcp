@@ -194,7 +194,11 @@ public sealed class DiagReplaceComponentOperation : Operation<DiagReplaceRequest
         _services = services;
     }
 
-    static List<string> Names(ISwAssembly asm) => asm.Components(true).Select(c => $"{asm.Identify(c).Name} {asm.Identify(c).Path}").ToList();
+    /// <summary>
+    /// The top-level components' files, sorted: one entry per component, so the list also counts them. Not their names:
+    /// SOLIDWORKS 2027 put mir-pin-1 back as mir-pin-2 (12.C's diagnostic pass), so a put-back changes the instance number.
+    /// </summary>
+    static List<string> Names(ISwAssembly asm) => asm.Components(true).Select(c => asm.Identify(c).Path ?? "").OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
 
     protected override DiagReplaceResult Run(DiagReplaceRequest request, IOperationContext context)
     {
@@ -262,15 +266,15 @@ public sealed class DiagReplaceComponentOperation : Operation<DiagReplaceRequest
         return state;
     }
 
-    /// <summary>The diagnostic leaves the assembly's components named and filed as it found them.</summary>
+    /// <summary>The diagnostic leaves as many components as it found, using the same files; their instance names may change.</summary>
     protected override void Verify(DiagReplaceRequest request, DiagReplaceResult result, IOperationContext context)
     {
         var asm = _asm ?? throw new InvalidOperationException($"{Name} was verified without being run");
         var now = Names(asm);
-        if (!now.SequenceEqual(_before))
+        if (!now.SequenceEqual(_before, StringComparer.OrdinalIgnoreCase))
         {
             throw new SwAgentException(ErrorCode.VerificationFailed,
-                $"the diagnostic left the components as {string.Join(", ", now)}, not {string.Join(", ", _before)}");
+                $"the diagnostic left {now.Count} components using {string.Join(", ", now)}, not {_before.Count} using {string.Join(", ", _before)}");
         }
     }
 }

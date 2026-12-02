@@ -10,6 +10,9 @@ namespace SwAgent.AddIn.Core;
 /// right-handed frame left-handed, so SOLIDWORKS keeps a mirrored copy rigid by reversing one of the reflected axes, or
 /// all three: a copy's axes are one of four candidates. The add-in passes MirrorComponents3's OrientAboutCenterOfMass as
 /// true, so a copy's centre of mass lands on the seed's reflected centre of mass whatever the part (Deviation 1).
+/// 12.C's diagnostic pass (run 20261202-121129-244) made no opposite-hand part by any selection (#77). So SOLIDWORKS'
+/// file name and whether it writes the file during the call are not measured yet. component.mirror saves each new document
+/// to <see cref="OppositeHandPath"/> either way (Deviation 3).
 /// </summary>
 public static class MirrorGeometry
 {

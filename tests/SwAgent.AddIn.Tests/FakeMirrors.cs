@@ -128,6 +128,11 @@ sealed partial class FakeAssembly
         return new FileConfigurationFacts { Names = ReplacementConfigurations.ToList(), Active = ReplacementConfigurations[0], Loaded = true };
     }
 
+    /// <summary>When true, a replaced component never gets back an instance number it had (SOLIDWORKS 2027 put pin-1 back as pin-2, 12.C's pass).</summary>
+    public bool ReplaceRenumbers { get; set; }
+
+    readonly HashSet<string> _replacedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>When true, Replace reports SOLIDWORKS refusing.</summary>
     public bool ReplaceRefused { get; set; }
 
@@ -153,7 +158,8 @@ sealed partial class FakeAssembly
         {
             string old = c.Info.Name;
             int k = 1;
-            while (Items.Any(i => i != c && i.Info.Name == $"{stem}-{k}")) k++;
+            _replacedNames.Add(old);
+            while (Items.Any(i => i != c && i.Info.Name == $"{stem}-{k}") || (ReplaceRenumbers && _replacedNames.Contains($"{stem}-{k}"))) k++;
             string now = $"{stem}-{k}";
             c.Info.Name = now;
             c.Entity.Info.Name = now;
