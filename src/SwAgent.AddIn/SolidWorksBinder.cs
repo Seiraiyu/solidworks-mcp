@@ -71,6 +71,19 @@ internal sealed class SolidWorksBinder : LateBinder
     public override ApiObjectKind Classify(object target) =>
         target is ISldWorks ? ApiObjectKind.App : target is IModelDoc2 ? ApiObjectKind.Document : ApiObjectKind.Other;
 
+    public override bool OnPlatform(object target)
+    {
+        try
+        {
+            string? id = target is IModelDoc2 doc ? doc.Extension.GetPLMID() : target is IModelDocExtension ext ? ext.GetPLMID() : null;
+            return !string.IsNullOrEmpty(id);
+        }
+        catch (COMException)
+        {
+            return false;
+        }
+    }
+
     public override string InterfaceName(object target)
     {
         if (!Marshal.IsComObject(target)) return base.InterfaceName(target);
