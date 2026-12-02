@@ -171,6 +171,8 @@ tools and their parameters.
   offset or copied into surfaces, surfaces knitted together (into a solid where they close), trimmed, patched and
   thickened into solids. Each is checked by measuring what SOLIDWORKS built (areas, open edges, distances and
   volumes) and rolled back on failure.
+- `sw_model_find` without `body` searches every body of a part, surface bodies too (it searched the solid bodies
+  only, so a surface's edges could be found only by naming its body).
 - The add-in and swmcp speak protocol 34.
 
 ## 0.5.0 (2026-11-28)
