@@ -99,6 +99,9 @@ internal sealed partial class SolidWorksDrawing
         return sw.Trim().Length > 0 ? sw.Trim() : "Revision";
     }
 
+    public string RevisionPropertySources() =>
+        $"drawing '{_doc.Extension.GetUserPreferenceString(TableRecipes.RevisionPropertyName, 0)}'; SOLIDWORKS '{_sw.GetUserPreferenceStringValue(TableRecipes.RevisionPropertyName)}'";
+
     public string? InsertHoleTable(string view, object origin, IReadOnlyList<object> holes, SheetPoint? at, TableAnchor anchor, int recipe)
     {
         var v = View(view);

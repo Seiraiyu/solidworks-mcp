@@ -66,6 +66,13 @@
       "type": "string",
       "description": "revision: its value after the drawing was rebuilt."
     },
+    "properties": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "revision: every custom property of the drawing after the rebuild, as name = value (resolved)."
+    },
     "command_open": {
       "type": "string",
       "description": "The command SOLIDWORKS left open after the call; absent when none."
@@ -131,6 +138,7 @@
     "column_types",
     "rows",
     "revision_ids",
+    "properties",
     "unit",
     "decimals",
     "expected",

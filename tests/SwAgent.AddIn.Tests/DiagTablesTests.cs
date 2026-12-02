@@ -50,6 +50,8 @@ public class DiagTablesTests : TablesTestBase
         Assert.Equal("none", r.CommandAfterEnd);
         Assert.Equal(" | A | First issue | 2026-12-02 | SL", Assert.Single(r.Rows));
         Assert.Contains("rows now 0", r.Undone);
+        Assert.Contains("Revision = A (A)", r.Properties);
+        Assert.Contains(r.Said, s => s.StartsWith("property used as revision: drawing ''", System.StringComparison.Ordinal));
         Assert.DoesNotContain(Drw.Properties(), p => p.Name == "Revision");
     }
 

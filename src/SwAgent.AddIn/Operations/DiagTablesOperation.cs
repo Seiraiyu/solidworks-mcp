@@ -152,6 +152,8 @@ public sealed class DiagTablesOperation : Operation<DiagTablesRequest, DiagTable
         result.PropertyAfter = Property(drawing, property);
         if (!doc.Rebuild(false)) result.Said.Add("the drawing's rebuild reported failure");
         result.PropertyAfterRebuild = Property(drawing, property);
+        result.Properties = drawing.Properties().Select(p => $"{p.Name} = {p.Value} ({p.Resolved})").ToList();
+        result.Said.Add("property used as revision: " + drawing.RevisionPropertySources());
         if (id == null)
         {
             result.Undone = "nothing made";

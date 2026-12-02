@@ -103,6 +103,10 @@ public sealed class DiagTablesResult
     [Description("revision: its value after the drawing was rebuilt.")]
     public string? PropertyAfterRebuild { get; set; }
 
+    [Required]
+    [Description("revision: every custom property of the drawing after the rebuild, as name = value (resolved).")]
+    public List<string> Properties { get; set; } = new List<string>();
+
     [Description("The command SOLIDWORKS left open after the call; absent when none.")]
     public string? CommandOpen { get; set; }
 

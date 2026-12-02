@@ -98,6 +98,8 @@ sealed partial class FakeDrawing
 
     public string RevisionProperty() => "Revision";
 
+    public string RevisionPropertySources() => "drawing ''; SOLIDWORKS ''";
+
     public string? InsertHoleTable(string view, object origin, IReadOnlyList<object> holes, SheetPoint? at, TableAnchor anchor, int recipe)
     {
         Recipes.Add($"hole_table {recipe}");

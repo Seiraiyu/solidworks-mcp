@@ -159,6 +159,9 @@ public interface ISwDrawing
     /// <summary>The drawing custom property a revision table drives (swDrawingCustomPropertyUsedAsRevision, the drawing's, else SOLIDWORKS'); Revision when neither gives one.</summary>
     string RevisionProperty();
 
+    /// <summary>For diag.tables: swDrawingCustomPropertyUsedAsRevision as the drawing and as SOLIDWORKS hold it, raw.</summary>
+    string RevisionPropertySources();
+
     /// <summary>
     /// A hole table of <paramref name="view"/>: <paramref name="origin"/> (a vertex) and each of <paramref name="holes"/>
     /// (circular edges, cylindrical faces, or one planar face) selected through the view with the marks hole recipe
