@@ -239,3 +239,50 @@ public class MateHingeTests : MechanicalMateTestBase
         Assert.Equal("/angle", Fails(() => Hinge(angle: true)).Error.Details!["field"]);
     }
 }
+
+public class MateSlotTests : MechanicalMateTestBase
+{
+    internal readonly FakeEntity SlotEnd;
+
+    public MateSlotTests()
+    {
+        SlotEnd = Asm.AddEntity("plate-1", ReferenceKind.Face, new EntityInfo { Geometry = GeometryType.Cylinder, Origin = new Point3(30, 10, 5), Axis = Z, RadiusMm = 5 });
+    }
+
+    AdvancedMateResult Slot(WidthOption? option = null, double? distance = null, double? percent = null) =>
+        Run(new MateSlotOperation(Services), new MateSlotRequest
+        {
+            Document = "stand.SLDASM", Slot = Side(Ref(SlotEnd)), Other = Side(Ref(PinSide)), Option = option, DistanceMm = distance, Percent = percent,
+        });
+
+    [Fact]
+    public void A_centred_pin_stands_square_in_the_slot()
+    {
+        var r = Slot(WidthOption.Centred);
+        Assert.Equal(WidthOption.Centred, r.Mate.Option);
+        Assert.Equal("axis_to_slot_deg", Assert.Single(r.Measured).Condition);
+        Assert.StartsWith("not driven: a slot", r.Drive);
+    }
+
+    [Fact]
+    public void Free_is_the_default_and_percent_reads_back()
+    {
+        Assert.Equal(WidthOption.Free, Slot().Mate.Option);
+        Assert.Equal(25, Slot(WidthOption.Percent, percent: 25).Mate.Percent);
+    }
+
+    [Fact]
+    public void A_tilted_pin_fails()
+    {
+        Asm.OnMate = (_, m) => { if (m.Facts.Kind == MateKind.Slot) PinSide.Info.Axis = new Vector3(1, 0, 0); };
+        Assert.Equal("axis_to_slot_deg", Fails(() => Slot()).Error.Details!["check"]);
+    }
+
+    [Fact]
+    public void Values_go_with_their_option()
+    {
+        Assert.Equal("/distance_mm", Fails(() => Slot(WidthOption.Centred, distance: 5)).Error.Details!["field"]);
+        Assert.Equal("/distance_mm", Fails(() => Slot(WidthOption.Distance)).Error.Details!["field"]);
+        Assert.Equal("/percent", Fails(() => Slot(WidthOption.Percent, percent: 150)).Error.Details!["field"]);
+    }
+}

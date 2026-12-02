@@ -281,3 +281,58 @@ public sealed class MateHingeOperation : MechanicalMateOperation<MateHingeReques
         return "not driven: a hinge couples no motion; its concentric and coincident conditions are measured and its limits read back";
     }
 }
+
+/// <summary>mate.slot (design 1142, Mechanical mates): other square to the slot; the option and its value read back.</summary>
+public sealed class MateSlotOperation : MechanicalMateOperation<MateSlotRequest>
+{
+    public MateSlotOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override MateKind Kind => MateKind.Slot;
+
+    protected override string? DocumentOf(MateSlotRequest request) => request.Document;
+
+    protected override string? NameOf(MateSlotRequest request) => request.Name;
+
+    protected override IReadOnlyList<IReadOnlyList<PlacedSide>> Sides(ISwDocument doc, ISwAssembly asm, MateSlotRequest request)
+    {
+        var option = request.Option ?? WidthOption.Free;
+        if (option == WidthOption.Distance)
+        {
+            if (!(request.DistanceMm is double d && d >= 0 && d <= 100_000)) throw MateRequests.Invalid("/distance_mm", "option distance needs distance_mm, 0 to 100000 mm");
+        }
+        else if (request.DistanceMm != null) throw MateRequests.Invalid("/distance_mm", "distance_mm is for option distance");
+        if (option == WidthOption.Percent)
+        {
+            if (!(request.Percent is double p && p >= 0 && p <= 100)) throw MateRequests.Invalid("/percent", "option percent needs percent, 0 to 100");
+        }
+        else if (request.Percent != null) throw MateRequests.Invalid("/percent", "percent is for option percent");
+        return new[] { (IReadOnlyList<PlacedSide>)new[] { Place(doc, asm, request.Slot, "/slot") }, new[] { Place(doc, asm, request.Other, "/other") } };
+    }
+
+    protected override string? Refusal(MateSlotRequest request, IReadOnlyList<IReadOnlyList<EntityInfo>> groups) =>
+        MechanicalMateGeometry.SlotRefusal(groups[0][0], groups[1][0]);
+
+    protected override AdvancedMateSpec Spec(MateSlotRequest request) =>
+        new AdvancedMateSpec { Option = request.Option ?? WidthOption.Free, DistanceMm = request.DistanceMm, Percent = request.Percent };
+
+    protected override IEnumerable<MateMeasurement> Measure(MateSlotRequest request, IReadOnlyList<IReadOnlyList<EntityInfo>> groups) =>
+        new[] { MechanicalMateGeometry.SlotSquare(groups[0][0], groups[1][0]) };
+
+    protected override void CheckValues(MateSlotRequest request, MateFacts facts)
+    {
+        var option = request.Option ?? WidthOption.Free;
+        if (facts.Option != option)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"{facts.Name}'s option reads {(facts.Option is WidthOption o ? WireNames.ForEnum(o) : "nothing")}, not {WireNames.ForEnum(option)}",
+                new SwAgent.Contracts.Serialization.JsonObject { ["check"] = "option" });
+        }
+        if (request.DistanceMm is double d) MechanicalRequests.Value(facts, "distance_mm", d, facts.DistanceMm, MateGeometry.DistanceToleranceMm);
+        if (request.Percent is double p) MechanicalRequests.Value(facts, "percent", p, facts.Percent, 0.01);
+    }
+
+    protected override string? Drive(ISwDocument doc, ISwAssembly asm, MateSlotRequest request, IReadOnlyList<IReadOnlyList<PlacedSide>> sides, List<MateMeasurement> measured) =>
+        "not driven: a slot couples no motion; other's axis is measured square to the slot and the option read back (where along the slot it sits is not measured from one face)";
+}
