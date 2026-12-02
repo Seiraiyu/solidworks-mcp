@@ -1,0 +1,164 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using SwAgent.AddIn.Core;
+using SwAgent.AddIn.Operations;
+using SwAgent.Contracts;
+using Xunit;
+
+namespace SwAgent.AddIn.Tests;
+
+public abstract class SurfaceTestBase : FeatureTestBase
+{
+    internal FeatureResult ExtrudeSurface(SurfaceExtrudeRequest request) => Run(new SurfaceExtrudeOperation(Services), request);
+
+    /// <summary>An open line from (x0, y0) to (x1, y1), the next sketch.</summary>
+    internal SketchCreateResult Line(double x0, double y0, double x1, double y1, string on = "front") =>
+        Sketch(new SketchGeometry { Lines = new List<SketchLine> { new SketchLine { Id = "l", Start = P(x0, y0), End = P(x1, y1) } } }, on);
+
+    internal static string Field(SwAgentException e) => (string)e.Error.Details!["field"]!;
+
+    internal static string Check(SwAgentException e) => (string)e.Error.Details!["check"]!;
+}
+
+public class SurfaceExtrudeTests : SurfaceTestBase
+{
+    static SurfaceExtrudeRequest Open(double depth = 20) => new SurfaceExtrudeRequest { Sketch = "Sketch2", DepthMm = depth };
+
+    [Fact]
+    public void An_open_line_extruded_20_mm_is_600_mm2_bounded_by_the_line()
+    {
+        var doc = Part();
+        Line(0, 0, 30, 0);
+        var made = ExtrudeSurface(Open());
+        Assert.Equal("Surface-Extrude1", made.Feature.Name);
+        Assert.Contains("it made 1 surface body (Surface-Extrude1) of 600 mm²", made.Checks);
+        Assert.Contains("its area is 600 mm²: the profile's 30 mm × 20 mm = 600 mm², to 1e-6 relative", made.Checks);
+        Assert.Contains("the profile lies on its open edges, to 1e-6 mm", made.Checks);
+        Assert.Contains(made.Checks, c => c.StartsWith("the volume stayed"));
+        Assert.Equal((0, 1), (made.Change.SurfaceBodiesBefore, made.Change.SurfaceBodiesAfter));
+        Assert.Equal(600, made.Change.SurfaceAreaAfterMm2, 9);
+        var spec = doc.SurfaceExtrudes.Single().Spec;
+        Assert.Equal((ExtrudeEnd.Blind, 20.0, false, false), (spec.End, spec.DepthMm, spec.Reverse, spec.CapEnds));
+    }
+
+    [Fact]
+    public void A_half_circle_extruded_20_mm_is_200_pi_mm2()
+    {
+        Part();
+        Sketch(new SketchGeometry { Arcs = new List<SketchArc> { new SketchArc { Id = "a", Center = P(0, 0), Start = P(10, 0), End = P(-10, 0) } } });
+        var made = ExtrudeSurface(Open());
+        Assert.Contains(made.Checks, c => c.StartsWith(FormattableString.Invariant($"its area is {200 * Math.PI:0.######} mm²")));
+    }
+
+    [Fact]
+    public void A_capped_rectangle_is_its_sides_and_two_caps_and_closed()
+    {
+        var doc = Part();
+        var made = ExtrudeSurface(new SurfaceExtrudeRequest { Sketch = "Sketch1", DepthMm = 10, CapEnds = true });
+        Assert.Contains("its area is 2800 mm²: the profile's 120 mm × 10 mm + 2 caps of 800 mm² = 2800 mm², to 1e-6 relative", made.Checks);
+        Assert.Contains("it is closed: no open edges", made.Checks);
+        Assert.DoesNotContain(made.Checks, c => c.Contains("lies on its open edges"));
+        Assert.True(doc.SurfaceExtrudes.Single().Spec.CapEnds);
+    }
+
+    [Fact]
+    public void Mid_plane_both_ways_and_up_to_a_plane_are_measured_as_far_as_they_can_be()
+    {
+        var doc = Part();
+        Line(0, 0, 30, 0);
+        var mid = ExtrudeSurface(new SurfaceExtrudeRequest { Sketch = "Sketch2", End = ExtrudeEnd.MidPlane, DepthMm = 20 });
+        Assert.Contains(mid.Checks, c => c.StartsWith("its area is 600 mm²"));
+        Assert.DoesNotContain(mid.Checks, c => c.Contains("open edges"));
+        var both = ExtrudeSurface(new SurfaceExtrudeRequest { Sketch = "Sketch2", DepthMm = 20, Direction2 = new SurfaceExtrudeDirection { DepthMm = 5 } });
+        Assert.Contains(both.Checks, c => c.StartsWith("its area is 750 mm²: the profile's 30 mm × 25 mm"));
+        Assert.DoesNotContain(both.Checks, c => c.Contains("open edges"));
+        var upTo = ExtrudeSurface(new SurfaceExtrudeRequest { Sketch = "Sketch2", End = ExtrudeEnd.UpToSurface, UpTo = "top" });
+        Assert.DoesNotContain(upTo.Checks, c => c.StartsWith("its area is"));
+        Assert.Contains("the profile lies on its open edges, to 1e-6 mm", upTo.Checks);
+        Assert.NotNull(doc.SurfaceExtrudes.Last().Spec.UpTo);
+        Assert.Equal(ExtrudeEnd.Blind, doc.SurfaceExtrudes[1].Spec.Direction2!.End);
+    }
+
+    [Fact]
+    public void A_surface_of_the_wrong_area_is_rolled_back_and_its_sketch_kept()
+    {
+        var doc = Part();
+        Line(0, 0, 30, 0);
+        doc.SurfaceAreaError = 1; // 1.7e-3 of 600 mm²: past any tolerance this plan allows (at most 1e-4)
+        var e = Fails(() => ExtrudeSurface(Open()));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Equal("surface_area", Check(e));
+        Assert.Equal((0, 0.0), doc.SurfaceSummary());
+        Assert.DoesNotContain(doc.Tree, f => f.Type == SurfaceFacts.ExtrudeType);
+        Assert.NotNull(doc.FeatureByName("Sketch2"));
+    }
+
+    [Fact]
+    public void A_surface_off_its_profile_without_a_body_of_another_type_or_left_open_is_rolled_back()
+    {
+        var doc = Part();
+        Line(0, 0, 30, 0);
+        doc.SurfaceEdgeMissMm = 0.001;
+        Assert.Equal("boundary", Check(Fails(() => ExtrudeSurface(Open()))));
+        doc.SurfaceEdgeMissMm = 0;
+        doc.SurfaceMakesNoBody = true;
+        Assert.Equal("surface_body", Check(Fails(() => ExtrudeSurface(Open()))));
+        doc.SurfaceMakesNoBody = false;
+        doc.FeatureTypeOverride = "Extrusion";
+        Assert.Equal("feature_type", Check(Fails(() => ExtrudeSurface(Open()))));
+        doc.FeatureTypeOverride = null;
+        doc.CapsLeftOpen = true;
+        Assert.Equal("closed", Check(Fails(() => ExtrudeSurface(new SurfaceExtrudeRequest { Sketch = "Sketch1", DepthMm = 10, CapEnds = true }))));
+        Assert.Equal((0, 0.0), doc.SurfaceSummary());
+        Assert.DoesNotContain(doc.Tree, f => f.Name.StartsWith("Surface-Extrude", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_surface_that_changes_the_solids_is_rolled_back()
+    {
+        var doc = Part();
+        Block();
+        Line(0, 0, 30, 0);
+        doc.SurfaceSolidVolumeMm3 = 5;
+        Assert.Equal("volume_change", Check(Fails(() => ExtrudeSurface(Open()))));
+        Assert.Equal(8000, doc.Mass()!.VolumeMm3, 9);
+        Assert.Equal((0, 0.0), doc.SurfaceSummary());
+    }
+
+    [Fact]
+    public void SOLIDWORKS_making_no_surface_is_operation_failed()
+    {
+        var doc = Part();
+        Line(0, 0, 30, 0);
+        doc.FeatureRefuses = true;
+        Assert.Equal(ErrorCode.OperationFailed, Fails(() => ExtrudeSurface(Open())).Code);
+    }
+
+    [Fact]
+    public void Requests_that_cannot_make_a_surface_extrude_name_their_field()
+    {
+        var doc = Part();
+        Line(0, 0, 30, 0);
+        string F(SurfaceExtrudeRequest r) => Field(Fails(() => ExtrudeSurface(r)));
+        SurfaceExtrudeRequest R(Action<SurfaceExtrudeRequest> set)
+        {
+            var r = new SurfaceExtrudeRequest { Sketch = "Sketch2" };
+            set(r);
+            return r;
+        }
+        Assert.Equal("end", F(R(r => r.End = ExtrudeEnd.ThroughAll)));
+        Assert.Equal("end", F(R(r => r.End = ExtrudeEnd.UpToNext)));
+        Assert.Equal("depth_mm", F(R(r => { })));
+        Assert.Equal("depth_mm", F(R(r => { r.End = ExtrudeEnd.UpToSurface; r.UpTo = "top"; r.DepthMm = 5; })));
+        Assert.Equal("up_to", F(R(r => r.End = ExtrudeEnd.UpToSurface)));
+        Assert.Equal("up_to", F(R(r => { r.DepthMm = 5; r.UpTo = "top"; })));
+        Assert.Equal("reverse", F(R(r => { r.End = ExtrudeEnd.MidPlane; r.DepthMm = 5; r.Reverse = true; })));
+        Assert.Equal("direction2", F(R(r => { r.End = ExtrudeEnd.MidPlane; r.DepthMm = 5; r.Direction2 = new SurfaceExtrudeDirection { DepthMm = 5 }; })));
+        Assert.Equal("/direction2/end", F(R(r => { r.DepthMm = 5; r.Direction2 = new SurfaceExtrudeDirection { End = ExtrudeEnd.MidPlane }; })));
+        Assert.Equal("/direction2/depth_mm", F(R(r => { r.DepthMm = 5; r.Direction2 = new SurfaceExtrudeDirection(); })));
+        Assert.Equal("/direction2/up_to", F(R(r => { r.DepthMm = 5; r.Direction2 = new SurfaceExtrudeDirection { End = ExtrudeEnd.UpToVertex }; })));
+        Assert.Equal("cap_ends", F(R(r => { r.DepthMm = 5; r.CapEnds = true; })));
+        Assert.Empty(doc.SurfaceExtrudes);
+    }
+}
