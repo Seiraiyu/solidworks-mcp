@@ -43,6 +43,16 @@ tools and their parameters.
   unavailable; finding another route is plan 8.B's first task.
 - The add-in and swmcp speak protocol 22.
 
+### Equations
+
+- `sw_equation_list`, `sw_equation_set` and `sw_equation_delete`: equations and global variables of parts and
+  assemblies. They are listed with what they evaluate to (dimensions in mm and degrees), added or changed in every
+  configuration or in those named, and deleted. Each change is solved, rebuilt, checked by the dimensions it drives,
+  and rolled back on failure.
+- `sw_dimension_set` refuses a dimension an equation drives and names the equation. Until now it set the value, and
+  the next rebuild undid it.
+- The add-in and swmcp speak protocol 23.
+
 ## 0.5.0 (2026-11-28)
 
 The SOLIDWORKS 2027 release: solidworks-mcp now runs on SOLIDWORKS 2027, on any service pack, and no longer on

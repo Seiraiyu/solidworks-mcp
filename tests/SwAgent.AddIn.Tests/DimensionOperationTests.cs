@@ -116,4 +116,26 @@ public class DimensionOperationTests : DocumentTestBase
         Assert.Equal(new List<object?> { "D1@Boss-Extrude1" }, e.Error.Details!["rolled_back"]);
         Assert.Equal(10, doc.FeatureDimensions.Single(d => d.FullName == "D1@Boss-Extrude1").Value);
     }
+
+    [Fact]
+    public void A_dimension_an_equation_drives_is_refused_naming_the_equation()
+    {
+        var doc = Part();
+        doc.AddEquationText("\"D1@Boss-Extrude1\" = 25mm");
+        var e = Fails(() => Set("d1@boss-extrude1", 30));
+        Assert.Equal(ErrorCode.InvalidArgument, e.Code);
+        Assert.Equal("\"D1@Boss-Extrude1\" = 25mm", e.Error.Details!["equation"]);
+        Assert.Contains("equation.set", e.Error.Message);
+        Assert.Equal(10, doc.FeatureDimensions.Single(d => d.FullName == "D1@Boss-Extrude1").Value);
+        Assert.Equal(50, Set("width@Sketch1", 50).Dimension.Value);
+    }
+
+    [Fact]
+    public void An_equation_that_does_not_apply_in_the_active_configuration_does_not_stop_it()
+    {
+        var doc = Part();
+        doc.Configurations.Add("Long");
+        doc.AddEquationText("\"D1@Boss-Extrude1\" = 25mm", only: new[] { "Long" });
+        Assert.Equal(30, Set("D1@Boss-Extrude1", 30).Dimension.Value);
+    }
 }

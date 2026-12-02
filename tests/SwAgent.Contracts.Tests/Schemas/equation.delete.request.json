@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "description": "Deletes equations and global variables of a part or an assembly, by target (equation.list lists them). A global variable that an equation left behind uses is refused, naming the equations that use it; delete them in the same call. An equation that applies in some configurations only is refused. A dimension keeps its value when its equation is deleted. Checked: they are gone, the others still solve, and each dimension an equation still drives reads its equation's value; otherwise each is added back where it was. The document is rebuilt, not saved. Busy with user_editing while the user is editing a sketch or has a command open.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The part or assembly: its title, its full path, or its file name with the extension (e.g. part.SLDPRT), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "targets": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The targets whose equations are deleted: global variables' names and dimensions' full names, as equation.list gives them, case not mattering."
+    }
+  },
+  "required": [
+    "targets"
+  ],
+  "additionalProperties": false
+}
