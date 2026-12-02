@@ -88,6 +88,17 @@ tools and their parameters.
   on rebuild); anything the change deleted is listed as `selection_lost` (issue #52).
 - The add-in and swmcp speak protocol 26.
 
+### 3DEXPERIENCE: open from the platform
+
+- `sw_document_open` takes `plm_id`: it opens a 3DEXPERIENCE item from SOLIDWORKS' work folder, always read-only,
+  with an assembly's components resolved. `path` is now optional: give one or the other. `read_only: false` with
+  `plm_id` is refused.
+- `sw_platform_export` marks an item `failed` when SOLIDWORKS raises a COM error while packing it or checking its
+  references, and keeps the other items' outcomes. Until now the whole call failed.
+- The README's new **3DEXPERIENCE** section says what works on R2027x (awareness, guards, open by PLM id, export) and
+  what does not (whole-bookmark download, revisions, maturity and bookmarks: #58), with the backup workflow.
+- The add-in and swmcp speak protocol 27.
+
 ## 0.5.0 (2026-11-28)
 
 The SOLIDWORKS 2027 release: solidworks-mcp now runs on SOLIDWORKS 2027, on any service pack, and no longer on
