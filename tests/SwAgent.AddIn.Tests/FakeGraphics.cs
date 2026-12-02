@@ -106,8 +106,16 @@ sealed partial class FakeDocument : ISwGraphics
     /// <summary>When true, HideFeatureManager(false) leaves the tree hidden (SOLIDWORKS not showing it again).</summary>
     public bool TreeStaysHidden { get; set; }
 
-    /// <summary>The graphics area in screen pixels: it starts further right while the FeatureManager tree is shown.</summary>
-    public IReadOnlyList<int>? VisibleBox() => HasView ? new[] { TreeShown ? 800 : 559, 267, 1427, 789 } : null;
+    /// <summary>
+    /// The visible box in screen pixels: it starts further right while the FeatureManager tree is shown, and, as SOLIDWORKS'
+    /// does, it also moves with the camera (the 10.A live run read 800 267 1427 789 and 808 298 1345 844 with the tree shown).
+    /// </summary>
+    public IReadOnlyList<int>? VisibleBox()
+    {
+        if (!HasView) return null;
+        int camera = (int)(View.Scale * 10 + View.Orientation[11]);
+        return new[] { (TreeShown ? 800 : 559) + camera, 267 + camera, 1427, 789 };
+    }
 
     public void HideFeatureManager(bool hide)
     {
