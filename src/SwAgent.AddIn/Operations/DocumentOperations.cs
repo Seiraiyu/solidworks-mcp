@@ -289,7 +289,7 @@ public sealed class DocumentOpenOperation : Operation<DocumentOpenRequest, Docum
 }
 
 /// <summary>Design 1124, Guards: swmcp never saves a document that lives on the 3DEXPERIENCE platform.</summary>
-static class PlatformGuard
+internal static class PlatformGuard
 {
     /// <summary>platform_document when <paramref name="info"/> lives on the platform; <paramref name="why"/> says what would have saved it.</summary>
     public static void RefuseSave(DocumentInfo info, string why)
@@ -305,6 +305,15 @@ static class PlatformGuard
                 ["use"] = "platform.export",
             });
     }
+
+    /// <summary>
+    /// The open platform document with unsaved changes that saving <paramref name="doc"/> would save first (SaveUsed), or
+    /// null. A part saves nothing it uses, so for a part it is always null, as document.save has done since 8.A.
+    /// </summary>
+    public static DocumentInfo? DirtyPlatformUsed(ISolidWorksApplication sw, ISwDocument doc) =>
+        doc.Info().Type == DocumentType.Part
+            ? null
+            : DocumentUse.Used(sw, doc).Select(d => d.Info()).FirstOrDefault(i => i.Dirty && i.Platform != null);
 }
 
 /// <summary>What document.save and document.save_as share: the save itself, then proof on disk that it happened.</summary>
@@ -371,12 +380,9 @@ public sealed class DocumentSaveOperation : Operation<DocumentSaveRequest, Docum
         var doc = DocumentLocator.Find(_services.SolidWorks, request.Document);
         var info = doc.Info();
         PlatformGuard.RefuseSave(info, "document.save would save it to the platform");
-        if (info.Type != DocumentType.Part)
-        {
-            // Before anything is saved: SaveUsed saves the dirty documents this one uses first.
-            foreach (var used in DocumentUse.Used(_services.SolidWorks, doc).Select(d => d.Info()).Where(i => i.Dirty))
-                PlatformGuard.RefuseSave(used, $"document.save of {info.Title}, which uses it, would save it to the platform first");
-        }
+        // Before anything is saved: SaveUsed saves the dirty documents this one uses first.
+        if (PlatformGuard.DirtyPlatformUsed(_services.SolidWorks, doc) is DocumentInfo used)
+            PlatformGuard.RefuseSave(used, $"document.save of {info.Title}, which uses it, would save it to the platform first");
         if (info.Path == null)
         {
             throw new SwAgentException(ErrorCode.InvalidArgument,
