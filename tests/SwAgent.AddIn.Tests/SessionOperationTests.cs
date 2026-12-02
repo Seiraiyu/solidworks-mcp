@@ -181,6 +181,11 @@ sealed class FakeSolidWorks : ISolidWorksApplication
 
     public object ApiObject() => Api;
 
+    /// <summary>What MaterialDatabases returns: database files, in SOLIDWORKS' order.</summary>
+    public System.Collections.Generic.List<string> MaterialDatabasePaths { get; } = new System.Collections.Generic.List<string>();
+
+    public System.Collections.Generic.IReadOnlyList<string> MaterialDatabases() => MaterialDatabasePaths;
+
     public FakeDocument Track(FakeDocument doc)
     {
         if (!Docs.Contains(doc)) Docs.Add(doc);

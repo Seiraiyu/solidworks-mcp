@@ -229,6 +229,30 @@ public interface ISwDocument
     /// <summary>Deletes one custom property (Delete2); null when deleted, else the swCustomInfoDeleteResult_e name.</summary>
     string? DeleteCustomProperty(string configuration, string name);
 
+    /// <summary>
+    /// A part configuration's material (IPartDoc.GetMaterialPropertyName2), its database named as material.list names it;
+    /// null with none set, or for an assembly or drawing. Design 1123, Material.
+    /// </summary>
+    MaterialFacts? MaterialOf(string configuration);
+
+    /// <summary>
+    /// Sets a part configuration's material (IPartDoc.SetMaterialPropertyName2) from the database at
+    /// <paramref name="databasePath"/>; <paramref name="name"/> "" removes it. It returns nothing: the caller reads back.
+    /// </summary>
+    void SetMaterial(string configuration, string databasePath, string name);
+
+    /// <summary>
+    /// Each solid body of the active configuration's geometry, with its material in <paramref name="configuration"/> as
+    /// IBody2.GetMaterialPropertyName gives it ("" when it has none of its own) and its volume in mm³.
+    /// </summary>
+    System.Collections.Generic.IReadOnlyList<BodyMaterialFacts> BodyMaterials(string configuration);
+
+    /// <summary>
+    /// Gives the named solid body its own material in a configuration (IBody2.SetMaterialProperty); <paramref name="name"/>
+    /// "" removes its own. Null when SOLIDWORKS took it, "no_such_body", or the swBodyMaterialApplicationError_e name.
+    /// </summary>
+    string? SetBodyMaterial(string configuration, string body, string databasePath, string name);
+
     /// <summary>A constant-radius fillet on these edges and faces; the new feature, or null when SOLIDWORKS made none.</summary>
     object? Fillet(System.Collections.Generic.IReadOnlyList<object> edgesAndFaces, double radiusMm);
 
@@ -361,4 +385,38 @@ public sealed class CustomPropertyFacts
     public string Value { get; }
 
     public string Resolved { get; }
+}
+
+/// <summary>A material as SOLIDWORKS names it: its name and its database's name (the .sldmat's file name without the extension).</summary>
+public sealed class MaterialFacts
+{
+    public MaterialFacts(string name, string database)
+    {
+        Name = name;
+        Database = database;
+    }
+
+    public string Name { get; }
+
+    public string Database { get; }
+}
+
+/// <summary>A solid body's material in one configuration ("" when it has none of its own), and its volume in mm³.</summary>
+public sealed class BodyMaterialFacts
+{
+    public BodyMaterialFacts(string body, string material, string database, double volumeMm3)
+    {
+        Body = body;
+        Material = material;
+        Database = database;
+        VolumeMm3 = volumeMm3;
+    }
+
+    public string Body { get; }
+
+    public string Material { get; }
+
+    public string Database { get; }
+
+    public double VolumeMm3 { get; }
 }

@@ -1,0 +1,74 @@
+{
+  "type": "object",
+  "description": "The materials SOLIDWORKS offers.",
+  "properties": {
+    "databases": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The full path of each database read, in SOLIDWORKS' order."
+    },
+    "materials": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A material of one of SOLIDWORKS' material databases.",
+        "properties": {
+          "database": {
+            "type": "string",
+            "description": "The database it is in, as SOLIDWORKS names it in the API: the file's name without .sldmat, for example solidworks materials."
+          },
+          "classification": {
+            "type": "string",
+            "description": "Its classification, the folder SOLIDWORKS' Material dialog shows it in, for example Steel."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name, for example AISI 1020."
+          },
+          "density_kg_m3": {
+            "type": "number",
+            "description": "Its density in kg/m³ as the database gives it, 7900 for AISI 1020; absent when the database gives none."
+          }
+        },
+        "required": [
+          "database",
+          "classification",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Each material that passes the filters, database by database, in the files' order."
+    },
+    "unreadable": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A material database SOLIDWORKS names that could not be read.",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Its full path."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it could not be read."
+          }
+        },
+        "required": [
+          "path",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Each database SOLIDWORKS names that could not be read, with why."
+    }
+  },
+  "required": [
+    "databases",
+    "materials",
+    "unreadable"
+  ],
+  "additionalProperties": false
+}

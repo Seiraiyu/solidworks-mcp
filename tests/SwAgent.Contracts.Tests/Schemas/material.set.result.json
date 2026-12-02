@@ -1,0 +1,382 @@
+{
+  "type": "object",
+  "description": "A material change's evidence: the model change, the material, each configuration set read back, and the active configuration's mass before and after.",
+  "properties": {
+    "change": {
+      "type": "object",
+      "properties": {
+        "document": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "The document's title as SOLIDWORKS shows it."
+            },
+            "path": {
+              "type": "string",
+              "description": "The full path, absent while the document has never been saved."
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "part",
+                "assembly",
+                "drawing"
+              ],
+              "description": "Part, assembly or drawing."
+            },
+            "dirty": {
+              "type": "boolean",
+              "description": "True when the document has unsaved changes."
+            },
+            "visible": {
+              "type": "boolean",
+              "description": "False for a document SOLIDWORKS loaded only because an open assembly uses it: it has no window of its own."
+            }
+          },
+          "required": [
+            "title",
+            "type",
+            "dirty",
+            "visible"
+          ],
+          "additionalProperties": false,
+          "description": "The part it acted on."
+        },
+        "created": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "Something a model-changing operation made.",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Its name, for example Sketch3 or Line2."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "face",
+                  "edge",
+                  "vertex",
+                  "feature",
+                  "sketch",
+                  "sketch_entity",
+                  "sketch_point",
+                  "plane",
+                  "axis",
+                  "point",
+                  "dimension",
+                  "component",
+                  "mate",
+                  "sheet",
+                  "view",
+                  "annotation",
+                  "table"
+                ],
+                "description": "What it is: feature, sketch, sketch_entity, sketch_point, dimension, plane, axis or point; component or mate in an assembly; sheet or view on a drawing."
+              },
+              "reference": {
+                "type": "string",
+                "description": "Its persistent reference; absent when SOLIDWORKS gives none. References are opaque: pass one back exactly as it was given, and never build or change one."
+              }
+            },
+            "required": [
+              "name",
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          "description": "What it made (features, sketches, sketch entities), in the order it made them."
+        },
+        "changed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "A value a model-changing operation edited.",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "What was edited, for example D1@Sketch1."
+              },
+              "property": {
+                "type": "string",
+                "description": "Which of its properties: value, or suppressed."
+              },
+              "before": {
+                "type": "string",
+                "description": "Its value before, with its unit, for example 40 mm."
+              },
+              "after": {
+                "type": "string",
+                "description": "Its value after, with its unit."
+              }
+            },
+            "required": [
+              "name",
+              "property",
+              "before",
+              "after"
+            ],
+            "additionalProperties": false
+          },
+          "description": "What it edited, each with its value before and after."
+        },
+        "rebuild": {
+          "type": "object",
+          "properties": {
+            "errors": {
+              "type": "integer",
+              "description": "How many features have a rebuild error."
+            },
+            "warnings": {
+              "type": "integer",
+              "description": "How many features have a rebuild warning."
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "description": "A feature with a rebuild error or warning.",
+                "properties": {
+                  "feature": {
+                    "type": "string",
+                    "description": "The feature's name."
+                  },
+                  "code": {
+                    "type": "string",
+                    "description": "SOLIDWORKS' error code name (swFeatureError_e), for example swFeatureErrorFilletNoEdge."
+                  },
+                  "warning": {
+                    "type": "boolean",
+                    "description": "True for a warning, false for an error."
+                  }
+                },
+                "required": [
+                  "feature",
+                  "code",
+                  "warning"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Each feature with an error or warning."
+            }
+          },
+          "required": [
+            "errors",
+            "warnings",
+            "items"
+          ],
+          "additionalProperties": false,
+          "description": "The part's rebuild errors and warnings after the change, by feature."
+        },
+        "bodies_before": {
+          "type": "integer",
+          "description": "Solid bodies before the change."
+        },
+        "bodies_after": {
+          "type": "integer",
+          "description": "Solid bodies after the change."
+        },
+        "volume_before_mm3": {
+          "type": "number",
+          "description": "Volume of the solid bodies before the change, mm³."
+        },
+        "volume_after_mm3": {
+          "type": "number",
+          "description": "Volume of the solid bodies after the change, mm³."
+        },
+        "box": {
+          "type": "object",
+          "properties": {
+            "min": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "description": "X, mm."
+                },
+                "y": {
+                  "type": "number",
+                  "description": "Y, mm."
+                },
+                "z": {
+                  "type": "number",
+                  "description": "Z, mm."
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "z"
+              ],
+              "additionalProperties": false,
+              "description": "The corner with the smallest coordinates."
+            },
+            "max": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "description": "X, mm."
+                },
+                "y": {
+                  "type": "number",
+                  "description": "Y, mm."
+                },
+                "z": {
+                  "type": "number",
+                  "description": "Z, mm."
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "z"
+              ],
+              "additionalProperties": false,
+              "description": "The corner with the largest coordinates."
+            }
+          },
+          "required": [
+            "min",
+            "max"
+          ],
+          "additionalProperties": false,
+          "description": "The box around the solid bodies after the change (SOLIDWORKS' quick box), mm; absent when the part has no solid body."
+        }
+      },
+      "required": [
+        "document",
+        "created",
+        "changed",
+        "rebuild",
+        "bodies_before",
+        "bodies_after",
+        "volume_before_mm3",
+        "volume_after_mm3"
+      ],
+      "additionalProperties": false,
+      "description": "The evidence: each configuration's or body's material before and after, and the part rebuilt."
+    },
+    "material": {
+      "type": "object",
+      "properties": {
+        "database": {
+          "type": "string",
+          "description": "The database it is in, as SOLIDWORKS names it in the API: the file's name without .sldmat, for example solidworks materials."
+        },
+        "classification": {
+          "type": "string",
+          "description": "Its classification, the folder SOLIDWORKS' Material dialog shows it in, for example Steel."
+        },
+        "name": {
+          "type": "string",
+          "description": "Its name, for example AISI 1020."
+        },
+        "density_kg_m3": {
+          "type": "number",
+          "description": "Its density in kg/m³ as the database gives it, 7900 for AISI 1020; absent when the database gives none."
+        }
+      },
+      "required": [
+        "database",
+        "classification",
+        "name"
+      ],
+      "additionalProperties": false,
+      "description": "The material set, from its database; absent when it was removed."
+    },
+    "configurations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A part configuration's material, and its solid bodies'.",
+        "properties": {
+          "configuration": {
+            "type": "string",
+            "description": "The configuration's name."
+          },
+          "material": {
+            "type": "string",
+            "description": "Its material's name; absent with none set."
+          },
+          "database": {
+            "type": "string",
+            "description": "Its material's database, as SOLIDWORKS names it."
+          },
+          "active": {
+            "type": "boolean",
+            "description": "True for the active configuration."
+          },
+          "bodies": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A solid body's material in one configuration.",
+              "properties": {
+                "body": {
+                  "type": "string",
+                  "description": "The body's name, as the Solid Bodies folder shows it; material.set takes it in bodies."
+                },
+                "material": {
+                  "type": "string",
+                  "description": "The material it is made of in this configuration: its own when it has one, else its configuration's; absent with none."
+                },
+                "database": {
+                  "type": "string",
+                  "description": "That material's database."
+                },
+                "own": {
+                  "type": "boolean",
+                  "description": "True when the body has a material of its own, which differs from its configuration's."
+                },
+                "volume_mm3": {
+                  "type": "number",
+                  "description": "Its volume in mm³, in the active configuration's geometry."
+                }
+              },
+              "required": [
+                "body",
+                "own",
+                "volume_mm3"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Each solid body of the active configuration's geometry, with its material in this configuration."
+          }
+        },
+        "required": [
+          "configuration",
+          "active",
+          "bodies"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Each configuration set, read back after the change, with its bodies."
+    },
+    "mass_before_g": {
+      "type": "number",
+      "description": "The part's mass in the active configuration before the change, g."
+    },
+    "mass_after_g": {
+      "type": "number",
+      "description": "The part's mass in the active configuration after the change, g."
+    },
+    "mass_checked": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The configurations whose mass was checked against the database's density: the active one when it was set and every body's material has a density; empty otherwise."
+    }
+  },
+  "required": [
+    "change",
+    "configurations",
+    "mass_before_g",
+    "mass_after_g",
+    "mass_checked"
+  ],
+  "additionalProperties": false
+}

@@ -9,9 +9,9 @@ namespace SwAgent.Contracts.Tests;
 public class ScreenshotContractTests
 {
     [Fact]
-    public void Protocol_20_speaks_screenshots()
+    public void Protocol_21_speaks_screenshots()
     {
-        Assert.True(Protocol.Version >= 20, $"protocol {Protocol.Version} speaks screenshots from 20 on");
+        Assert.True(Protocol.Version >= 21, $"protocol {Protocol.Version} speaks screenshots from 21 on");
     }
 
     [Fact]
