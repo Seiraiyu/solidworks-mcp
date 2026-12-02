@@ -181,6 +181,7 @@ public abstract class DrawingChangeOperation<TRequest, TResult> : Operation<TReq
 
     TResult RunChange(ISwDocument doc, ISwDrawing drawing, TRequest request, IOperationContext context)
     {
+        var kept = KeptSelection.Take(doc, Services.References);
         var models = ModelStates.Take(Services.SolidWorks, doc);
         int sheetsBefore = drawing.SheetNames().Count, viewsBefore = DrawingReader.ViewCount(drawing), annotationsBefore = DrawingAnnotations.Count(drawing), tablesBefore = DrawingTables.Count(drawing);
         var tx = new ModelTransaction();
@@ -192,18 +193,19 @@ public abstract class DrawingChangeOperation<TRequest, TResult> : Operation<TReq
         }
         catch (Exception e)
         {
-            throw tx.Abort(e, verifying: false, LeftFor);
+            throw kept.RestoreAfter(doc, Services.References, tx.Abort(e, verifying: false, LeftFor));
         }
         try
         {
             Check(doc, drawing, request, result);
             result.Change = Evidence(doc, drawing, tx, sheetsBefore, viewsBefore, annotationsBefore, tablesBefore, models);
+            result.Change.SelectionLost = KeptSelection.Reported(kept.Restore(doc, Services.References));
         }
         catch (Exception e)
         {
-            throw tx.Abort(e, verifying: true, LeftFor);
+            throw kept.RestoreAfter(doc, Services.References, tx.Abort(e, verifying: true, LeftFor));
         }
-        _pending = new Pending(doc, tx, models);
+        _pending = new Pending(doc, tx, models, kept);
         return result;
     }
 
@@ -224,7 +226,7 @@ public abstract class DrawingChangeOperation<TRequest, TResult> : Operation<TReq
         }
         catch (Exception e)
         {
-            throw pending.Tx.Abort(e, verifying: true, LeftFor);
+            throw pending.Kept.RestoreAfter(pending.Doc, Services.References, pending.Tx.Abort(e, verifying: true, LeftFor));
         }
     }
 
@@ -246,8 +248,9 @@ public abstract class DrawingChangeOperation<TRequest, TResult> : Operation<TReq
 
     sealed class Pending
     {
-        public Pending(ISwDocument doc, ModelTransaction tx, ModelStates models)
+        public Pending(ISwDocument doc, ModelTransaction tx, ModelStates models, KeptSelection kept)
         {
+            Kept = kept;
             Doc = doc;
             Tx = tx;
             Models = models;
@@ -256,6 +259,7 @@ public abstract class DrawingChangeOperation<TRequest, TResult> : Operation<TReq
         public ISwDocument Doc { get; }
         public ModelTransaction Tx { get; }
         public ModelStates Models { get; }
+        public KeptSelection Kept { get; }
     }
 }
 

@@ -333,8 +333,24 @@ internal sealed partial class SolidWorksDocument : ISwDocument
         var list = new List<SelectedObject>();
         if (!(Doc.SelectionManager is ISelectionMgr manager)) return list;
         int count = Math.Min(manager.GetSelectedObjectCount2(-1), max);
-        for (int i = 1; i <= count; i++) list.Add(new SelectedObject(manager.GetSelectedObjectType3(i, -1), manager.GetSelectedObject6(i, -1)));
+        for (int i = 1; i <= count; i++)
+            list.Add(new SelectedObject(manager.GetSelectedObjectType3(i, -1), manager.GetSelectedObject6(i, -1), manager.GetSelectedObjectMark(i)));
         return list;
+    }
+
+    public bool SelectMarked(object entity, int mark)
+    {
+        SelectData? data = (Doc.SelectionManager as ISelectionMgr)?.CreateSelectData();
+        if (data != null) data.Mark = mark;
+        return entity switch
+        {
+            IComponent2 component => component.Select4(true, data, false),
+            IFeature feature => feature.Select2(true, mark),
+            IEntity e => e.Select4(true, data),
+            IAnnotation annotation => annotation.Select3(true, data),
+            IView view => Doc.Extension.SelectByID2(view.GetName2(), "DRAWINGVIEW", 0, 0, 0, true, mark, null, 0),
+            _ => false,
+        };
     }
 
     public void ClearSelection() => Doc.ClearSelection2(true);

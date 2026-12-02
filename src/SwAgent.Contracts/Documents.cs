@@ -180,7 +180,7 @@ public sealed class DocumentCloseResult
 }
 
 [Operation("document.rebuild", typeof(RebuildResult))]
-[Description("Rebuilds a part or an assembly (only what changed; everything with force) and reports its rebuild errors and warnings by feature; an assembly's include its mates' errors, each named by the mate. After changing a component's part, rebuild the assembly that uses it.")]
+[Description("Rebuilds a part or an assembly (only what changed; everything with force) and reports its rebuild errors and warnings by feature; an assembly's include its mates' errors, each named by the mate. After changing a component's part, rebuild the assembly that uses it. The user's selection is put back after the rebuild (SOLIDWORKS 2027 clears it); selection_lost names anything that could not be.")]
 public sealed class DocumentRebuildRequest
 {
     [Description("The document: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
@@ -214,6 +214,9 @@ public sealed class RebuildResult
     [Required]
     [Description("Each feature with an error or warning.")]
     public List<RebuildItem> Items { get; set; } = new List<RebuildItem>();
+
+    [Description("The user's selected items that could not be put back after the rebuild (each by type and reference), because the rebuild deleted or replaced them. Absent when the whole selection was put back, as it is after every rebuild.")]
+    public List<string>? SelectionLost { get; set; }
 }
 
 [Description("A feature with a rebuild error or warning.")]

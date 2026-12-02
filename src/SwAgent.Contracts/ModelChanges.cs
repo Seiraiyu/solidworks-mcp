@@ -73,6 +73,9 @@ public sealed class ModelChange
 
     [Description("The box around the solid bodies after the change (SOLIDWORKS' quick box), mm; absent when the part has no solid body.")]
     public Box3? Box { get; set; }
+
+    [Description("The user's selected items that could not be put back after the change's rebuild (each by type and reference), because the change deleted or replaced them. Absent when the whole selection was put back, as it is after every change.")]
+    public List<string>? SelectionLost { get; set; }
 }
 
 [Description("Something a model-changing operation made.")]

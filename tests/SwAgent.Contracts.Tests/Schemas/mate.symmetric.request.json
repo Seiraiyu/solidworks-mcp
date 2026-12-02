@@ -1,0 +1,59 @@
+{
+  "type": "object",
+  "description": "Adds a symmetric mate: two entities of components held symmetric about a plane. Entities are named as mate.add names them (a reference issued in the assembly, name@component, the assembly's own planes, or a part reference with its component); both are the same kind: two points or vertices, two planes or planar faces, two straight edges or axes, two cylinders, or two spheres. plane is a plane or planar face. Checked by measuring after the solve, to 0.001 mm and 0.01 degrees: points reflect into each other through the plane; planes and faces lie at equal and opposite distances with mirrored normals; axes reflect into each other. Otherwise the mate is deleted and every component the solve moved is put back. The user's selection is put back after the change. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The assembly: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "entities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "One side of a mate.",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "description": "A face, edge, vertex, plane, axis or point: a reference issued in the assembly (model.find), name@component for a component's own plane, axis or point (front@bracket-1, Axis1@sub-1/pin-1), or front, top, right or origin for the assembly's own. For lock, a component: its reference or name. With component, a reference issued in that component's own part, or a name there."
+          },
+          "component": {
+            "type": "string",
+            "description": "Only when entity is a reference issued in a component's own part (or a name there): that component, by reference or name (bracket-1, sub-1/pin-1)."
+          }
+        },
+        "required": [
+          "entity"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The two entities held symmetric, each from a component (or one of them the assembly's own)."
+    },
+    "plane": {
+      "type": "object",
+      "properties": {
+        "entity": {
+          "type": "string",
+          "description": "A face, edge, vertex, plane, axis or point: a reference issued in the assembly (model.find), name@component for a component's own plane, axis or point (front@bracket-1, Axis1@sub-1/pin-1), or front, top, right or origin for the assembly's own. For lock, a component: its reference or name. With component, a reference issued in that component's own part, or a name there."
+        },
+        "component": {
+          "type": "string",
+          "description": "Only when entity is a reference issued in a component's own part (or a name there): that component, by reference or name (bracket-1, sub-1/pin-1)."
+        }
+      },
+      "required": [
+        "entity"
+      ],
+      "additionalProperties": false,
+      "description": "The plane of symmetry: a plane or planar face, of the assembly or a component."
+    },
+    "name": {
+      "type": "string",
+      "description": "A name for the mate; SOLIDWORKS names it (Symmetric1) when absent."
+    }
+  },
+  "required": [
+    "entities",
+    "plane"
+  ],
+  "additionalProperties": false
+}

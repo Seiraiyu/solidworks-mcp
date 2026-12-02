@@ -7,6 +7,26 @@ namespace SwAgent.AddIn.Tests;
 public class MateAddTests : MateTestBase
 {
     [Fact]
+    public void The_users_selection_is_put_back_after_the_mate()
+    {
+        Doc.SelectMarked(PlateTop, 0);
+        Doc.SelectMarked(Block.Entity, 0);
+        Asm.OnMate = (_, _) => Move(Pin, -40, 10, 0);
+        var r = Add(MateType.Concentric, Side(Ref(PinSide)), Side(Ref(PlateHole)));
+        Assert.Equal(new object?[] { PlateTop, Block.Entity }, Doc.Selected.Select(s => s.Entity));
+        Assert.Null(r.Change.SelectionLost);
+    }
+
+    [Fact]
+    public void The_users_selection_is_put_back_after_a_mate_that_did_not_hold()
+    {
+        Doc.SelectMarked(PlateTop, 0);
+        Asm.OnMate = (_, _) => Move(Pin, -40, 12, 0);
+        Fails(() => Add(MateType.Concentric, Side(Ref(PinSide)), Side(Ref(PlateHole))));
+        Assert.Same(PlateTop, Assert.Single(Doc.Selected).Entity);
+    }
+
+    [Fact]
     public void Concentric_puts_the_pin_on_the_hole_axis_and_says_what_it_measured()
     {
         Asm.OnMate = (_, _) => Move(Pin, -40, 10, 0);
