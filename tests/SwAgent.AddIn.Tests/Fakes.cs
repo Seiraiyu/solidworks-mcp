@@ -405,6 +405,15 @@ sealed partial class FakeDocument : ISwDocument
         return true;
     }
 
+    public bool SelectMarked(object entity, int mark)
+    {
+        if (entity is FakeEntity f && f.State == PersistState.Deleted) return false;
+        Select(entity, append: true);
+        var last = Selected[Selected.Count - 1];
+        Selected[Selected.Count - 1] = new SelectedObject(last.Type, last.Entity, mark);
+        return true;
+    }
+
     SaveOutcome Write(string path)
     {
         Saves.Add(path);

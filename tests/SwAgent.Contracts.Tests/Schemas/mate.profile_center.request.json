@@ -1,0 +1,52 @@
+{
+  "type": "object",
+  "description": "Adds a profile-centre mate: two circular or rectangular profiles (planar faces, or circular edges) centred on each other, offset_mm apart along their normal. Checked by measuring after the solve, to 0.001 mm: their centres coincide in the shared plane and their planes are offset_mm apart; with lock_rotation the lock reads back. Otherwise the mate is deleted and every component the solve moved is put back. The user's selection is put back after the change. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The assembly: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "entities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "One side of a mate.",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "description": "A face, edge, vertex, plane, axis or point: a reference issued in the assembly (model.find), name@component for a component's own plane, axis or point (front@bracket-1, Axis1@sub-1/pin-1), or front, top, right or origin for the assembly's own. For lock, a component: its reference or name. With component, a reference issued in that component's own part, or a name there."
+          },
+          "component": {
+            "type": "string",
+            "description": "Only when entity is a reference issued in a component's own part (or a name there): that component, by reference or name (bracket-1, sub-1/pin-1)."
+          }
+        },
+        "required": [
+          "entity"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The two profiles: planar faces or circular edges, each from a component."
+    },
+    "offset_mm": {
+      "type": "number",
+      "description": "How far apart the two profiles' planes are held, mm, 0 or more. Default 0 (touching)."
+    },
+    "flip": {
+      "type": "boolean",
+      "description": "Put the offset on the other side. Default false."
+    },
+    "lock_rotation": {
+      "type": "boolean",
+      "description": "Lock the rotation of rectangular profiles to each other. Default false."
+    },
+    "name": {
+      "type": "string",
+      "description": "A name for the mate; SOLIDWORKS names it (ProfileCenter1) when absent."
+    }
+  },
+  "required": [
+    "entities"
+  ],
+  "additionalProperties": false
+}

@@ -619,8 +619,11 @@ public sealed class DocumentRebuildOperation : Operation<DocumentRebuildRequest,
     protected override RebuildResult Run(DocumentRebuildRequest request, IOperationContext context)
     {
         var doc = DocumentLocator.Find(_services.SolidWorks, request.Document);
+        var kept = KeptSelection.Take(doc, _services.References);
         bool rebuilt = doc.Rebuild(request.Force == true);
+        var lost = kept.Restore(doc, _services.References);
         var result = RebuildStatus.Of(doc);
+        result.SelectionLost = KeptSelection.Reported(lost);
         if (!rebuilt && result.Items.Count == 0)
         {
             throw new SwAgentException(ErrorCode.OperationFailed,

@@ -144,6 +144,12 @@ public interface ISwDocument
     /// <summary>Selects <paramref name="entity"/>, adding to the selection when <paramref name="append"/>; false when SOLIDWORKS refuses.</summary>
     bool Select(object entity, bool append);
 
+    /// <summary>
+    /// Adds <paramref name="entity"/> to the selection with <paramref name="mark"/>, as SOLIDWORKS' selection-based calls
+    /// and the user's own marked selections need; false when SOLIDWORKS refuses or cannot select that kind of object.
+    /// </summary>
+    bool SelectMarked(object entity, int mark);
+
     /// <summary>Opens a new sketch on a plane or planar face for drawing (an operation's own; <see cref="ISketchEditor.Close"/> ends it).</summary>
     ISketchEditor NewSketch(object planeOrFace);
 
@@ -375,16 +381,20 @@ public interface ISwDocument
 /// <summary>One selected object as SOLIDWORKS reports it.</summary>
 public sealed class SelectedObject
 {
-    public SelectedObject(int type, object? entity)
+    public SelectedObject(int type, object? entity, int mark = 0)
     {
         Type = type;
         Entity = entity;
+        Mark = mark;
     }
 
     /// <summary>swSelectType_e.</summary>
     public int Type { get; }
 
     public object? Entity { get; }
+
+    /// <summary>The selection mark SOLIDWORKS holds for it (ISelectionMgr.GetSelectedObjectMark): 0 for a plain selection.</summary>
+    public int Mark { get; }
 }
 
 /// <summary>A feature as the tree lists it.</summary>

@@ -34,6 +34,53 @@ public static class SolidWorksCodes
         _ => swMateType_e.swMateANGLE,
     });
 
+    /// <summary>The kind of an advanced or mechanical swMateType_e; null for the standard types and those this stage does not name.</summary>
+    public static MateKind? MateKindOf(int type) => (swMateType_e)type switch
+    {
+        swMateType_e.swMateSYMMETRIC => MateKind.Symmetric,
+        swMateType_e.swMateWIDTH => MateKind.Width,
+        swMateType_e.swMatePROFILECENTER => MateKind.ProfileCenter,
+        swMateType_e.swMateGEAR => MateKind.Gear,
+        swMateType_e.swMateRACKPINION => MateKind.RackPinion,
+        swMateType_e.swMateSCREW => MateKind.Screw,
+        swMateType_e.swMateCAMFOLLOWER => MateKind.Cam,
+        swMateType_e.swMateHINGE => MateKind.Hinge,
+        swMateType_e.swMateSLOT => MateKind.Slot,
+        _ => null,
+    };
+
+    /// <summary>The swMateType_e of an advanced or mechanical kind.</summary>
+    public static int MateType(MateKind kind) => (int)(kind switch
+    {
+        MateKind.Symmetric => swMateType_e.swMateSYMMETRIC,
+        MateKind.Width => swMateType_e.swMateWIDTH,
+        MateKind.ProfileCenter => swMateType_e.swMatePROFILECENTER,
+        MateKind.Gear => swMateType_e.swMateGEAR,
+        MateKind.RackPinion => swMateType_e.swMateRACKPINION,
+        MateKind.Screw => swMateType_e.swMateSCREW,
+        MateKind.Cam => swMateType_e.swMateCAMFOLLOWER,
+        MateKind.Hinge => swMateType_e.swMateHINGE,
+        _ => swMateType_e.swMateSLOT,
+    });
+
+    /// <summary>swMateWidthOptions_e of a width option.</summary>
+    public static int WidthOption(SwAgent.Contracts.WidthOption option) => (int)(option switch
+    {
+        SwAgent.Contracts.WidthOption.Free => swMateWidthOptions_e.swMateWidth_Free,
+        SwAgent.Contracts.WidthOption.Distance => swMateWidthOptions_e.swMateWidth_Dimension,
+        SwAgent.Contracts.WidthOption.Percent => swMateWidthOptions_e.swMateWidth_Percent,
+        _ => swMateWidthOptions_e.swMateWidth_Centered,
+    });
+
+    /// <summary>The width option of an swMateWidthOptions_e.</summary>
+    public static SwAgent.Contracts.WidthOption WidthOptionOf(int value) => (swMateWidthOptions_e)value switch
+    {
+        swMateWidthOptions_e.swMateWidth_Free => SwAgent.Contracts.WidthOption.Free,
+        swMateWidthOptions_e.swMateWidth_Dimension => SwAgent.Contracts.WidthOption.Distance,
+        swMateWidthOptions_e.swMateWidth_Percent => SwAgent.Contracts.WidthOption.Percent,
+        _ => SwAgent.Contracts.WidthOption.Centred,
+    };
+
     /// <summary>The standard mate type of an swMateType_e, or null for an advanced or mechanical mate.</summary>
     public static SwAgent.Contracts.MateType? MateTypeOf(int swType) => (swMateType_e)swType switch
     {

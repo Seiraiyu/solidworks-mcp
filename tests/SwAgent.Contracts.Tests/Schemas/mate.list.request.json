@@ -1,6 +1,6 @@
 {
   "type": "object",
-  "description": "Lists an assembly's mates in tree order, all of them or those of one component: name, reference, type (and SOLIDWORKS' own type name for advanced and mechanical mates), the two things each joins (each naming its component, in the assembly's coordinates), alignment, distance or angle, whether it is suppressed, and its error. The assembly's own mates only; a subassembly's are in its own document. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "description": "Lists an assembly's mates in tree order, all of them or those of one component: name, reference, type, or kind for advanced and mechanical mates (with SOLIDWORKS' own type name), every entity it joins, limits and each kind's values, the two things each joins (each naming its component, in the assembly's coordinates), alignment, distance or angle, whether it is suppressed, and its error. The assembly's own mates only; a subassembly's are in its own document. References are opaque: pass one back exactly as it was given, and never build or change one.",
   "properties": {
     "document": {
       "type": "string",

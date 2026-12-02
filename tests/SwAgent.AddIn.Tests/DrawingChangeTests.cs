@@ -17,6 +17,8 @@ public sealed class TestDrawingChangeRequest
 
     /// <summary>When true, the sheet's scale is edited too (recorded to put back).</summary>
     public bool Rescale { get; set; }
+
+    public bool ClearsSelection { get; set; }
 }
 
 public sealed class TestDrawingChangeResult : IDrawingChangeResult
@@ -36,6 +38,7 @@ sealed class TestDrawingChangeOperation : DrawingChangeOperation<TestDrawingChan
 
     protected override TestDrawingChangeResult Change(ISwDocument doc, ISwDrawing drawing, TestDrawingChangeRequest request, ModelTransaction tx, IOperationContext context)
     {
+        if (request.ClearsSelection) doc.ClearSelection();
         if (request.FailIn == "early") throw new SwAgentException(ErrorCode.InvalidArgument, "no such sheet");
         drawing.AddSheet(new SheetFacts { Name = "Sheet2", WidthMm = 420, HeightMm = 297 });
         MadeSheet(doc, drawing, tx, "Sheet2");
@@ -105,6 +108,25 @@ public abstract class DrawingTestBase : DocumentTestBase
 public class DrawingChangeTests : DrawingTestBase
 {
     TestDrawingChangeResult Change(TestDrawingChangeRequest request) => Run(new TestDrawingChangeOperation(Services), request);
+
+    [Fact]
+    public void The_users_selection_is_put_back_after_a_drawing_change()
+    {
+        var edge = Doc.Add(ReferenceKind.Edge, new EntityInfo { Geometry = GeometryType.Line });
+        Doc.SelectMarked(edge, 0);
+        var result = Run(new TestDrawingChangeOperation(Services), new TestDrawingChangeRequest { ClearsSelection = true });
+        Assert.Same(edge, Assert.Single(Doc.Selected).Entity);
+        Assert.Null(result.Change.SelectionLost);
+    }
+
+    [Fact]
+    public void The_selection_is_put_back_when_a_drawing_change_fails()
+    {
+        var edge = Doc.Add(ReferenceKind.Edge, new EntityInfo { Geometry = GeometryType.Line });
+        Doc.SelectMarked(edge, 0);
+        Fails(() => Run(new TestDrawingChangeOperation(Services), new TestDrawingChangeRequest { ClearsSelection = true, FailIn = "check" }));
+        Assert.Same(edge, Assert.Single(Doc.Selected).Entity);
+    }
 
     [Fact]
     public void A_change_reports_what_it_made_the_sheets_and_views_before_and_after_and_the_models_it_shows()

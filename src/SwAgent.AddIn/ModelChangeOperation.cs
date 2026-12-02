@@ -57,6 +57,7 @@ public abstract class ModelChangeOperation<TRequest, TResult> : Operation<TReque
             : DocumentLocator.FindPart(Services.SolidWorks, DocumentOf(request), Name);
         if (doc.Assembly() is ISwAssembly asm) AssemblyChangeGuard.Require(Services.SolidWorks, doc, asm, Name);
         else ModelChangeGuard.Require(Services.SolidWorks, doc, Name);
+        var kept = KeptSelection.Take(doc, Services.References);
         int bodiesBefore = doc.SolidBodyCount();
         double volumeBefore = Volume(doc, bodiesBefore);
         int surfacesBefore = doc.SurfaceSummary().Count;
@@ -72,18 +73,19 @@ public abstract class ModelChangeOperation<TRequest, TResult> : Operation<TReque
         }
         catch (Exception e)
         {
-            throw tx.Abort(e, verifying: false);
+            throw kept.RestoreAfter(doc, Services.References, tx.Abort(e, verifying: false));
         }
         try
         {
             Check(doc, request, result);
             result.Change = Evidence(doc, tx, bodiesBefore, volumeBefore, surfacesBefore);
+            result.Change.SelectionLost = KeptSelection.Reported(kept.Restore(doc, Services.References));
         }
         catch (Exception e)
         {
-            throw tx.Abort(e, verifying: true);
+            throw kept.RestoreAfter(doc, Services.References, tx.Abort(e, verifying: true));
         }
-        _pending = new Pending(doc, tx, errorsBefore);
+        _pending = new Pending(doc, tx, errorsBefore, kept);
         return result;
     }
 
@@ -104,7 +106,7 @@ public abstract class ModelChangeOperation<TRequest, TResult> : Operation<TReque
         }
         catch (Exception e)
         {
-            throw pending.Tx.Abort(e, verifying: true);
+            throw pending.Kept.RestoreAfter(pending.Doc, Services.References, pending.Tx.Abort(e, verifying: true));
         }
     }
 
@@ -140,8 +142,9 @@ public abstract class ModelChangeOperation<TRequest, TResult> : Operation<TReque
 
     sealed class Pending
     {
-        public Pending(ISwDocument doc, ModelTransaction tx, HashSet<string> errorsBefore)
+        public Pending(ISwDocument doc, ModelTransaction tx, HashSet<string> errorsBefore, KeptSelection kept)
         {
+            Kept = kept;
             Doc = doc;
             Tx = tx;
             ErrorsBefore = errorsBefore;
@@ -150,6 +153,7 @@ public abstract class ModelChangeOperation<TRequest, TResult> : Operation<TReque
         public ISwDocument Doc { get; }
         public ModelTransaction Tx { get; }
         public HashSet<string> ErrorsBefore { get; }
+        public KeptSelection Kept { get; }
     }
 }
 
