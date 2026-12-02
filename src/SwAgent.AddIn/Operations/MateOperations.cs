@@ -240,7 +240,17 @@ public sealed class MateEditOperation : AssemblyChangeOperation<MateEditRequest,
         var mate = MateLookup.Find(Services.References, doc, asm, request.Mate, "/mate");
         var facts = asm.ReadMate(mate);
         if (!(facts.Type is MateType type))
-            throw MateRequests.Invalid("/mate", $"{facts.Name} is a {facts.SolidWorksType} mate; mate.edit changes the standard mates, and api.call reaches the others");
+        {
+            if (request.DistanceMm != null || request.AngleDeg != null || request.Alignment != null || request.Flip != null
+                || request.MinMm != null || request.MaxMm != null || request.MinDeg != null || request.MaxDeg != null)
+            {
+                throw MateRequests.Invalid("/mate", $"{facts.Name} is a {(facts.Kind is MateKind k ? WireNames.ForEnum(k) : facts.SolidWorksType)} mate; mate.edit suppresses or unsuppresses it, and its other values are changed by deleting it (mate.delete) and adding it again");
+            }
+            SetSuppressed(asm, tx, mate, facts, request.Suppressed!.Value);
+            asm.Rebuild();
+            context.Log.Info($"mate.edit: {facts.Name}: {tx.Changed.Count} change(s)");
+            return new MateEditResult { Mate = MateChecks.Describe(Services.References, doc, asm, mate) };
+        }
         if (request.DistanceMm != null && type != MateType.Distance) throw MateRequests.Invalid("/distance_mm", $"{facts.Name} is a {WireNames.ForEnum(type)} mate; distance_mm is for distance mates");
         if (request.AngleDeg != null && type != MateType.Angle) throw MateRequests.Invalid("/angle_deg", $"{facts.Name} is a {WireNames.ForEnum(type)} mate; angle_deg is for angle mates");
         MateRequests.Validate(type, request.DistanceMm ?? facts.DistanceMm, request.AngleDeg ?? facts.AngleDeg, request.Alignment, request.Flip);
@@ -249,13 +259,7 @@ public sealed class MateEditOperation : AssemblyChangeOperation<MateEditRequest,
             request.MinMm ?? (request.MaxMm == null ? facts.MinMm : null), request.MaxMm ?? (request.MinMm == null ? facts.MaxMm : null),
             request.MinDeg ?? (request.MaxDeg == null ? facts.MinDeg : null), request.MaxDeg ?? (request.MinDeg == null ? facts.MaxDeg : null));
 
-        if (request.Suppressed is bool suppress && suppress != facts.Suppressed)
-        {
-            bool was = facts.Suppressed;
-            if (!asm.SetMateSuppressed(mate, suppress))
-                throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not {(suppress ? "suppress" : "unsuppress")} {facts.Name}", new JsonObject { ["mate"] = facts.Name });
-            tx.Edited(Item(facts.Name, "suppressed", Bool(was), Bool(suppress)), () => asm.SetMateSuppressed(mate, was));
-        }
+        if (request.Suppressed is bool suppress) SetSuppressed(asm, tx, mate, facts, suppress);
         var old = Spec(type, facts, null);
         var now = Spec(type, facts, request);
         var changes = new List<ChangedItem>();
@@ -276,6 +280,15 @@ public sealed class MateEditOperation : AssemblyChangeOperation<MateEditRequest,
         asm.Rebuild();
         context.Log.Info($"mate.edit: {facts.Name}: {tx.Changed.Count} change(s)");
         return new MateEditResult { Mate = MateChecks.Describe(Services.References, doc, asm, mate) };
+    }
+
+    static void SetSuppressed(ISwAssembly asm, ModelTransaction tx, object mate, MateFacts facts, bool suppress)
+    {
+        if (suppress == facts.Suppressed) return;
+        bool was = facts.Suppressed;
+        if (!asm.SetMateSuppressed(mate, suppress))
+            throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not {(suppress ? "suppress" : "unsuppress")} {facts.Name}", new JsonObject { ["mate"] = facts.Name });
+        tx.Edited(Item(facts.Name, "suppressed", Bool(was), Bool(suppress)), () => asm.SetMateSuppressed(mate, was));
     }
 
     static MateSpec Spec(MateType type, MateFacts f, MateEditRequest? r) => new MateSpec
@@ -315,7 +328,8 @@ public sealed class MateEditOperation : AssemblyChangeOperation<MateEditRequest,
         if (facts.Suppressed) return;
         if (facts.Error != null)
             throw new SwAgentException(ErrorCode.VerificationFailed, $"{facts.Name} has the mate error {facts.Error}", new JsonObject { ["check"] = "mate_error", ["measured"] = facts.Error });
-        if (facts.Type == MateType.Lock || facts.Entities.Count != 2) return;
+        // An advanced or mechanical mate is checked for its mate error only: its condition was measured when it was made.
+        if (facts.Type == null || facts.Type == MateType.Lock || facts.Entities.Count != 2) return;
         var a = facts.Entities[0].Entity;
         var b = facts.Entities[1].Entity;
         result.Measured = MateChecks.Measure(doc, facts.Type!.Value, (a, Services.References.Describe(doc, a)), (b, Services.References.Describe(doc, b)), facts.DistanceMm, facts.AngleDeg);
