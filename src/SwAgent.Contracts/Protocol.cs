@@ -37,7 +37,8 @@ public static class Protocol
     /// 33: surfaces from sketches: the surface family, surface.extrude, surface.revolve, surface.sweep, surface.loft, surface.planar.
     /// 34: component.replace (mates kept, or the replacement put back unless allow_broken_mates); diag.mirror_components and diag.replace_component; AssemblyChangeOperation tolerates the rebuild errors a request allows. component.mirror is not offered: SOLIDWORKS 2027 SP0 mirrors nothing by selection or by object array (#76, #77).
     /// 35: surface editing: surface.offset, surface.knit, surface.fill, surface.thicken.
-    public const int Version = 35;
+    /// 36: document.pack_and_go (a saved document and what it uses copied into a folder, every copy and reference checked on disk, a failed check deletes the copies; marked_dirty; flatten false refused); diag.pack_and_go; ISwDocument.PackAndGo takes a spec, shared with platform.export.
+    public const int Version = 36;
 
     public const string PipeNamePrefix = "solidworks-mcp-";
 

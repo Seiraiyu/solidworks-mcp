@@ -5,6 +5,13 @@ tools and their parameters.
 
 ## Unreleased
 
+### Pack and Go
+
+- `sw_document_pack_and_go` copies a saved part, assembly or drawing, with every document it uses, into a folder with SOLIDWORKS' Pack and Go: `include_drawings`, `prefix` and `suffix`; Toolbox parts stay where they are (`kept_outside`).
+- Refused before anything is written: a document never saved (an imported part counts, whatever its path), unsaved changes (Pack and Go copies what SOLIDWORKS holds in memory), a 3DEXPERIENCE document (use `sw_platform_export`), a target file that exists, the document's own folder with no prefix or suffix, and `flatten: false` (a known gap: SOLIDWORKS 2027 SP0 keeps each copy's full source path instead of the folders below the document's).
+- Checked on disk: every copy is there and not empty, every reference a copy stores is found in the folder before the original (`found_at`), and the originals are unchanged; a failed check deletes every file the call wrote. An assembly packed with its drawing, and the drawing, are listed in `marked_dirty` and never saved behind you.
+- The add-in and swmcp speak protocol 36.
+
 ### Custom properties
 
 - `sw_property_list`, `sw_property_set` and `sw_property_delete`: typed custom properties (text, number, date,
