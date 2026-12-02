@@ -22,13 +22,21 @@ public class MateRecipesTests
     }
 
     [Theory]
-    [InlineData(MateKind.Gear)]
-    [InlineData(MateKind.RackPinion)]
-    [InlineData(MateKind.Screw)]
-    [InlineData(MateKind.Cam)]
-    [InlineData(MateKind.Hinge)]
-    [InlineData(MateKind.Slot)]
-    public void Every_mechanical_kind_has_selections_to_try(MateKind kind) => Assert.NotEmpty(MateRecipes.For(kind));
+    [InlineData(MateKind.Gear, "marks 0/0")]
+    [InlineData(MateKind.Screw, "marks 0/0")]
+    [InlineData(MateKind.Slot, "marks 1/2")]
+    public void The_pass_pinned_one_selection(MateKind kind, string marks) => Assert.Equal(marks, Assert.Single(MateRecipes.For(kind)).Say());
+
+    [Theory]
+    [InlineData(MateKind.Cam, "#67")]
+    [InlineData(MateKind.Hinge, "#68")]
+    [InlineData(MateKind.RackPinion, "#69")]
+    public void Kinds_the_pass_could_not_make_are_gaps_with_their_issue(MateKind kind, string issue)
+    {
+        Assert.Empty(MateRecipes.For(kind));
+        Assert.Contains(issue, MateRecipes.Gap(kind));
+        Assert.Contains("diagnostic pass", MateRecipes.Gap(kind));
+    }
 
     [Fact]
     public void A_group_past_the_marks_takes_the_last_mark()

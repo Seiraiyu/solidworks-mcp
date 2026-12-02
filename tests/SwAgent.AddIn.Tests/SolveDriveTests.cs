@@ -80,7 +80,10 @@ public class SolveDriveTests : MechanicalMateTestBase
     [Fact]
     public void Every_kind_with_motion_is_driven_until_the_pass_says_otherwise()
     {
-        foreach (var kind in new[] { MateKind.Gear, MateKind.RackPinion, MateKind.Screw, MateKind.Cam }) Assert.True(MechanicalDrive.Enabled(kind));
+        Assert.True(MechanicalDrive.Enabled(MateKind.Screw));
+        Assert.False(MechanicalDrive.Enabled(MateKind.Gear));
+        Assert.Contains("diagnostic pass", MechanicalDrive.Off(MateKind.Gear));
+        Assert.Contains("#70", MechanicalDrive.Off(MateKind.Gear));
         Assert.False(MechanicalDrive.Enabled(MateKind.Hinge));
         Assert.Contains("couples no motion", MechanicalDrive.Off(MateKind.Slot));
     }

@@ -118,7 +118,8 @@ sealed partial class FakeAssembly
         {
             Name = name, Kind = spec.Kind, SolidWorksType = "swMate" + spec.Kind.ToString().ToUpperInvariant(),
             DistanceMm = spec.DistanceMm, LockRotation = spec.Kind == MateKind.ProfileCenter ? spec.LockRotation : (bool?)null,
-            Ratio = spec.Kind == MateKind.Gear ? spec.RatioNumerator / spec.RatioDenominator : (double?)null,
+            // SOLIDWORKS holds a gear's ratio as b over a (12.B's diagnostic passes).
+            Ratio = spec.Kind == MateKind.Gear ? spec.RatioDenominator / spec.RatioNumerator : (double?)null,
             Reverse = coupled ? spec.Reverse : (bool?)null,
             PinionDiameterMm = spec.Kind == MateKind.RackPinion ? spec.PinionDiameterMm : null,
             DistancePerTurnMm = spec.Kind == MateKind.RackPinion ? spec.DistancePerTurnMm ?? Math.PI * spec.PinionDiameterMm

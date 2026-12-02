@@ -23,14 +23,23 @@ public class DiagMechanicalMateTests : MechanicalMateTestBase
     [Fact]
     public void Every_selection_is_tried_read_back_and_undone()
     {
-        Asm.RefusedRecipes.Add(0);
+        // Gear has one pinned selection since Task 9.
         var r = Diag();
         Assert.Equal(MateRecipes.For(MateKind.Gear).Count, r.Recipes.Count);
+        Assert.True(r.Recipes[0].Made);
+        Assert.Equal(2, r.Recipes[0].Mate!.Ratio);
+        Assert.Equal("fake", r.Recipes[0].Raw);
+        Assert.Empty(Asm.MateItems);
+    }
+
+    [Fact]
+    public void A_refused_selection_is_reported_with_its_error()
+    {
+        Asm.RefusedRecipes.Add(0);
+        var r = Diag();
         Assert.False(r.Recipes[0].Made);
         Assert.Equal("swAddMateError_IncorrectSelections", r.Recipes[0].Error);
-        Assert.True(r.Recipes[1].Made);
-        Assert.Equal(0.5, r.Recipes[1].Mate!.Ratio);
-        Assert.Equal("fake", r.Recipes[1].Raw);
+        Assert.Equal("not driven: no selection made the mate", Diag(drive: true).DriveNote);
         Assert.Empty(Asm.MateItems);
     }
 
@@ -54,7 +63,7 @@ public class DiagMechanicalMateTests : MechanicalMateTestBase
             Document = "stand.SLDASM", Kind = MateKind.Gear, Recipe = recipe,
             Groups = new List<List<MateEntity>> { new List<MateEntity> { Side(Ref(Gear1Side)) }, new List<MateEntity> { Side(Ref(Gear2Side)) } },
         });
-        Assert.Equal("fake 2", Assert.Single(Only(2).Recipes).Recipe);
+        Assert.Equal("fake 0", Assert.Single(Only(0).Recipes).Recipe);
         Assert.Equal("/recipe", Fails(() => Only(MateRecipes.For(MateKind.Gear).Count)).Error.Details!["field"]);
     }
 

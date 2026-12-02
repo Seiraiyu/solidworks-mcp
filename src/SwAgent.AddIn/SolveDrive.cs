@@ -185,7 +185,7 @@ public static class MechanicalDrive
 {
     static readonly Dictionary<MateKind, string?> State = new Dictionary<MateKind, string?>
     {
-        [MateKind.Gear] = null,
+        [MateKind.Gear] = "the 12.B diagnostic pass found the drive's second step not coupling a gear mated to its shaft (gear40 turned 0 when gear20 turned 5; SOLIDWORKS 2027 SP0, #70), so it is checked statically: values read back",
         [MateKind.RackPinion] = null,
         [MateKind.Screw] = null,
         [MateKind.Cam] = null,

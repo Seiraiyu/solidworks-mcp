@@ -43,7 +43,8 @@ public sealed class MateGearOperation : MechanicalMateOperation<MateGearRequest>
 
     protected override void CheckValues(MateGearRequest request, MateFacts facts)
     {
-        MechanicalRequests.Value(facts, "ratio", request.RatioA / request.RatioB, facts.Ratio, 1e-9);
+        // SOLIDWORKS holds a gear's ratio as b over a (12.B's diagnostic passes: gears of 20 and 40 hold 40/20).
+        MechanicalRequests.Value(facts, "ratio", request.RatioB / request.RatioA, facts.Ratio, 1e-9);
         MechanicalRequests.Flag(facts, "reverse", request.Reverse == true, facts.Reverse);
     }
 

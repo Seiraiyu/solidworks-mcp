@@ -16,7 +16,7 @@ public class MechanicalSeamTests : MateTestBase
         }, out string? error, out _);
         Assert.Null(error);
         var info = MateChecks.Describe(Services.References, Doc, Asm, made!);
-        Assert.Equal(0.5, info.Ratio);
+        Assert.Equal(2, info.Ratio);
         Assert.True(info.Reverse);
     }
 

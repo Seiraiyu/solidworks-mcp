@@ -16,36 +16,23 @@ public class MateGearTests : MechanicalMateTestBase
         });
 
     [Fact]
-    public void Gear_2_turns_half_as_far_as_gear_1()
+    public void A_gear_reads_its_ratio_as_SOLIDWORKS_holds_it_b_over_a_and_its_reverse()
     {
-        Solve(Gear1, d => Turn(Gear2, -d / 2));
         var r = Gear(reverse: true);
         Assert.Equal(MateKind.Gear, r.Mate.Kind);
-        Assert.Equal(0.5, r.Mate.Ratio);
+        Assert.Equal(2, r.Mate.Ratio);
         Assert.True(r.Mate.Reverse);
-        Assert.Equal(new[] { "driven_turn_deg", "driven_turn_deg_back", "turn_sense" }, r.Measured.Select(m => m.Condition));
-        Assert.Equal(5, r.Measured[0].Measured, 6);
-        Assert.Equal(2.5, r.Measured[1].Measured, 6);
-        Assert.StartsWith("driven", r.Drive);
-        Assert.DoesNotContain(Asm.MateItems, m => m.Facts.Type == MateType.Angle);
     }
 
     [Fact]
-    public void A_gear_that_turns_the_wrong_amount_is_deleted()
+    public void A_gear_is_checked_statically_and_drive_names_the_issue()
     {
-        Solve(Gear1, d => Turn(Gear2, -d / 3));
-        var e = Fails(() => Gear());
-        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
-        Assert.Equal("driven_turn_deg", e.Error.Details!["check"]);
-        Assert.Empty(Asm.MateItems);
-    }
-
-    [Fact]
-    public void A_held_gear_is_checked_statically_and_says_so()
-    {
+        Solve(Gear1, d => Turn(Gear2, -d / 2));
         var r = Gear();
         Assert.StartsWith("not driven:", r.Drive);
+        Assert.Contains("#70", r.Drive);
         Assert.Empty(r.Measured);
+        Assert.DoesNotContain(Asm.Calls, c => c == "mate angle");
     }
 
     [Fact]
@@ -64,52 +51,36 @@ public class MateGearTests : MechanicalMateTestBase
     [Fact]
     public void Ratios_must_be_positive() => Assert.Equal("/ratio_b", Fails(() => Gear(rb: 0)).Error.Details!["field"]);
 }
-
-public class MateRackPinionTests : MechanicalMateTestBase
+public class MateGapTests : MechanicalMateTestBase
 {
-    AdvancedMateResult RackPinion(double? diameter = 20, double? perTurn = null, FakeEntity? rack = null) =>
-        Run(new MateRackPinionOperation(Services) { Planes = (_, _, p, c) => PlaneOf(p, c) }, new MateRackPinionRequest
-        {
-            Document = "stand.SLDASM", Rack = Side(Ref(rack ?? RackEdge)), Pinion = Side(Ref(Gear1Side)), PinionDiameterMm = diameter, DistancePerTurnMm = perTurn,
-        });
-
-    [Fact]
-    public void Ten_degrees_of_a_20_mm_pinion_slides_the_rack_pi_x_20_x_10_over_360()
+    /// <summary>A kind 12.B's diagnostic pass could not make: refused with its issue before anything is resolved or selected.</summary>
+    void Refused(Func<AdvancedMateResult> run, string issue)
     {
-        Solve(Gear1, d => Move(Rack, -d * Math.PI * 20 / 360, 0, 0));
-        var r = RackPinion();
-        Assert.Equal(20, r.Mate.PinionDiameterMm);
-        Assert.Equal(Math.PI * 20 * 10 / 360, r.Measured.Single(m => m.Condition == "rack_slide_mm").Measured, 6);
-        Assert.Contains(r.Measured, m => m.Condition == "slide_sense" && m.Measured == 1);
-    }
-
-    [Fact]
-    public void A_rack_off_by_a_tenth_fails_and_is_deleted()
-    {
-        Solve(Gear1, d => Move(Rack, -d * Math.PI * 22 / 360, 0, 0));
-        Assert.Equal("rack_slide_mm", Fails(() => RackPinion()).Error.Details!["check"]);
+        var e = Fails(() => run());
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.Contains(issue, e.Error.Message);
+        Assert.DoesNotContain(Asm.Calls, c => c.StartsWith("mate", StringComparison.Ordinal));
         Assert.Empty(Asm.MateItems);
     }
 
     [Fact]
-    public void Travel_per_turn_reads_back_as_given()
+    public void Rack_and_pinion_is_refused_with_its_gap() => Refused(() => Run(new MateRackPinionOperation(Services), new MateRackPinionRequest
     {
-        Solve(Gear1, d => Move(Rack, -d * 50.0 / 360, 0, 0));
-        var r = RackPinion(diameter: null, perTurn: 50);
-        Assert.Equal(50, r.Mate.DistancePerTurnMm);
-    }
+        Document = "stand.SLDASM", Rack = Side(Ref(RackEdge)), Pinion = Side(Ref(Gear1Side)), PinionDiameterMm = 20,
+    }), "#69");
 
     [Fact]
-    public void Exactly_one_value()
+    public void Cam_is_refused_with_its_gap() => Refused(() => Run(new MateCamOperation(Services), new MateCamRequest
     {
-        Assert.Equal("/pinion_diameter_mm", Fails(() => RackPinion(diameter: 20, perTurn: 50)).Error.Details!["field"]);
-        Assert.Equal("/pinion_diameter_mm", Fails(() => RackPinion(diameter: null)).Error.Details!["field"]);
-    }
+        Document = "stand.SLDASM", CamFaces = { Side(Ref(CamSide)) }, Follower = Side(Ref(FollowerBottom)),
+    }), "#67");
 
     [Fact]
-    public void A_face_is_not_a_rack() => Assert.Equal(ErrorCode.InvalidArgument, Fails(() => RackPinion(rack: BlockFront)).Code);
+    public void Hinge_is_refused_with_its_gap() => Refused(() => Run(new MateHingeOperation(Services), new MateHingeRequest
+    {
+        Document = "stand.SLDASM", Concentric = { Side(Ref(PinSide)), Side(Ref(PlateHole)) }, Coincident = { Side(Ref(PinBottom)), Side(Ref(PlateTop)) },
+    }), "#68");
 }
-
 public class MateScrewTests : MechanicalMateTestBase
 {
     static readonly Point3 BoltAxis = new Point3(0, 200, 0);
@@ -148,96 +119,6 @@ public class MateScrewTests : MechanicalMateTestBase
 
     [Fact]
     public void A_pitch_must_be_positive() => Assert.Equal("/distance_per_turn_mm", Fails(() => Screw(perTurn: -1)).Error.Details!["field"]);
-}
-
-public class MateCamTests : MechanicalMateTestBase
-{
-    // The cam's centre is 5 mm off its pivot along +x; turned theta, it rises 5 sin(theta), and a follower that keeps
-    // touching rises with it.
-    double _theta;
-
-    void FollowerKeepsTouching() => Solve(Cam, d =>
-    {
-        _theta += d;
-        double want = 315 + 5 * Math.Sin(_theta * Math.PI / 180);
-        Move(Follower, 0, want - FollowerBottom.Info.Origin!.Y, 0);
-    });
-
-    AdvancedMateResult CamMate(FakeEntity? follower = null) =>
-        Run(new MateCamOperation(Services) { Planes = (_, _, p, c) => PlaneOf(p, c) }, new MateCamRequest
-        {
-            Document = "stand.SLDASM", CamFaces = { Side(Ref(CamSide)) }, Follower = Side(Ref(follower ?? FollowerBottom)),
-        });
-
-    [Fact]
-    public void The_follower_touches_the_cam_at_rest_and_at_each_step()
-    {
-        FollowerKeepsTouching();
-        var r = CamMate();
-        Assert.Equal(new[] { "touching_mm", "touching_mm_driven", "touching_mm_driven_back" }, r.Measured.Select(m => m.Condition));
-        Assert.All(r.Measured, m => Assert.True(m.Measured < 1e-9, m.Condition));
-        Assert.StartsWith("driven: cam-1", r.Drive);
-    }
-
-    [Fact]
-    public void A_follower_left_behind_fails_and_the_cam_mate_is_deleted()
-    {
-        Solve(Cam, _ => { });
-        var e = Fails(() => CamMate());
-        Assert.Equal("touching_mm_driven", e.Error.Details!["check"]);
-        Assert.Empty(Asm.MateItems);
-    }
-
-    [Fact]
-    public void An_edge_is_no_follower() => Assert.Equal(ErrorCode.InvalidArgument, Fails(() => CamMate(RackEdge)).Code);
-}
-
-public class MateHingeTests : MechanicalMateTestBase
-{
-    AdvancedMateResult Hinge(double? min = null, double? max = null, bool angle = false) =>
-        Run(new MateHingeOperation(Services), new MateHingeRequest
-        {
-            Document = "stand.SLDASM",
-            Concentric = { Side(Ref(PinSide)), Side(Ref(PlateHole)) },
-            Coincident = { Side(Ref(PinBottom)), Side(Ref(PlateTop)) },
-            Angle = angle ? new System.Collections.Generic.List<MateEntity> { Side(Ref(BlockFront)), Side(Ref(PlateFront)) } : null,
-            MinDeg = min, MaxDeg = max,
-        });
-
-    [Fact]
-    public void The_pin_stands_in_the_hole_on_the_plate()
-    {
-        Asm.OnMate = (_, m) => { if (m.Facts.Kind == MateKind.Hinge) Move(Pin, -40, 10, 10); };
-        var r = Hinge();
-        Assert.Equal(MateKind.Hinge, r.Mate.Kind);
-        Assert.Contains(r.Measured, m => m.Condition == "axis_offset_mm");
-        Assert.Contains(r.Measured, m => m.Condition == "distance_mm");
-        Assert.Null(MateGeometry.Failing(r.Measured));
-        Assert.StartsWith("not driven: a hinge", r.Drive);
-    }
-
-    [Fact]
-    public void Limits_read_back()
-    {
-        Asm.OnMate = (_, m) => { if (m.Facts.Kind == MateKind.Hinge) Move(Pin, -40, 10, 10); };
-        var r = Hinge(0, 90, angle: true);
-        Assert.Equal((0.0, 90.0), (r.Mate.MinDeg!.Value, r.Mate.MaxDeg!.Value));
-    }
-
-    [Fact]
-    public void A_pin_off_the_hole_fails() 
-    {
-        Asm.OnMate = (_, m) => { if (m.Facts.Kind == MateKind.Hinge) Move(Pin, -39, 10, 10); };
-        Assert.Equal("axis_offset_mm", Fails(() => Hinge()).Error.Details!["check"]);
-    }
-
-    [Fact]
-    public void Limits_need_the_angle_pair_and_an_order()
-    {
-        Assert.Equal("/angle", Fails(() => Hinge(0, 90)).Error.Details!["field"]);
-        Assert.Equal("/min_deg", Fails(() => Hinge(90, 10, angle: true)).Error.Details!["field"]);
-        Assert.Equal("/angle", Fails(() => Hinge(angle: true)).Error.Details!["field"]);
-    }
 }
 
 public class MateSlotTests : MechanicalMateTestBase

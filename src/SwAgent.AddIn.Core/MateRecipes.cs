@@ -33,29 +33,27 @@ public static class MateRecipes
 {
     static MateRecipe R(params int[] marks) => new MateRecipe(false, marks);
 
-    static MateRecipe Rev(params int[] marks) => new MateRecipe(true, marks);
-
     static readonly Dictionary<MateKind, MateRecipe[]> Lists = new Dictionary<MateKind, MateRecipe[]>
     {
         // Pinned by 12.A's live run (SOLIDWORKS 2027 SP0, 2026-12-02): symmetric marks 1/2 (the two entities, then the
         // plane), profile centre mark 0.
         [MateKind.Symmetric] = new[] { R(1, 2) },
         [MateKind.ProfileCenter] = new[] { R(0) },
-        // Candidates until 12.B's diagnostic pass pins each. Groups as the operations give them: gear {a} {b}; rack and
-        // pinion {rack} {pinion}; screw {a} {b}; cam {cam faces} {follower}; hinge {concentric pair} {coincident pair}
-        // [{angle pair}]; slot {slot face} {other}.
-        [MateKind.Gear] = new[] { R(0, 0), R(1, 2), R(1, 1), R(2, 1) },
-        [MateKind.RackPinion] = new[] { R(1, 2), R(0, 0), R(2, 1), Rev(1, 2), Rev(0, 0) },
-        [MateKind.Screw] = new[] { R(0, 0), R(1, 2), R(1, 1), R(2, 1) },
-        [MateKind.Cam] = new[] { R(1, 2), R(0, 0), R(2, 1), R(0, 1), Rev(1, 2) },
-        [MateKind.Hinge] = new[] { R(1, 2, 4), R(0, 0, 0), R(1, 2, 3), R(2, 1, 4), R(1, 1, 2) },
-        [MateKind.Slot] = new[] { R(1, 2), R(0, 0), R(2, 1), Rev(1, 2), Rev(0, 0) },
+        // Pinned by 12.B's diagnostic passes (SOLIDWORKS 2027 SP0, 2026-12-02, runs 20261202-101148-883,
+        // 20261202-110344-966 and 20261202-110756-113): every selection tried made gear, screw and slot; the first is kept.
+        // Gear {a} {b} marks 0/0; screw {a} {b} marks 0/0; slot {slot face} {other} marks 1/2.
+        [MateKind.Gear] = new[] { R(0, 0) },
+        [MateKind.Screw] = new[] { R(0, 0) },
+        [MateKind.Slot] = new[] { R(1, 2) },
     };
 
     /// <summary>Kinds SOLIDWORKS 2027 makes by no selection, and why: their operations refuse before anything is selected.</summary>
     static readonly Dictionary<MateKind, string> Gaps = new Dictionary<MateKind, string>
     {
         [MateKind.Width] = "SOLIDWORKS 2027 SP0 refused AddMate5 for every selection tried (12.A live run, #61)",
+        [MateKind.Cam] = "SOLIDWORKS 2027 SP0 crashed making a cam mate through AddMate5, twice (12.B diagnostic pass, #67)",
+        [MateKind.Hinge] = "SOLIDWORKS 2027 SP0 refused AddMate5 for every selection tried (12.B diagnostic pass, #68)",
+        [MateKind.RackPinion] = "SOLIDWORKS 2027 SP0 refused AddMate5 for every selection tried (12.B diagnostic pass, #69)",
     };
 
     /// <summary>The selections to try for a kind, in order; empty for a kind the add-in does not make.</summary>
