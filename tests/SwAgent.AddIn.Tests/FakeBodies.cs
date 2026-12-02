@@ -74,7 +74,9 @@ sealed partial class FakeDocument
         (Shapes.Count(s => s.Kind == BodyKind.Surface), Shapes.Where(s => s.Kind == BodyKind.Surface).Sum(s => s.AreaMm2));
 
     public IReadOnlyList<object> TopologyOf(object body, TopologyKind kind) =>
-        kind == TopologyKind.Face ? ShapeOf(body).Faces.Cast<object>().ToList() : new List<object>();
+        kind == TopologyKind.Face ? ShapeOf(body).Faces.Cast<object>().ToList()
+        : kind == TopologyKind.Edge && BodyEdges.TryGetValue(ShapeOf(body).Entity, out var edges) ? edges.Cast<object>().ToList()
+        : new List<object>();
 
     /// <summary>Every feature made with a scope: the feature's name and the bodies' names.</summary>
     public List<(string Feature, List<string> Bodies)> Scopes { get; } = new List<(string, List<string>)>();

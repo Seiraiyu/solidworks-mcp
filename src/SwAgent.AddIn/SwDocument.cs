@@ -410,6 +410,36 @@ public interface ISwDocument
     /// <summary>A thicken of a surface body (a <see cref="BodyFacts.Body"/>) into solid; the new feature, or null when SOLIDWORKS made none.</summary>
     object? SurfaceThicken(object body, SurfaceThickenSpec spec);
 
+    /// <summary>Whether the part is a weldment (IPartDoc.IsWeldment); false for anything else (design 1135, Weldments; plan 11.F).</summary>
+    bool IsWeldment();
+
+    /// <summary>Structural members of one profile along the groups' segments, making the part a weldment first when it is not; the new feature, or null when SOLIDWORKS made none.</summary>
+    object? StructuralMember(StructuralMemberSpec spec);
+
+    /// <summary>A trim/extend of members (each a <see cref="BodyFacts.Body"/>) to a boundary of faces, planes or bodies; the new feature, or null when SOLIDWORKS made none.</summary>
+    object? WeldmentTrim(System.Collections.Generic.IReadOnlyList<object> members, System.Collections.Generic.IReadOnlyList<object> boundary, WeldmentTrimSpec spec);
+
+    /// <summary>End caps on members' planar end faces; the new feature, or null when SOLIDWORKS made none.</summary>
+    object? EndCap(System.Collections.Generic.IReadOnlyList<object> faces, EndCapSpec spec);
+
+    /// <summary>A gusset between two planar faces; the new feature, or null when SOLIDWORKS made none.</summary>
+    object? Gusset(object face1, object face2, GussetSpec spec);
+
+    /// <summary>What a weldment feature's definition reads back (mm and degrees); null for any other feature.</summary>
+    WeldmentDefinition? ReadWeldment(object feature);
+
+    /// <summary>The part's cut-list items in the Solid Bodies folder's order, SOLIDWORKS' cut list updated first when <paramref name="update"/>; empty when it has none.</summary>
+    System.Collections.Generic.IReadOnlyList<CutListFacts> CutList(bool update);
+
+    /// <summary>A cut-list item's custom properties (its folder's ICustomPropertyManager), each as written and resolved, as <see cref="CustomProperties"/> reads a file's.</summary>
+    System.Collections.Generic.IReadOnlyList<CustomPropertyFacts> CutListItemProperties(string item);
+
+    /// <summary>Writes one property of a cut-list item, as <see cref="WriteCustomProperty"/> does a file's; null when SOLIDWORKS took it, else its result's name.</summary>
+    string? WriteCutListItemProperty(string item, string name, CustomPropertyType type, string value);
+
+    /// <summary>Deletes one property of a cut-list item; null when SOLIDWORKS took it, else its result's name.</summary>
+    string? DeleteCutListItemProperty(string item, string name);
+
     /// <summary>
     /// Every equation and global variable in the equation manager's order (IEquationMgr), each read in the active
     /// configuration, with the document's length unit, the equation manager's angle unit, and the external file the
@@ -646,6 +676,32 @@ public sealed class BodyFacts
 
     /// <summary>What the body checks compare: volume for a solid, area for a surface.</summary>
     public Core.BodySignature Signature => new Core.BodySignature(Kind, Kind == BodyKind.Solid ? VolumeMm3 : AreaMm2, Centroid);
+}
+
+/// <summary>A cut-list item as ISwDocument.CutList reads it: its folder feature (for references), name and bodies' names.</summary>
+public sealed class CutListFacts
+{
+    public CutListFacts(object feature, string name, System.Collections.Generic.IReadOnlyList<string> bodies)
+    {
+        Feature = feature;
+        Name = name;
+        Bodies = bodies;
+    }
+
+    public object Feature { get; }
+    public string Name { get; }
+    public System.Collections.Generic.IReadOnlyList<string> Bodies { get; }
+}
+
+/// <summary>
+/// What a weldment feature's definition reads back (plan 11.F), mm and degrees. Numbers: rotation_deg, gap_mm (a
+/// member); gap_mm (a trim); thickness_mm, inset_mm, chamfer_mm (an end cap); thickness_mm, d1_mm, d2_mm, d3_mm (a
+/// gusset). Texts: profile, configuration, corner (a member); corner (a trim); shape (a gusset).
+/// </summary>
+public sealed class WeldmentDefinition
+{
+    public System.Collections.Generic.Dictionary<string, double> Numbers { get; } = new System.Collections.Generic.Dictionary<string, double>(System.StringComparer.Ordinal);
+    public System.Collections.Generic.Dictionary<string, string> Texts { get; } = new System.Collections.Generic.Dictionary<string, string>(System.StringComparer.Ordinal);
 }
 
 /// <summary>What the modeller gave for a boolean on temporary bodies: the total volume, mm³, and how many bodies.</summary>

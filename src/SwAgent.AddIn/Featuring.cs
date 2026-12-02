@@ -352,3 +352,64 @@ public sealed class SurfaceThickenSpec
     /// <summary>Fill the volume a closed surface encloses instead of thickening it.</summary>
     public bool FromEnclosed { get; set; }
 }
+
+/// <summary>Structural members as ISwDocument.StructuralMember makes them (plan 11.F): the profile's file and configuration, each group's segments, mm and degrees.</summary>
+public sealed class StructuralMemberSpec
+{
+    /// <summary>The library feature file (.sldlfp).</summary>
+    public string ProfilePath { get; set; } = "";
+
+    /// <summary>Its configuration (the size); "" for a file per size.</summary>
+    public string Configuration { get; set; } = "";
+
+    /// <summary>The sketch segments of each group, in order.</summary>
+    public System.Collections.Generic.List<System.Collections.Generic.List<object>> Groups { get; } = new System.Collections.Generic.List<System.Collections.Generic.List<object>>();
+
+    /// <summary>Null: no corner treatment.</summary>
+    public CornerTreatment? Corner { get; set; }
+
+    public double GapMm { get; set; }
+    public double RotationDeg { get; set; }
+
+    /// <summary>Null: not mirrored.</summary>
+    public ProfileAxis? Mirror { get; set; }
+
+    /// <summary>A line, edge or axis to align the profile with; null for SOLIDWORKS' default.</summary>
+    public object? AlignTo { get; set; }
+
+    public ProfileAxis AlignAxis { get; set; }
+}
+
+/// <summary>A trim/extend as ISwDocument.WeldmentTrim makes it (plan 11.F): mm.</summary>
+public sealed class WeldmentTrimSpec
+{
+    public MemberTrim Type { get; set; }
+    public double GapMm { get; set; }
+}
+
+/// <summary>End caps as ISwDocument.EndCap makes them (plan 11.F): mm.</summary>
+public sealed class EndCapSpec
+{
+    public double ThicknessMm { get; set; }
+    public double InsetMm { get; set; }
+
+    /// <summary>Null: no chamfer.</summary>
+    public double? ChamferMm { get; set; }
+}
+
+/// <summary>A gusset as ISwDocument.Gusset makes it (plan 11.F): mm.</summary>
+public sealed class GussetSpec
+{
+    public GussetShape Shape { get; set; }
+    public double D1Mm { get; set; }
+    public double D2Mm { get; set; }
+
+    /// <summary>Polygonal only; 0 for a triangle.</summary>
+    public double D3Mm { get; set; }
+
+    /// <summary>Null: no chamfer.</summary>
+    public double? ChamferMm { get; set; }
+
+    public double ThicknessMm { get; set; }
+    public GussetLocation Location { get; set; }
+}

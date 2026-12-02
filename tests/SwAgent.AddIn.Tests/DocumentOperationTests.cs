@@ -1111,5 +1111,7 @@ abstract class DelegatingSolidWorks : ISolidWorksApplication
     public System.Collections.Generic.IReadOnlyList<string> VersionHistory(string path) => Inner.VersionHistory(path);
 
     public System.Collections.Generic.IReadOnlyList<string> MaterialDatabases() => Inner.MaterialDatabases();
+    public System.Collections.Generic.IReadOnlyList<string> WeldmentProfileFolders() => Inner.WeldmentProfileFolders();
+    public System.Collections.Generic.IReadOnlyList<string> LibraryConfigurations(string path) => Inner.LibraryConfigurations(path);
     public object ApiObject() => Inner.ApiObject();
 }
