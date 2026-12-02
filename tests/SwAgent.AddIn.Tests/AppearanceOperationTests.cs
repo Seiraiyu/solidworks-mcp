@@ -188,4 +188,116 @@ public class AppearanceOperationTests : DocumentTestBase
         Assert.Equal(("block-1", "#FF0000"), (r.Appearances[1].Target.Name, r.Appearances[1].Colour));
         Assert.NotNull(r.Appearances[1].Target.Reference);
     }
+
+    AppearanceChangeResult Set(AppearanceTarget? target, string? colour, double? transparency = null, List<string>? configurations = null, string? document = null) =>
+        Run(new AppearanceSetOperation(Services), new AppearanceSetRequest { Document = document ?? Block, Target = target, Colour = colour, Transparency = transparency, Configurations = configurations });
+
+    [Fact]
+    public void A_feature_takes_a_colour_in_every_configuration_in_one_write()
+    {
+        var r = Set(Target(AppearanceTargetKind.Feature, "Boss-Extrude1"), "#3366cc");
+        Assert.Equal($"set {FakeDocument.KeyOf(_boss)} Default,Long=#3366CC/0", Assert.Single(_part.AppearanceCalls));
+        Assert.Equal(new[] { "Default", "Long" }, r.Appearances.Select(a => a.Configuration));
+        Assert.All(r.Appearances, a => Assert.Equal(("#3366CC", AppearanceSource.Own), (a.Colour, a.Source)));
+        var changed = Assert.Single(r.Change.Changed);
+        Assert.Equal(("Boss-Extrude1 (Default, Long)", "appearance", "", "#3366CC, transparency 0"), (changed.Name, changed.Property, changed.Before, changed.After));
+        Assert.Equal("Default", _part.Active);
+        Assert.Empty(_part.Rebuilds);
+    }
+
+    [Fact]
+    public void Only_transparency_keeps_the_colour_and_every_optical_value_it_had()
+    {
+        _part.OwnAppearanceIs(Subject(_boss, AppearanceTargetKind.Feature), "Default", Green);
+        Set(Target(AppearanceTargetKind.Feature, "Boss-Extrude1"), null, 0.5, new List<string> { "Default" });
+        Assert.Equal(new[] { 0, 1, 0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.05 }, _part.Appearances[FakeDocument.KeyOf(_boss)]["Default"]);
+    }
+
+    [Fact]
+    public void A_face_without_its_own_starts_from_what_it_shows()
+    {
+        _part.OwnAppearanceIs(Subject(_boss, AppearanceTargetKind.Feature), "Default", Green);
+        var r = Set(Target(AppearanceTargetKind.Face, reference: Ref(Face(1))), "#FF0000", configurations: new List<string> { "Default" });
+        Assert.Equal(new[] { 1, 0, 0, 0.9, 0.8, 0.7, 0.6, 0.1, 0.05 }, _part.Appearances[FakeDocument.KeyOf(Face(1))]["Default"]);
+        Assert.Equal("a face of Boss-Extrude1 (Default)", Assert.Single(r.Change.Changed).Name);
+    }
+
+    [Fact]
+    public void Configurations_with_different_starting_points_are_written_apart_the_active_ones_first()
+    {
+        _part.OwnAppearanceIs(AppearanceSubject.Document, "Long", Green);
+        Set(null, "#3366CC");
+        Assert.Equal(new[] { "set document Default=#3366CC/0", "set document Long=#3366CC/0.1" }, _part.AppearanceCalls);
+    }
+
+    [Fact]
+    public void A_body_takes_it_in_the_active_configuration()
+    {
+        var r = Set(Target(AppearanceTargetKind.Body, "Cube"), "#9933CC");
+        Assert.Equal("set body:Cube Default=#9933CC/0", Assert.Single(_part.AppearanceCalls));
+        Assert.Equal("Default", Assert.Single(r.Appearances).Configuration);
+    }
+
+    [Fact]
+    public void A_component_takes_it_in_the_assembly()
+    {
+        var (stand, block) = Stand();
+        var r = Set(Target(AppearanceTargetKind.Component, "block-1"), "#FF6600", document: stand.Document.Path);
+        Assert.Equal("#FF6600", Assert.Single(r.Appearances).Colour);
+        Assert.Equal($"set {FakeDocument.KeyOf(block.Entity)} Default=#FF6600/0", Assert.Single(stand.AppearanceCalls));
+    }
+
+    [Theory]
+    [InlineData(null, null, "colour")]
+    [InlineData("#33CC3", null, "colour")]
+    [InlineData("#3366CC", 1.5, "transparency")]
+    public void Nothing_to_set_or_a_bad_value_is_refused_before_anything_is_written(string? colour, double? transparency, string field)
+    {
+        var e = Fails(() => Set(Target(AppearanceTargetKind.Feature, "Boss-Extrude1"), colour, transparency));
+        Assert.Equal((ErrorCode.InvalidArgument, (object?)field), (e.Code, e.Error.Details!["field"]));
+        Assert.Empty(_part.AppearanceCalls);
+    }
+
+    [Fact]
+    public void A_write_SOLIDWORKS_ignores_fails_the_check_naming_the_configuration()
+    {
+        _part.AppearanceIgnored = true;
+        var e = Fails(() => Set(Target(AppearanceTargetKind.Feature, "Boss-Extrude1"), "#3366CC", configurations: new List<string> { "Long" }));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Equal(("appearance", (object?)"Long", (object?)"no appearance of its own"), (e.Error.Details!["check"], e.Error.Details!["configuration"], e.Error.Details!["measured"]));
+    }
+
+    [Fact]
+    public void A_failed_check_puts_each_configuration_back_and_removes_what_was_new()
+    {
+        var feature = Subject(_boss, AppearanceTargetKind.Feature);
+        _part.OwnAppearanceIs(feature, "Default", Red);
+        _part.NextWriteDrift = 0.1;
+        var e = Fails(() => Set(Target(AppearanceTargetKind.Feature, "Boss-Extrude1"), "#3366CC"));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Equal("Default", e.Error.Details!["configuration"]);
+        Assert.Equal(Red, ((ISwDocument)_part).OwnAppearance(feature, "Default"));
+        Assert.Null(((ISwDocument)_part).OwnAppearance(feature, "Long"));
+        Assert.Contains($"clear {FakeDocument.KeyOf(_boss)} Long", _part.AppearanceCalls);
+    }
+
+    [Fact]
+    public void A_write_that_fails_part_way_rolls_back_the_writes_before_it()
+    {
+        _part.OwnAppearanceIs(AppearanceSubject.Document, "Long", Green);
+        _part.AppearanceWritesBeforeFailure = 1;
+        var e = Fails(() => Set(null, "#3366CC"));
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.Contains($"{_part.Document.Title} (Default)", (List<object?>)e.Error.Details!["rolled_back"]!);
+        Assert.Null(((ISwDocument)_part).OwnAppearance(AppearanceSubject.Document, "Default"));
+        Assert.Equal(Green, ((ISwDocument)_part).OwnAppearance(AppearanceSubject.Document, "Long"));
+    }
+
+    [Fact]
+    public void The_user_editing_a_sketch_makes_it_wait_with_nothing_written()
+    {
+        _part.EditingSketchName = "Sketch1";
+        Assert.Equal(ErrorCode.Busy, Fails(() => Set(null, "#3366CC")).Code);
+        Assert.Empty(_part.AppearanceCalls);
+    }
 }

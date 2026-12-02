@@ -222,3 +222,71 @@ public sealed class AppearanceListOperation : Operation<AppearanceListRequest, A
         }
     }
 }
+
+/// <summary>
+/// appearance.set (design 1123, Appearances; plan 9.D): a target's own colour and transparency in its configurations.
+/// A model change: guarded, recorded in the transaction one write at a time, checked by reading each configuration back
+/// within 1/255, and rolled back on any failure; Verify adds the rebuild-error check. Nothing is rebuilt. One request
+/// runs at a time on the UI thread, so what Check needs is held in fields.
+/// </summary>
+public sealed class AppearanceSetOperation : ModelChangeOperation<AppearanceSetRequest, AppearanceChangeResult>
+{
+    AppearanceSubject _subject = AppearanceSubject.Document;
+    List<string> _configurations = new List<string>();
+    readonly Dictionary<string, double[]> _expected = new Dictionary<string, double[]>(StringComparer.Ordinal);
+    string _active = "";
+    string _label = "";
+
+    public AppearanceSetOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string? DocumentOf(AppearanceSetRequest request) => request.Document;
+
+    protected override bool TakesAssemblies => true;
+
+    protected override AppearanceChangeResult Change(ISwDocument doc, AppearanceSetRequest request, ModelTransaction tx, IOperationContext context)
+    {
+        if (request.Colour == null && request.Transparency == null)
+            throw FeatureFacts.Invalid("colour", "colour: give a colour (#RRGGBB), a transparency (0 to 1), or both");
+        if (request.Colour != null) Colour.Parse(request.Colour, "colour");
+        if (request.Transparency != null) Colour.CheckTransparency(request.Transparency, "transparency");
+        var subject = _subject = AppearanceScopes.Find(Services, doc, request.Target);
+        _configurations = AppearanceScopes.Configurations(doc, subject, request.Configurations);
+        _active = doc.ActiveConfiguration();
+        string label = _label = AppearanceScopes.Label(doc, subject);
+        _expected.Clear();
+        var before = new Dictionary<string, double[]?>(StringComparer.Ordinal);
+        foreach (string c in _configurations)
+        {
+            var own = doc.OwnAppearance(subject, c);
+            before[c] = own;
+            _expected[c] = Colour.With(own ?? doc.ShownAppearance(subject, c), request.Colour, request.Transparency);
+        }
+        foreach (var group in AppearanceScopes.Groups(_configurations, _active, c => AppearanceScopes.Key(before[c]) + "|" + AppearanceScopes.Key(_expected[c])))
+        {
+            var own = before[group[0]];
+            var values = _expected[group[0]];
+            doc.SetAppearance(subject, group, values);
+            tx.Edited(new ChangedItem { Name = $"{label} ({string.Join(", ", group)})", Property = "appearance", Before = own == null ? "" : Colour.Describe(own), After = Colour.Describe(values) },
+                () => AppearanceScopes.PutBack(doc, subject, group, own, label));
+        }
+        context.Log.Info($"appearance.set: {label} of {doc.Info().Title} in {string.Join(", ", _configurations)}: {Colour.Describe(_expected[_configurations[0]])}");
+        return new AppearanceChangeResult { Appearances = _configurations.Select(c => AppearanceScopes.Entry(Services, doc, subject, c)).ToList() };
+    }
+
+    /// <summary>Design 1123: the value reads back on the target in each configuration set, within 1/255 per channel; the active configuration is still active.</summary>
+    protected override void Check(ISwDocument doc, AppearanceSetRequest request, AppearanceChangeResult result)
+    {
+        AppearanceScopes.RequireActive(doc, _active);
+        foreach (string c in _configurations)
+        {
+            string? differs = Colour.Differs(_expected[c], doc.OwnAppearance(_subject, c));
+            if (differs == null) continue;
+            string expected = Colour.Describe(_expected[c]);
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"{_label} in {c} failed its appearance check: {expected} was written, and it reads back {differs}",
+                new JsonObject { ["check"] = "appearance", ["configuration"] = c, ["expected"] = expected, ["measured"] = differs });
+        }
+    }
+}
