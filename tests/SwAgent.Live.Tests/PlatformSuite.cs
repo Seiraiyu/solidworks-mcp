@@ -98,7 +98,7 @@ public sealed class PlatformSuite : IClassFixture<PlatformSuiteRun>
     {
         "state", "addin_object", "addin_path", "bind", "connection", "tenant", "revision", "maturity", "open_by_plm_id",
         "phid_for_file", "file_status", "session_status", "export_part", "export_assembly", "check_before_download",
-        "bookmark_download", "bookmark_download_cancelled",
+        "bookmark_download", "bookmark_download_cancelled", "pack_and_go_part", "pack_and_go_assembly",
     };
 
     readonly PlatformSuiteRun _run;

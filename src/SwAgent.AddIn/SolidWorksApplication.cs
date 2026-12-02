@@ -85,6 +85,9 @@ public interface ISolidWorksApplication
     /// <summary>The add-in object SOLIDWORKS hands out for <paramref name="id"/>, a CLSID or a ProgID (ISldWorks.GetAddInObject), or null.</summary>
     object? AddInObject(string id);
 
+    /// <summary>The PLM id SOLIDWORKS reads from the file at <paramref name="path"/> (ISldWorks.GetFilePLMID), or null for none.</summary>
+    string? FilePlmId(string path);
+
     /// <summary>
     /// Opens the platform item <paramref name="plmId"/> silently, read-only when asked: OpenDoc7 with
     /// IDocumentSpecification.PLMObjectSpecification.PLMID (design 1124).
@@ -232,6 +235,19 @@ internal sealed class SolidWorksApplication : ISolidWorksApplication
     public object? PlatformAddInObject() => _sw.GetAddInObject(PlatformMembers.AddInClsid);
 
     public object? AddInObject(string id) => _sw.GetAddInObject(id);
+
+    public string? FilePlmId(string path)
+    {
+        try
+        {
+            string id = _sw.GetFilePLMID(path);
+            return string.IsNullOrEmpty(id) ? null : id;
+        }
+        catch (COMException)
+        {
+            return null;
+        }
+    }
 
     public OpenOutcome OpenByPlmId(string plmId, bool readOnly)
     {

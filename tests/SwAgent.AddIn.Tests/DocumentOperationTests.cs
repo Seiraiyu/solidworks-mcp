@@ -983,6 +983,8 @@ abstract class DelegatingSolidWorks : ISolidWorksApplication
     public object? PlatformAddInObject() => Inner.PlatformAddInObject();
 
     public object? AddInObject(string id) => Inner.AddInObject(id);
+
+    public string? FilePlmId(string path) => Inner.FilePlmId(path);
     public OpenOutcome OpenByPlmId(string plmId, bool readOnly) => Inner.OpenByPlmId(plmId, readOnly);
     public virtual void Close(ISwDocument document) => Inner.Close(document);
     public System.Collections.Generic.IReadOnlyList<string> StoredReferences(string path) => Inner.StoredReferences(path);

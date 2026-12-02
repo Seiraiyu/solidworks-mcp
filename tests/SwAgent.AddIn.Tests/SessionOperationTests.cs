@@ -203,6 +203,12 @@ sealed class FakeSolidWorks : ISolidWorksApplication
     public object? AddInObject(string id) =>
         AddInObjects.TryGetValue(id, out var o) ? o : id == SwAgent.AddIn.Core.PlatformMembers.AddInClsid ? PlatformObject : null;
 
+    /// <summary>What FilePlmId reads, by file name.</summary>
+    public System.Collections.Generic.Dictionary<string, string> FilePlmIds { get; } =
+        new System.Collections.Generic.Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase);
+
+    public string? FilePlmId(string path) => FilePlmIds.TryGetValue(System.IO.Path.GetFileName(path), out var id) ? id : null;
+
     /// <summary>The platform items OpenByPlmId can open, by PLM id.</summary>
     public System.Collections.Generic.Dictionary<string, FakeDocument> PlatformItems { get; } =
         new System.Collections.Generic.Dictionary<string, FakeDocument>(System.StringComparer.OrdinalIgnoreCase);

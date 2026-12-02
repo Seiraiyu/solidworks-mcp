@@ -58,7 +58,7 @@ public class PlatformProbeTests : IDisposable
         Assert.Equal("connected", Step(result, "connection").Value);
         Assert.Equal("(set)", Step(result, "tenant").Value);
         Assert.Equal("A.1", Step(result, "revision").Value);
-        Assert.Equal(new[] { (Part, true) }, _sw.OpenedByPlmId.ToArray());
+        Assert.Equal(new[] { (Part, true), (Assembly, true) }, _sw.OpenedByPlmId.ToArray());
         Assert.Equal(Part, result.Opened!.Platform!.PlmId);
         Assert.Contains("1 file(s)", Step(result, "export_part").Value);
         Assert.True(File.Exists(Path.Combine(_target, "export-part", "swmcp-part.SLDPRT")));
@@ -98,5 +98,31 @@ public class PlatformProbeTests : IDisposable
         Directory.CreateDirectory(_target);
         Assert.Equal(ErrorCode.InvalidArgument, Assert.Throws<SwAgentException>(() =>
             Probe(Services(), new DiagPlatformProbeRequest { PartPlmId = Part, Target = _target })).Code);
+    }
+
+    [Fact]
+    public void It_measures_Pack_and_Go_on_the_part_and_the_assembly_and_closes_the_assembly()
+    {
+        Online();
+        var assembly = new FakeDocument("swmcp-assembly.SLDASM", @"C:\work\swmcp-assembly.SLDASM", DocumentType.Assembly);
+        assembly.Document.Platform = new DocumentPlatform { PlmId = Assembly, ModelType = PlatformModelType.Standard };
+        assembly.Uses.Add(@"C:\work\swmcp-part.SLDPRT");
+        _sw.PlatformItems[Assembly] = assembly;
+        _sw.FilePlmIds["swmcp-part.SLDPRT"] = Part;
+
+        var result = Probe(Services(), new DiagPlatformProbeRequest { PartPlmId = Part, AssemblyPlmId = Assembly, Target = _target });
+
+        var part = Step(result, "pack_and_go_part");
+        Assert.True(part.Ok, part.Error);
+        Assert.Contains("statuses succeed", part.Value);
+        Assert.Contains("source unchanged: dirty False->False, plm_id same", part.Value);
+        Assert.Contains("1/1 copies carry a PLM id", part.Value);
+        Assert.True(File.Exists(Path.Combine(_target, "pack-part", "swmcp-part.SLDPRT")));
+        var asm = Step(result, "pack_and_go_assembly");
+        Assert.True(asm.Ok, asm.Error);
+        Assert.Contains("statuses succeed,succeed", asm.Value);
+        Assert.True(File.Exists(Path.Combine(_target, "pack-assembly", "swmcp-assembly.SLDASM")));
+        Assert.Contains("swmcp-assembly.SLDASM", _sw.ClosedTitles);
+        Assert.DoesNotContain("swmcp-part.SLDPRT", _sw.ClosedTitles);
     }
 }

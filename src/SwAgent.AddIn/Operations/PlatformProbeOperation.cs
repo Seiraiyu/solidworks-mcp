@@ -101,6 +101,25 @@ public sealed class DiagPlatformProbeOperation : Operation<DiagPlatformProbeRequ
                 });
             }
         }
+        if (result.Opened?.Path is string packPath && Open(packPath) is ISwDocument packPart)
+            Step("pack_and_go_part", () => Packed(packPart, Sub(target, "pack-part")));
+        if (request.AssemblyPlmId is string assemblyId)
+        {
+            Step("pack_and_go_assembly", () =>
+            {
+                var opened = _services.SolidWorks.OpenByPlmId(assemblyId, readOnly: true);
+                if (opened.Document == null)
+                    return $"not opened: errors {string.Join(", ", SolidWorksCodes.LoadErrors(opened.Errors).DefaultIfEmpty("none"))}";
+                try
+                {
+                    return Packed(opened.Document, Sub(target, "pack-assembly"));
+                }
+                finally
+                {
+                    _services.SolidWorks.Close(opened.Document);
+                }
+            });
+        }
         return result;
     }
 
@@ -122,6 +141,22 @@ public sealed class DiagPlatformProbeOperation : Operation<DiagPlatformProbeRequ
                $"{files.Length} file(s): {string.Join(", ", files.Select(f => $"{Path.GetFileName(f)} ({new FileInfo(f).Length} bytes)"))}" +
                (references.Count > 0 ? "; " + string.Join("; ", references) : "");
     }
+
+    /// <summary>Pack and Go of <paramref name="doc"/> into <paramref name="dir"/>: each file's status, whether the source changed, and whether the copies carry a PLM id.</summary>
+    string Packed(ISwDocument doc, string dir)
+    {
+        var before = doc.Info();
+        var packed = doc.PackAndGo(dir, includeDrawings: true);
+        var after = doc.Info();
+        var copies = Directory.GetFiles(dir, "*", SearchOption.AllDirectories);
+        int carry = copies.Count(f => _services.SolidWorks.FilePlmId(f) != null);
+        return $"statuses {string.Join(",", packed.Files.Select(f => PackAndGoStatus.Name(f.Status)))}; " +
+               $"source unchanged: dirty {before.Dirty}->{after.Dirty}, plm_id {(before.Platform?.PlmId == after.Platform?.PlmId ? "same" : "CHANGED")}; " +
+               $"{carry}/{copies.Length} copies carry a PLM id; {Written(null, dir)}";
+    }
+
+    ISwDocument? Open(string path) =>
+        _services.SolidWorks.Documents().FirstOrDefault(d => d.Info().Path is string p && DocumentKeys.Same(Path.GetFullPath(p), Path.GetFullPath(path)));
 
     static string Sub(string target, string name)
     {
