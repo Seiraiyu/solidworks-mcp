@@ -171,8 +171,8 @@ sealed partial class FakeDocument
         var feature = Replacing("Trim/Extend", WeldmentFacts.TrimType, 1, name =>
         {
             var next = Shapes.ToList();
-            foreach (var s in used) next[next.IndexOf(s)] = Trimmed(s, bound, spec.GapMm);
             var other = next.FirstOrDefault(s => s.Kind == BodyKind.Solid && !used.Contains(s));
+            foreach (var s in used) next[next.IndexOf(s)] = Trimmed(s, bound, spec.GapMm);
             if (TrimTakesOther && other != null) next[next.IndexOf(other)] = Shape(other.Name, other.Kind, other.VolumeMm3 - 10 * MemberAreaMm2, other.Centroid, other.Box, other.AreaMm2);
             return next;
         });

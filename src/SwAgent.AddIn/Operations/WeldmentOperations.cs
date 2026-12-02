@@ -131,6 +131,55 @@ public static partial class WeldmentFacts
         var said = asked.Numbers.Select(p => FormattableString.Invariant($"{p.Key} {p.Value:0.######}")).Concat(asked.Texts.Select(p => $"{p.Key} {p.Value}")).ToList();
         result.Checks.Add($"the definition reads back {string.Join(", ", said)}");
     }
+
+    /// <summary>One thing members end at: a face, a reference plane (with its origin and normal) or a solid body.</summary>
+    public sealed class Bound
+    {
+        public Bound(object entity, ReferenceKind kind, string name, EntityInfo info)
+        {
+            Entity = entity;
+            Kind = kind;
+            Name = name;
+            Info = info;
+        }
+
+        public object Entity { get; }
+        public ReferenceKind Kind { get; }
+        public string Name { get; }
+        public EntityInfo Info { get; }
+    }
+
+    /// <summary>A boundary named by a body's reference or name (a solid body), else a face's reference or a plane's name or reference.</summary>
+    public static Bound Boundary(ReferenceService references, ISwDocument doc, string text, string field)
+    {
+        bool body = References.IsReference(text)
+            ? References.Decode(text, field).Kind == ReferenceKind.Body
+            : doc.ListBodies().Any(b => b.Kind == BodyKind.Solid && b.Name == text);
+        if (body)
+        {
+            var b = references.ResolveBody(doc, text, field, BodyKind.Solid);
+            return new Bound(b.Body, ReferenceKind.Body, b.Name, new EntityInfo { Name = b.Name });
+        }
+        var (entity, kind) = references.Resolve(doc, text, field, ReferenceKind.Face, ReferenceKind.Plane);
+        var info = doc.Describe(entity);
+        return new Bound(entity, kind, info.Name ?? text, info);
+    }
+
+    /// <summary>
+    /// How far <paramref name="p"/> is from the nearest of the boundaries, mm: a plane by its origin and normal, a face
+    /// by SOLIDWORKS' distance, a body by its nearest face (the body of that name now, if it changed).
+    /// </summary>
+    public static double OffBoundary(ISwDocument doc, IReadOnlyList<Bound> bounds, IReadOnlyList<BodyFacts> now, Point3 p) => bounds.Min(b =>
+    {
+        if (b.Kind == ReferenceKind.Plane && b.Info.Origin != null && b.Info.Normal != null)
+            return Math.Abs(SketchCurves.Dot(SketchCurves.Minus(p, b.Info.Origin), SketchCurves.Unit(b.Info.Normal)));
+        if (b.Kind == ReferenceKind.Body)
+        {
+            var body = now.FirstOrDefault(x => x.Name == b.Name)?.Body ?? b.Entity;
+            return doc.TopologyOf(body, TopologyKind.Face).Select(f => doc.DistanceMm(f, p)).DefaultIfEmpty(double.MaxValue).Min();
+        }
+        return doc.DistanceMm(b.Entity, p);
+    });
 }
 
 /// <summary>weldment.profiles (design 1135, Weldments): the profile library SOLIDWORKS offers, read from its folders without SOLIDWORKS' help but for the preference and a library's configurations.</summary>
@@ -452,5 +501,121 @@ public sealed class WeldmentStructuralMemberOperation : WeldmentOperation<Weldme
         }
         result.Checks.Add(FormattableString.Invariant($"{body.Name} is {body.VolumeMm3:0.###} mm³: {a:0.###} mm² × {hit.Value:0.###} mm, its centroid on its segment, to 1e-4 relative"));
         return FormattableString.Invariant($"{hit.Value:0.###} mm");
+    }
+}
+
+/// <summary>
+/// weldment.trim_extend (design 1135, Weldments): members trimmed or extended to faces, planes or other members, each
+/// checked by an edge on the boundary; an end trim changes nothing else.
+/// </summary>
+public sealed class WeldmentTrimExtendOperation : WeldmentOperation<WeldmentTrimExtendRequest>
+{
+    List<BodyFacts> _members = new List<BodyFacts>();
+    List<WeldmentFacts.Bound> _bounds = new List<WeldmentFacts.Bound>();
+    MemberTrim _type;
+    double _gap;
+
+    public WeldmentTrimExtendOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "trim/extend";
+
+    protected override string Type => WeldmentFacts.TrimType;
+
+    protected override string? DocumentOf(WeldmentTrimExtendRequest request) => request.Document;
+
+    protected override object Make(ISwDocument doc, WeldmentTrimExtendRequest r, ModelTransaction tx)
+    {
+        var members = r.Members ?? new List<string>();
+        var boundary = r.Boundary ?? new List<string>();
+        if (members.Count == 0) throw FeatureFacts.Invalid("members", "members: name at least one member to trim or extend (body.list names them)");
+        if (boundary.Count == 0) throw FeatureFacts.Invalid("boundary", "boundary: name at least one face, plane or member to end the members at");
+        _gap = r.GapMm ?? 0;
+        if (double.IsNaN(_gap) || _gap < 0 || _gap > SketchDraft.Reach) throw FeatureFacts.Invalid("gap_mm", $"gap_mm must be at least 0 and at most {SketchDraft.Reach} mm, not {_gap}");
+        _type = r.Type ?? MemberTrim.EndTrim;
+        var references = Services.References;
+        _members = new List<BodyFacts>();
+        for (int i = 0; i < members.Count; i++)
+        {
+            var b = references.ResolveBody(doc, members[i], $"/members/{i}", BodyKind.Solid);
+            if (_members.Any(m => m.Name == b.Name)) throw FeatureFacts.Invalid($"/members/{i}", $"/members/{i} names {b.Name} again");
+            _members.Add(b);
+        }
+        _bounds = new List<WeldmentFacts.Bound>();
+        for (int i = 0; i < boundary.Count; i++)
+        {
+            string at = $"/boundary/{i}";
+            var b = WeldmentFacts.Boundary(references, doc, boundary[i], at);
+            if (b.Kind == ReferenceKind.Body && _members.Any(m => m.Name == b.Name))
+                throw FeatureFacts.Invalid(at, $"{at}: {b.Name} is one of members; a member cannot end at itself");
+            _bounds.Add(b);
+        }
+        var spec = new WeldmentTrimSpec { Type = _type, GapMm = _gap };
+        return doc.WeldmentTrim(_members.Select(m => m.Body).ToList(), _bounds.Select(b => b.Entity).ToList(), spec)
+            ?? throw FeatureFacts.NotMade(doc, What, $"of {string.Join(", ", _members.Select(m => m.Name))}", "check that each member reaches or points at the boundary");
+    }
+
+    /// <summary>The type; IWeldmentTrimExtendFeatureData has no gap to read back, so the gap is checked where the ends are.</summary>
+    protected override WeldmentDefinition Asked(WeldmentTrimExtendRequest r)
+    {
+        var d = new WeldmentDefinition();
+        d.Texts["corner"] = WireNames.ForEnum(_type);
+        return d;
+    }
+
+    /// <summary>As many bodies; each member changed, with an edge on the boundary; with end_trim nothing else changed, with the corner types nothing but the boundary's members.</summary>
+    protected override void Measure(ISwDocument doc, WeldmentTrimExtendRequest r, WeldmentResult result)
+    {
+        var now = WeldmentFacts.Solids(doc);
+        if (now.Count != Before.Count)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the {What} {result.Feature.Name} left {now.Count} solid bodies where there were {Before.Count}",
+                new JsonObject { ["check"] = "bodies", ["expected"] = Before.Count, ["measured"] = now.Count });
+        }
+        var (missing, extra) = BodyChecks.Match(Before.Select(b => b.Signature).ToList(), now.Select(b => b.Signature).ToList());
+        var changed = new HashSet<string>(missing.Select(i => Before[i].Name), StringComparer.Ordinal);
+        var kept = _members.Where(m => !changed.Contains(m.Name)).Select(m => m.Name).ToList();
+        if (kept.Count > 0)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"{string.Join(", ", kept)} kept {(kept.Count == 1 ? "its" : "their")} volume and centre: the {What} did not reach {(kept.Count == 1 ? "it" : "them")}",
+                new JsonObject { ["check"] = "member_unchanged", ["bodies"] = kept.Select(n => (object?)n).ToList() });
+        }
+        var allowed = new HashSet<string>(_members.Select(m => m.Name), StringComparer.Ordinal);
+        if (_type != MemberTrim.EndTrim) allowed.UnionWith(_bounds.Where(b => b.Kind == ReferenceKind.Body).Select(b => b.Name));
+        var others = changed.Where(n => !allowed.Contains(n)).ToList();
+        if (others.Count > 0)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the {What} {result.Feature.Name} also changed {string.Join(", ", others)}",
+                new JsonObject { ["check"] = "others", ["bodies"] = others.Select(n => (object?)n).ToList() });
+        }
+        var free = extra.Select(i => now[i]).ToList();
+        string boundary = string.Join(", ", _bounds.Select(b => b.Name));
+        foreach (var m in _members)
+        {
+            var body = free.OrderBy(b => SketchCurves.Distance(b.Centroid, m.Centroid)).First();
+            free.Remove(body);
+            double best = double.MaxValue;
+            foreach (var curve in doc.TopologyOf(body.Body, TopologyKind.Edge).SelectMany(e => doc.CurvesOf(e)))
+            {
+                double off = CurveChains.Samples(curve).Max(p => Math.Abs(WeldmentFacts.OffBoundary(doc, _bounds, now, p) - _gap));
+                best = Math.Min(best, off);
+            }
+            string where = _gap == 0 ? $"on {boundary}" : FormattableString.Invariant($"{_gap:0.######} mm from {boundary}");
+            if (best > WeldmentFacts.PositionMm)
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    FormattableString.Invariant($"no edge of {body.Name} lies {where}: the nearest is {(best == double.MaxValue ? "none" : best.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture) + " mm")} off"),
+                    new JsonObject { ["check"] = "end", ["body"] = body.Name, ["measured"] = best == double.MaxValue ? (double?)null : best });
+            }
+            result.Checks.Add($"{m.Name} changed and an edge of it lies {where}, to 1e-6 mm");
+            var w = WeldmentFacts.Body(Services.References, doc, body);
+            w.CutListItem = body.CutListItem;
+            result.Bodies.Add(w);
+        }
+        result.Checks.Add(_type == MemberTrim.EndTrim
+            ? $"nothing but the {_members.Count} {(_members.Count == 1 ? "member" : "members")} changed"
+            : $"nothing but the members and their boundary's members changed");
     }
 }

@@ -68,4 +68,16 @@ public abstract class WeldmentTestBase : FeatureTestBase
         Standard = "iso", Type = "square tube", Size = "40 x 40 x 4", Corner = corner,
         Groups = new List<StructuralMemberGroup> { new StructuralMemberGroup { Segments = segments.ToList() } },
     };
+
+    internal WeldmentResult Trim(WeldmentTrimExtendRequest request) => Run(new WeldmentTrimExtendOperation(Services), request);
+
+    /// <summary>A reference plane x = <paramref name="x"/>, named <paramref name="name"/>, as refgeom.plane would make it.</summary>
+    internal static FakeEntity PlaneAt(FakeDocument doc, string name, double x)
+    {
+        var plane = doc.AddFeature(name, "RefPlane", ReferenceKind.Plane);
+        plane.Info.Geometry = GeometryType.Plane;
+        plane.Info.Origin = new Point3(x, 0, 0);
+        plane.Info.Normal = new Vector3(1, 0, 0);
+        return plane;
+    }
 }
