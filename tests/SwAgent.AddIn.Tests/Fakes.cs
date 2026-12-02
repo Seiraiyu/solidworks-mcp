@@ -335,7 +335,8 @@ sealed partial class FakeDocument : ISwDocument
 
     public int Bodies { get; set; }
 
-    public int SolidBodyCount() => SolidBodyList.Count > 0 ? SolidBodyList.Count : Bodies;
+    public int SolidBodyCount() =>
+        Shapes.Any(s => s.Kind == BodyKind.Solid) ? Shapes.Count(s => s.Kind == BodyKind.Solid) : SolidBodyList.Count > 0 ? SolidBodyList.Count : Bodies;
 
     /// <summary>What Mass returns.</summary>
     public ModelMassResult? MassProperties { get; set; }

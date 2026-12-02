@@ -34,51 +34,60 @@ internal sealed partial class SolidWorksDocument
     /// </summary>
     public object? Extrude(object sketch, ExtrudeSpec s)
     {
-        Doc.ClearSelection2(true);
+        var kept = s.ScopeBodies != null ? KeepSelection() : null;
         try
         {
-            Pick(sketch, append: false, mark: 0);
-            if (s.UpTo != null) Pick(s.UpTo, append: true, mark: 1);
-            var second = s.Direction2;
-            if (second?.UpTo != null) Pick(second.UpTo, append: true, mark: 2);
-            bool sd = second == null;
-            int end = EndCondition(s.End);
-            int end2 = second == null ? (int)swEndConditions_e.swEndCondBlind : EndCondition(second.End);
-            double depth = s.DepthMm / Mm;
-            double depth2 = second == null ? depth : second.DepthMm / Mm;
-            bool draft = s.DraftDeg > 0, draft2 = second != null && second.DraftDeg > 0;
-            double angle = s.DraftDeg * Rad, angle2 = second == null ? angle : second.DraftDeg * Rad;
-            const int start = (int)swStartConditions_e.swStartSketchPlane;
-            // FeatureCut4 and FeatureCutThin2 cut against the sketch's normal when Dir is false, where FeatureExtrusion3
-            // extrudes along it (3.C live run: a cut from the front plane into a block on +Z made nothing, a boss went +Z).
-            // The contract's reverse means against the normal for both, so a cut flips Dir.
-            bool cutDir = !s.Reverse;
-            var fm = Doc.FeatureManager;
-            if (s.Thin != null)
+            Doc.ClearSelection2(true);
+            try
             {
-                int type = s.Thin.Side switch
+                Pick(sketch, append: false, mark: 0);
+                if (s.UpTo != null) Pick(s.UpTo, append: true, mark: 1);
+                var second = s.Direction2;
+                if (second?.UpTo != null) Pick(second.UpTo, append: true, mark: 2);
+                PickScope(s.ScopeBodies);
+                bool sd = second == null;
+                int end = EndCondition(s.End);
+                int end2 = second == null ? (int)swEndConditions_e.swEndCondBlind : EndCondition(second.End);
+                double depth = s.DepthMm / Mm;
+                double depth2 = second == null ? depth : second.DepthMm / Mm;
+                bool draft = s.DraftDeg > 0, draft2 = second != null && second.DraftDeg > 0;
+                double angle = s.DraftDeg * Rad, angle2 = second == null ? angle : second.DraftDeg * Rad;
+                const int start = (int)swStartConditions_e.swStartSketchPlane;
+                // FeatureCut4 and FeatureCutThin2 cut against the sketch's normal when Dir is false, where FeatureExtrusion3
+                // extrudes along it (3.C live run: a cut from the front plane into a block on +Z made nothing, a boss went +Z).
+                // The contract's reverse means against the normal for both, so a cut flips Dir.
+                bool cutDir = !s.Reverse;
+                var fm = Doc.FeatureManager;
+                if (s.Thin != null)
                 {
-                    ThinSide.OtherSide => (int)swThinWallType_e.swThinWallOppDirection,
-                    ThinSide.MidPlane => (int)swThinWallType_e.swThinWallMidPlane,
-                    ThinSide.TwoSides => (int)swThinWallType_e.swThinWallTwoDirection,
-                    _ => (int)swThinWallType_e.swThinWallOneDirection,
-                };
-                double t1 = s.Thin.ThicknessMm / Mm, t2 = (s.Thin.Side == ThinSide.TwoSides ? s.Thin.Thickness2Mm : s.Thin.ThicknessMm) / Mm;
+                    int type = s.Thin.Side switch
+                    {
+                        ThinSide.OtherSide => (int)swThinWallType_e.swThinWallOppDirection,
+                        ThinSide.MidPlane => (int)swThinWallType_e.swThinWallMidPlane,
+                        ThinSide.TwoSides => (int)swThinWallType_e.swThinWallTwoDirection,
+                        _ => (int)swThinWallType_e.swThinWallOneDirection,
+                    };
+                    double t1 = s.Thin.ThicknessMm / Mm, t2 = (s.Thin.Side == ThinSide.TwoSides ? s.Thin.Thickness2Mm : s.Thin.ThicknessMm) / Mm;
+                    return s.Cut
+                        ? fm.FeatureCutThin2(sd, false, cutDir, end, end2, depth, depth2, draft, draft2, s.DraftOutward, s.DraftOutward, angle, angle2,
+                            false, false, false, false, t1, t2, 0, type, 0, false, 0, true, s.ScopeBodies == null, start, 0, false)
+                        : fm.FeatureExtrusionThin2(sd, false, s.Reverse, end, end2, depth, depth2, draft, draft2, s.DraftOutward, s.DraftOutward, angle, angle2,
+                            false, false, false, false, s.Merge, t1, t2, 0, type, 0, false, 0, true, s.ScopeBodies == null, start, 0, false);
+                }
                 return s.Cut
-                    ? fm.FeatureCutThin2(sd, false, cutDir, end, end2, depth, depth2, draft, draft2, s.DraftOutward, s.DraftOutward, angle, angle2,
-                        false, false, false, false, t1, t2, 0, type, 0, false, 0, true, true, start, 0, false)
-                    : fm.FeatureExtrusionThin2(sd, false, s.Reverse, end, end2, depth, depth2, draft, draft2, s.DraftOutward, s.DraftOutward, angle, angle2,
-                        false, false, false, false, s.Merge, t1, t2, 0, type, 0, false, 0, true, true, start, 0, false);
+                    ? fm.FeatureCut4(sd, false, cutDir, end, end2, depth, depth2, draft, draft2, s.DraftOutward, s.DraftOutward, angle, angle2,
+                        false, false, false, false, false, true, s.ScopeBodies == null, true, true, false, start, 0, false, false)
+                    : fm.FeatureExtrusion3(sd, false, s.Reverse, end, end2, depth, depth2, draft, draft2, s.DraftOutward, s.DraftOutward, angle, angle2,
+                        false, false, false, false, s.Merge, true, s.ScopeBodies == null, start, 0, false);
             }
-            return s.Cut
-                ? fm.FeatureCut4(sd, false, cutDir, end, end2, depth, depth2, draft, draft2, s.DraftOutward, s.DraftOutward, angle, angle2,
-                    false, false, false, false, false, true, true, true, true, false, start, 0, false, false)
-                : fm.FeatureExtrusion3(sd, false, s.Reverse, end, end2, depth, depth2, draft, draft2, s.DraftOutward, s.DraftOutward, angle, angle2,
-                    false, false, false, false, s.Merge, true, true, start, 0, false);
+            finally
+            {
+                Doc.ClearSelection2(true);
+            }
         }
         finally
         {
-            Doc.ClearSelection2(true);
+            if (kept != null) RestoreSelection(kept);
         }
     }
 
@@ -98,24 +107,33 @@ internal sealed partial class SolidWorksDocument
     /// </summary>
     public object? Revolve(object sketch, RevolveSpec s)
     {
-        foreach (int mark in new[] { 4, 16 })
+        var kept = s.ScopeBodies != null ? KeepSelection() : null;
+        try
         {
-            Doc.ClearSelection2(true);
-            try
-            {
-                Pick(sketch, append: false, mark: 0);
-                Pick(s.Axis, append: true, mark: mark);
-                var made = Doc.FeatureManager.FeatureRevolve2(true, true, false, s.Cut, s.Reverse, false,
-                    (int)swEndConditions_e.swEndCondBlind, (int)swEndConditions_e.swEndCondBlind, s.AngleDeg * Rad, 0,
-                    false, false, 0, 0, 0, 0, 0, s.Merge, true, true);
-                if (made != null) return made;
-            }
-            finally
+            foreach (int mark in new[] { 4, 16 })
             {
                 Doc.ClearSelection2(true);
+                try
+                {
+                    Pick(sketch, append: false, mark: 0);
+                    Pick(s.Axis, append: true, mark: mark);
+                    PickScope(s.ScopeBodies);
+                    var made = Doc.FeatureManager.FeatureRevolve2(true, true, false, s.Cut, s.Reverse, false,
+                        (int)swEndConditions_e.swEndCondBlind, (int)swEndConditions_e.swEndCondBlind, s.AngleDeg * Rad, 0,
+                        false, false, 0, 0, 0, 0, 0, s.Merge, true, s.ScopeBodies == null);
+                    if (made != null) return made;
+                }
+                finally
+                {
+                    Doc.ClearSelection2(true);
+                }
             }
+            return null;
         }
-        return null;
+        finally
+        {
+            if (kept != null) RestoreSelection(kept);
+        }
     }
 
     /// <summary>
@@ -292,6 +310,9 @@ internal sealed partial class SolidWorksDocument
                 break;
             case ISketchSegment segment:
                 selected = segment.Select4(append, Marked(mark));
+                break;
+            case IBody2 body:
+                selected = body.Select2(append, Marked(mark));
                 break;
             default:
                 selected = false;

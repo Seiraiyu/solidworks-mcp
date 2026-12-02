@@ -26,6 +26,9 @@ public sealed class FeatureSweepRequest
 
     [Description("For a boss: merge it with the bodies it touches. Default true. Not for a cut.")]
     public bool? Merge { get; set; }
+
+    [Description("The feature's scope in a part with several bodies: a cut cuts only these solid bodies, a boss with merge merges only into these (names as body.list gives them, or references). Absent, SOLIDWORKS chooses as it always does (every body it reaches). Not for a boss with merge false. Checked: every other body keeps its volume.")]
+    public List<string>? Bodies { get; set; }
 }
 
 [Operation("feature.loft", typeof(FeatureResult))]
@@ -47,6 +50,9 @@ public sealed class FeatureLoftRequest
 
     [Description("For a boss: merge it with the bodies it touches. Default true. Not for a cut.")]
     public bool? Merge { get; set; }
+
+    [Description("The feature's scope in a part with several bodies: a cut cuts only these solid bodies, a boss with merge merges only into these (names as body.list gives them, or references). Absent, SOLIDWORKS chooses as it always does (every body it reaches). Not for a boss with merge false. Checked: every other body keeps its volume.")]
+    public List<string>? Bodies { get; set; }
 }
 
 /// <summary>Which side of its sketch a rib is thickened to.</summary>

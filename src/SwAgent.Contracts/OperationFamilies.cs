@@ -40,6 +40,7 @@ public static class OperationFamilies
         ["property"] = TimeSpan.FromSeconds(30),
         ["material"] = TimeSpan.FromSeconds(60),
         ["platform"] = TimeSpan.FromSeconds(120),
+        ["body"] = TimeSpan.FromSeconds(60),
         ["equation"] = TimeSpan.FromSeconds(60),
     };
 

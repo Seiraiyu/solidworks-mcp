@@ -170,6 +170,9 @@ public sealed class ModelFindRequest
     [Description("Only what this feature made (for an edge or vertex, any feature of a face it lies on): its name, or a reference exactly as a result gave it. In an assembly, a component's feature as name@component (Boss-Extrude1@bracket-1), which also searches only that component.")]
     public string? Feature { get; set; }
 
+    [Description("In a part only: only this body's faces, edges or vertices, solid or surface: its name as body.list gives it, or its reference. Without it a part's solid bodies are searched.")]
+    public string? Body { get; set; }
+
     [Description("Only this shape, for example plane or cylinder for faces, line or circle for edges.")]
     public GeometryType? Geometry { get; set; }
 

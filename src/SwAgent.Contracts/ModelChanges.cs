@@ -62,6 +62,15 @@ public sealed class ModelChange
     [Description("Volume of the solid bodies after the change, mm³.")]
     public double VolumeAfterMm3 { get; set; }
 
+    [Description("Surface bodies before the change (0 in an assembly).")]
+    public int SurfaceBodiesBefore { get; set; }
+
+    [Description("Surface bodies after the change (0 in an assembly).")]
+    public int SurfaceBodiesAfter { get; set; }
+
+    [Description("The total area of the surface bodies after the change, mm².")]
+    public double SurfaceAreaAfterMm2 { get; set; }
+
     [Description("The box around the solid bodies after the change (SOLIDWORKS' quick box), mm; absent when the part has no solid body.")]
     public Box3? Box { get; set; }
 }

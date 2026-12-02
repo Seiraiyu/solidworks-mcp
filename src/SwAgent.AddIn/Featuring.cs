@@ -27,6 +27,9 @@ public sealed class ExtrudeSpec
 
     /// <summary>The thin wall, or null for a solid extrude.</summary>
     public ThinSpec? Thin { get; set; }
+
+    /// <summary>The solid bodies the feature acts on (its feature scope, auto-select off); null for SOLIDWORKS' own choice.</summary>
+    public System.Collections.Generic.IReadOnlyList<object>? ScopeBodies { get; set; }
 }
 
 /// <summary>An extrude's second direction: its end, depth (blind), up-to entity and draft.</summary>
@@ -57,6 +60,9 @@ public sealed class RevolveSpec
     public double AngleDeg { get; set; } = 360;
     public bool Reverse { get; set; }
     public bool Merge { get; set; } = true;
+
+    /// <summary>The solid bodies the feature acts on (its feature scope, auto-select off); null for SOLIDWORKS' own choice.</summary>
+    public System.Collections.Generic.IReadOnlyList<object>? ScopeBodies { get; set; }
 }
 
 /// <summary>A chamfer as ISwDocument.Chamfer makes it: distance and angle, or two distances (Distance2Mm set).</summary>
@@ -106,6 +112,9 @@ public sealed class SweepSpec
     public System.Collections.Generic.List<object> Guides { get; } = new System.Collections.Generic.List<object>();
 
     public bool Merge { get; set; } = true;
+
+    /// <summary>The solid bodies the feature acts on (its feature scope, auto-select off); null for SOLIDWORKS' own choice.</summary>
+    public System.Collections.Generic.IReadOnlyList<object>? ScopeBodies { get; set; }
 }
 
 /// <summary>A loft as ISwDocument.Loft makes it: the profiles and guides resolved, in order.</summary>
@@ -115,6 +124,9 @@ public sealed class LoftSpec
     public System.Collections.Generic.List<object> Profiles { get; } = new System.Collections.Generic.List<object>();
     public System.Collections.Generic.List<object> Guides { get; } = new System.Collections.Generic.List<object>();
     public bool Merge { get; set; } = true;
+
+    /// <summary>The solid bodies the feature acts on (its feature scope, auto-select off); null for SOLIDWORKS' own choice.</summary>
+    public System.Collections.Generic.IReadOnlyList<object>? ScopeBodies { get; set; }
 }
 
 /// <summary>A rib as ISwDocument.Rib makes it: mm and degrees.</summary>

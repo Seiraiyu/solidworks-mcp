@@ -16,6 +16,9 @@ public sealed class TestChangeRequest
     public string? FailIn { get; set; }
 
     public bool RollbackFails { get; set; }
+
+    /// <summary>The change adds a 50 mm² surface body.</summary>
+    public bool AddSurface { get; set; }
 }
 
 public sealed class TestChangeResult : IModelChangeResult
@@ -46,6 +49,7 @@ sealed class TestChangeOperation : ModelChangeOperation<TestChangeRequest, TestC
         });
         if (request.FailIn == "change") throw new InvalidOperationException("COM said no");
         if (request.FailIn == "rebuild") doc.Problems.Add(new RebuildItem { Feature = "Sketch9", Code = "swSketchErrorInvalid", Warning = false });
+        if (request.AddSurface) doc.AddBody("Surface-Plane2", BodyKind.Surface, 0, new Point3(5, 5, 5), FakeDocument.BoxOf(0, 0, 5, 10, 10, 5), areaMm2: 50);
         return new TestChangeResult();
     }
 
@@ -149,6 +153,16 @@ public class ModelChangeTests : DocumentTestBase
     {
         Sw.Track(new FakeDocument("Assem1", null, DocumentType.Assembly));
         Assert.Equal(ErrorCode.WrongDocumentType, Fails(() => Change(new TestChangeRequest())).Code);
+    }
+
+    [Fact]
+    public void The_evidence_counts_surface_bodies_before_and_after()
+    {
+        var doc = Part();
+        doc.AddBody("Surface-Plane1", BodyKind.Surface, 0, new Point3(5, 5, 0), FakeDocument.BoxOf(0, 0, 0, 10, 10, 0), areaMm2: 100);
+        var r = Change(new TestChangeRequest { AddSurface = true });
+        Assert.Equal((1, 2, 150.0), (r.Change.SurfaceBodiesBefore, r.Change.SurfaceBodiesAfter, r.Change.SurfaceAreaAfterMm2));
+        Assert.Equal((1, 1), (r.Change.BodiesBefore, r.Change.BodiesAfter));
     }
 }
 
