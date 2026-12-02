@@ -154,6 +154,38 @@ public interface ISwAssembly
     /// <summary>The faces a component's feature made, read in the component's own document and described in the assembly's coordinates.</summary>
     IReadOnlyList<EntityInfo> FeatureFaces(object component, object feature);
 
+    /// <summary>The assembly's mirror-component features, in tree order (plan 12.C).</summary>
+    IReadOnlyList<object> Mirrors();
+
+    /// <summary>A mirror-component feature as SOLIDWORKS holds it: its seeds, the components it made, its error, and its definition's getters raw.</summary>
+    MirrorFacts ReadMirror(object mirror);
+
+    /// <summary>
+    /// Mirrors components by IAssemblyDoc.MirrorComponents3 on a marked selection (ComponentRecipes): the recipe asked for,
+    /// or each of ComponentRecipes.MirrorFor(kind) until one makes a mirror feature of the kind asked. Never sets an
+    /// object-array property; passes components as an argument only on ComponentRecipes.Arrays (the probe, Q1564).
+    /// Null when nothing was made; tried says how each recipe went.
+    /// </summary>
+    object? Mirror(ComponentMirrorSpec spec, out string tried);
+
+    /// <summary>Deletes mirror-component features and the components they made; their seeds stay, and files written stay on disk.</summary>
+    void DeleteMirrors(IReadOnlyList<object> mirrors);
+
+    /// <summary>The configurations of the part or assembly at <paramref name="path"/> and its active one, loading it hidden (as Insert does) when it is not open.</summary>
+    FileConfigurationFacts ConfigurationsOf(string path);
+
+    /// <summary>
+    /// Replaces components' file by IAssemblyDoc.ReplaceComponents2 on a marked selection, mates re-attached, in the
+    /// configuration given (swReplaceComponentsConfiguration_ManuallySelect). False when SOLIDWORKS refused every recipe.
+    /// </summary>
+    bool Replace(ReplaceSpec spec, out string tried);
+
+    /// <summary>
+    /// The name of the assembly's mates folder (its MateGroup feature), or null. SOLIDWORKS 2027 flags the folder itself as
+    /// a rebuild error while any mate in it is broken (12.C's live run), so tolerating broken mates tolerates it too.
+    /// </summary>
+    string? MateGroupName();
+
     /// <summary>
     /// Opens SOLIDWORKS' interference detection (IAssemblyDoc.InterferenceDetectionManager) with these options. The
     /// caller must call <see cref="IInterferenceSession.Done"/> in a finally.
@@ -471,4 +503,73 @@ public sealed class ExplodeStepFacts
     public double AngleDeg { get; set; }
 
     public bool Reversed { get; set; }
+}
+
+/// <summary>What component.mirror asks SOLIDWORKS for (plan 12.C).</summary>
+public sealed class ComponentMirrorSpec
+{
+    public IReadOnlyList<object> Seeds { get; set; } = System.Array.Empty<object>();
+
+    /// <summary>The plane or planar face, in the assembly.</summary>
+    public object Plane { get; set; } = new object();
+
+    public ComponentMirrorKind Kind { get; set; }
+
+    /// <summary>Opposite hand: the folder the new files go to.</summary>
+    public string? Folder { get; set; }
+
+    /// <summary>Opposite hand: what each new file's name gets after its seed's.</summary>
+    public string Suffix { get; set; } = "-mirror";
+
+    /// <summary>Only this recipe (an index of ComponentRecipes.Candidates, or ComponentRecipes.ArraysRecipe); ComponentRecipes.MirrorFor(Kind) when null.</summary>
+    public int? Recipe { get; set; }
+}
+
+/// <summary>A mirror-component feature as SOLIDWORKS holds it.</summary>
+public sealed class MirrorFacts
+{
+    public string Name { get; set; } = "";
+
+    /// <summary>IFeature.GetTypeName2.</summary>
+    public string TypeName { get; set; } = "";
+
+    public List<object> Seeds { get; } = new List<object>();
+
+    /// <summary>The components it made (its sub-features).</summary>
+    public List<object> Made { get; } = new List<object>();
+
+    /// <summary>Where the seeds were read from: the definition, after AccessSelections, or the feature's parents.</summary>
+    public string SeedsFrom { get; set; } = "";
+
+    /// <summary>Its swFeatureError_e name, or null.</summary>
+    public string? Error { get; set; }
+
+    /// <summary>The definition's scalar getters, as SOLIDWORKS gives them.</summary>
+    public string Raw { get; set; } = "";
+}
+
+/// <summary>What component.replace asks SOLIDWORKS for (plan 12.C).</summary>
+public sealed class ReplaceSpec
+{
+    public IReadOnlyList<object> Components { get; set; } = System.Array.Empty<object>();
+
+    public string Path { get; set; } = "";
+
+    public string Configuration { get; set; } = "";
+
+    public bool AllInstances { get; set; }
+
+    /// <summary>Only this recipe; ComponentRecipes.ReplaceFor(null) when null.</summary>
+    public int? Recipe { get; set; }
+}
+
+/// <summary>A file's configurations, read for component.replace.</summary>
+public sealed class FileConfigurationFacts
+{
+    public List<string> Names { get; set; } = new List<string>();
+
+    public string Active { get; set; } = "";
+
+    /// <summary>True when reading them loaded the file (it was not open).</summary>
+    public bool Loaded { get; set; }
 }

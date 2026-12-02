@@ -43,6 +43,12 @@ public abstract class AssemblyChangeOperation<TRequest, TResult> : Operation<TRe
     /// </summary>
     protected virtual IEnumerable<string> Joined(TResult result) => Array.Empty<string>();
 
+    /// <summary>
+    /// Rebuild errors, by feature name, that the request allowed the change to leave (component.replace's
+    /// allow_broken_mates, plan 12.C). None by default: every new rebuild error fails the change.
+    /// </summary>
+    protected virtual IEnumerable<string> ToleratedErrors(TRequest request, TResult result) => Array.Empty<string>();
+
     /// <summary>The component <paramref name="text"/> names, by reference or name.</summary>
     protected object Component(ISwDocument doc, ISwAssembly asm, string text, string field) =>
         ComponentLookup.Find(Services.References, doc, asm, text, field);
@@ -95,7 +101,8 @@ public abstract class AssemblyChangeOperation<TRequest, TResult> : Operation<TRe
         _pending = null;
         try
         {
-            var added = pending.Doc.WhatsWrong().Where(i => !i.Warning && !pending.ErrorsBefore.Contains(i.Feature)).ToList();
+            var tolerated = new HashSet<string>(ToleratedErrors(request, result), StringComparer.Ordinal);
+            var added = pending.Doc.WhatsWrong().Where(i => !i.Warning && !pending.ErrorsBefore.Contains(i.Feature) && !tolerated.Contains(i.Feature)).ToList();
             if (added.Count > 0)
             {
                 throw new SwAgentException(ErrorCode.VerificationFailed,
