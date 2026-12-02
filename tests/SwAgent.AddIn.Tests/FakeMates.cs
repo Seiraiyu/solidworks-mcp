@@ -96,6 +96,9 @@ sealed partial class FakeAssembly
     /// <summary>What AddAdvancedMate reports as the recipe SOLIDWORKS took.</summary>
     public string AdvancedRecipe { get; set; } = "fake";
 
+    /// <summary>Changes the values a new advanced mate holds, as SOLIDWORKS 2027 kept its own numbers (12.B's diagnostic passes).</summary>
+    public Action<MateFacts>? HeldValues { get; set; }
+
     /// <summary>Selections (AdvancedMateSpec.Recipe) the fake refuses, as SOLIDWORKS refuses one.</summary>
     public HashSet<int> RefusedRecipes { get; } = new HashSet<int>();
 
@@ -130,6 +133,7 @@ sealed partial class FakeAssembly
             MaxDeg = spec.Kind == MateKind.Hinge ? spec.MaxDeg : null,
             Raw = "fake",
         };
+        HeldValues?.Invoke(facts);
         var mate = new FakeMate(entity, facts, spec.Groups.SelectMany(g => g).Cast<FakeEntity>().ToList());
         MateItems.Add(mate);
         MateNames.Add(name);

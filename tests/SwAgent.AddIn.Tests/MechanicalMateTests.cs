@@ -36,6 +36,16 @@ public class MateGearTests : MechanicalMateTestBase
     }
 
     [Fact]
+    public void A_gear_that_holds_another_ratio_fails_and_is_deleted()
+    {
+        Asm.HeldValues = f => f.Ratio = 3;
+        var e = Fails(() => Gear());
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Equal("ratio", e.Error.Details!["check"]);
+        Assert.Empty(Asm.MateItems);
+    }
+
+    [Fact]
     public void A_fixed_gear_is_refused_before_SOLIDWORKS_is_asked()
     {
         var e = Fails(() => Gear(b: BoltSide));
@@ -118,6 +128,16 @@ public class MateScrewTests : MechanicalMateTestBase
     }
 
     [Fact]
+    public void A_screw_that_holds_another_advance_fails_and_is_deleted()
+    {
+        Asm.HeldValues = f => f.DistancePerTurnMm = 1;
+        var e = Fails(() => Screw());
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Equal("distance_per_turn_mm", e.Error.Details!["check"]);
+        Assert.Empty(Asm.MateItems);
+    }
+
+    [Fact]
     public void A_pitch_must_be_positive() => Assert.Equal("/distance_per_turn_mm", Fails(() => Screw(perTurn: -1)).Error.Details!["field"]);
 }
 
@@ -157,6 +177,16 @@ public class MateSlotTests : MechanicalMateTestBase
     {
         Asm.OnMate = (_, m) => { if (m.Facts.Kind == MateKind.Slot) PinSide.Info.Axis = new Vector3(1, 0, 0); };
         Assert.Equal("axis_to_slot_deg", Fails(() => Slot()).Error.Details!["check"]);
+    }
+
+    [Fact]
+    public void A_slot_that_holds_another_percent_fails_and_is_deleted()
+    {
+        Asm.HeldValues = f => f.Percent = 0;
+        var e = Fails(() => Slot(WidthOption.Percent, percent: 25));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Equal("percent", e.Error.Details!["check"]);
+        Assert.Empty(Asm.MateItems);
     }
 
     [Fact]
