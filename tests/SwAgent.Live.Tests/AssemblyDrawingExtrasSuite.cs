@@ -36,7 +36,7 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
     static readonly Dictionary<string, string> Made = new Dictionary<string, string>(StringComparer.Ordinal);
 
     /// <summary>When the suite started, for reading the add-in log's recipe lines (case 8).</summary>
-    static readonly DateTime Started = DateTime.UtcNow;
+    static readonly DateTime Started = DateTime.Now;
 
     public AssemblyDrawingExtrasSuite(AssemblyDrawingExtrasSuiteRun run)
     {

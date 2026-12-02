@@ -209,7 +209,18 @@ public sealed class MateAddOperation : AssemblyChangeOperation<MateAddRequest, M
             if (driven != null) result.Measured.Add(driven);
             result.Drive = note;
         }
-        MateChecks.Require(result.Measured, facts.Name);
+        try
+        {
+            MateChecks.Require(result.Measured, facts.Name);
+        }
+        catch (SwAgentException e) when (result.Drive != null)
+        {
+            // The drive is part of what failed: say how the component was driven, as the result would have.
+            e.Error.Message += $" (drive: {result.Drive})";
+            e.Error.Details ??= new JsonObject();
+            e.Error.Details["drive"] = result.Drive;
+            throw;
+        }
         result.Mate.Alignment = facts.Alignment;
         result.Mate.MinMm = facts.MinMm;
         result.Mate.MaxMm = facts.MaxMm;
