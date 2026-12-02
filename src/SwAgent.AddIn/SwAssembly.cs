@@ -242,6 +242,12 @@ public sealed class MateSpec
 
     public double? AngleDeg { get; set; }
 
+    /// <summary>
+    /// For an edit: make the mate a plain one, without limits, when it has none to set (the limits are null). An edit
+    /// that gave a plain mate limits is rolled back with this, since null limits otherwise mean "leave them as they are".
+    /// </summary>
+    public bool ClearLimits { get; set; }
+
     /// <summary>A limit distance mate's lower limit, mm; with <see cref="MaxMm"/>.</summary>
     public double? MinMm { get; set; }
 

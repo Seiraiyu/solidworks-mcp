@@ -109,6 +109,8 @@ sealed partial class FakeAssembly
         m.Facts.MaxMm = spec.MaxMm ?? m.Facts.MaxMm;
         m.Facts.MinDeg = spec.MinDeg ?? m.Facts.MinDeg;
         m.Facts.MaxDeg = spec.MaxDeg ?? m.Facts.MaxDeg;
+        if (spec.ClearLimits && spec.MinMm == null && spec.MaxMm == null) m.Facts.MinMm = m.Facts.MaxMm = null;
+        if (spec.ClearLimits && spec.MinDeg == null && spec.MaxDeg == null) m.Facts.MinDeg = m.Facts.MaxDeg = null;
         OnMate?.Invoke(this, m);
         return true;
     }

@@ -463,6 +463,7 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
                     d.MinimumDistance = lo / Mm;
                     d.MaximumDistance = hi / Mm;
                 }
+                else if (spec.ClearLimits) d.IsAdvancedMate = false;
                 if (align != null) d.MateAlignment = align.Value;
                 d.FlipDimension = spec.Flip;
                 break;
@@ -474,6 +475,7 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
                     g.MinimumAngle = loDeg * Math.PI / 180;
                     g.MaximumAngle = hiDeg * Math.PI / 180;
                 }
+                else if (spec.ClearLimits) g.IsAdvancedMate = false;
                 if (align != null) g.MateAlignment = align.Value;
                 g.FlipDimension = spec.Flip;
                 break;

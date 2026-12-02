@@ -93,6 +93,19 @@ public class MateLimitTests : MateTestBase
         Assert.Contains("drag block-1", Asm.Calls);
     }
 
+    [Fact]
+    public void A_failed_edit_that_gave_a_plain_mate_limits_leaves_it_plain()
+    {
+        Asm.OnMate = (_, _) => Move(Block, 10, 0, 0);
+        Add(MateType.Distance, Side(Ref(BlockLeft)), Side(Ref(PlateLeft)), distance: 10);
+        Asm.OnMate = (_, m) => { if (m.Facts.MinMm == 5) m.Facts.MinMm = 4; };
+        var e = Fails(() => Run(new MateEditOperation(Services), new MateEditRequest { Document = "stand.SLDASM", Mate = Asm.MateItems.Single().Facts.Name, MinMm = 5, MaxMm = 15 }));
+        Assert.Equal("min_mm", e.Error.Details!["check"]);
+        var facts = Asm.MateItems.Single().Facts;
+        Assert.Null(facts.MinMm);
+        Assert.Null(facts.MaxMm);
+    }
+
     void LimitAt(double max) => Asm.OnDrag = (c, to) =>
     {
         double wanted = to.Origin.X - c.Info.Transform.Origin.X;

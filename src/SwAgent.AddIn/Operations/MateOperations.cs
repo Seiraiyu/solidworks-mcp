@@ -289,6 +289,8 @@ public sealed class MateEditOperation : AssemblyChangeOperation<MateEditRequest,
         MaxMm = r?.MaxMm ?? f.MaxMm,
         MinDeg = r?.MinDeg ?? f.MinDeg,
         MaxDeg = r?.MaxDeg ?? f.MaxDeg,
+        // The old values, for a rollback: a mate that had no limits loses any the edit gave it.
+        ClearLimits = r == null && f.MinMm == null && f.MaxMm == null && f.MinDeg == null && f.MaxDeg == null,
     };
 
     static ChangedItem Item(string name, string property, string before, string after) =>
