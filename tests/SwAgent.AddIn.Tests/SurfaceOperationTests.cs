@@ -16,6 +16,8 @@ public abstract class SurfaceTestBase : FeatureTestBase
 
     internal FeatureResult SweepSurface(SurfaceSweepRequest request) => Run(new SurfaceSweepOperation(Services), request);
 
+    internal FeatureResult LoftSurface(SurfaceLoftRequest request) => Run(new SurfaceLoftOperation(Services), request);
+
     /// <summary>An open line from (x0, y0) to (x1, y1), the next sketch.</summary>
     internal SketchCreateResult Line(double x0, double y0, double x1, double y1, string on = "front") =>
         Sketch(new SketchGeometry { Lines = new List<SketchLine> { new SketchLine { Id = "l", Start = P(x0, y0), End = P(x1, y1) } } }, on);
@@ -322,5 +324,63 @@ public class SurfaceSweepTests : SurfaceTestBase
         Assert.Equal("/guides/0", F(new SurfaceSweepRequest { Profile = "Sketch2", Path = "Sketch3", Guides = new List<string> { "Sketch2" } }));
         Assert.Equal("/guides/1", F(new SurfaceSweepRequest { Profile = "Sketch2", Path = "Sketch3", Guides = new List<string> { "Sketch1", "Sketch1" } }));
         Assert.Empty(doc.SurfaceSweeps);
+    }
+}
+
+public class SurfaceLoftTests : SurfaceTestBase
+{
+    /// <summary>Two 30 mm lines, on front (Sketch2) and on top (Sketch3).</summary>
+    void Rails()
+    {
+        Line(0, 0, 30, 0);
+        Line(0, 0, 30, 0, on: "top");
+    }
+
+    [Fact]
+    public void A_loft_between_two_lines_is_bounded_by_both()
+    {
+        var doc = Part();
+        Rails();
+        var made = LoftSurface(new SurfaceLoftRequest { Profiles = new List<string> { "Sketch2", "Sketch3" } });
+        Assert.Equal("Surface-Loft1", made.Feature.Name);
+        Assert.Contains("it made 1 surface body (Surface-Loft1) of 300 mm²", made.Checks);
+        Assert.Contains("the first and last profiles lie on its open edges, to 1e-6 mm", made.Checks);
+        Assert.Equal(2, doc.SurfaceLofts.Single().Profiles.Count);
+    }
+
+    [Fact]
+    public void Three_profiles_and_a_guide_are_handed_over_in_order()
+    {
+        var doc = Part();
+        Rails();
+        Line(0, 0, 30, 0, on: "right");
+        Line(0, 0, 0, 30);
+        LoftSurface(new SurfaceLoftRequest { Profiles = new List<string> { "Sketch2", "Sketch3", "Sketch4" }, Guides = new List<string> { "Sketch5" } });
+        var spec = doc.SurfaceLofts.Single();
+        Assert.Equal(new[] { "Sketch2", "Sketch3", "Sketch4" }, spec.Profiles.Select(p => ((FakeEntity)p).Info.Name));
+        Assert.Equal("Sketch5", ((FakeEntity)spec.Guides.Single()).Info.Name);
+    }
+
+    [Fact]
+    public void A_loft_off_its_profiles_is_rolled_back()
+    {
+        var doc = Part();
+        Rails();
+        doc.SurfaceEdgeMissMm = 0.001;
+        Assert.Equal("boundary", Check(Fails(() => LoftSurface(new SurfaceLoftRequest { Profiles = new List<string> { "Sketch2", "Sketch3" } }))));
+        Assert.Equal((0, 0.0), doc.SurfaceSummary());
+        Assert.DoesNotContain(doc.Tree, f => f.Type == SurfaceFacts.LoftType);
+    }
+
+    [Fact]
+    public void Requests_that_cannot_make_a_surface_loft_name_their_field()
+    {
+        var doc = Part();
+        Rails();
+        string F(SurfaceLoftRequest r) => Field(Fails(() => LoftSurface(r)));
+        Assert.Equal("profiles", F(new SurfaceLoftRequest { Profiles = new List<string> { "Sketch2" } }));
+        Assert.Equal("/profiles/1", F(new SurfaceLoftRequest { Profiles = new List<string> { "Sketch2", "Sketch2" } }));
+        Assert.Equal("/guides/0", F(new SurfaceLoftRequest { Profiles = new List<string> { "Sketch2", "Sketch3" }, Guides = new List<string> { "Sketch3" } }));
+        Assert.Empty(doc.SurfaceLofts);
     }
 }

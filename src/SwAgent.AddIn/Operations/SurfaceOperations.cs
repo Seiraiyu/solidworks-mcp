@@ -372,3 +372,43 @@ public sealed class SurfaceSweepOperation : SurfaceOperation<SurfaceSweepRequest
         if (!_closedPath) SurfaceFacts.Bounded(doc, result, What, made, _profile, "the profile");
     }
 }
+
+/// <summary>surface.loft (design 1135, Surfaces): a surface lofted through sketch profiles, checked by its boundary.</summary>
+public sealed class SurfaceLoftOperation : SurfaceOperation<SurfaceLoftRequest>
+{
+    List<ModelCurve> _ends = new List<ModelCurve>();
+
+    public SurfaceLoftOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "surface loft";
+
+    protected override string Type => SurfaceFacts.LoftType;
+
+    protected override string? DocumentOf(SurfaceLoftRequest request) => request.Document;
+
+    protected override object Make(ISwDocument doc, SurfaceLoftRequest request)
+    {
+        if (request.Profiles.Count < 2) throw FeatureFacts.Invalid("profiles", "a surface loft needs at least two profiles, in the order it passes through them");
+        var references = Services.References;
+        var spec = new SurfaceLoftSpec();
+        spec.Profiles.AddRange(FeatureFacts.Entities(references, doc, request.Profiles, "profiles", ReferenceKind.Sketch));
+        var contents = spec.Profiles.Select((p, i) => CurveFacts.Sketch2d(doc, p, $"/profiles/{i}", What)).ToList();
+        var guides = CurveFacts.Guides(references, doc, request.Guides);
+        for (int i = 0; i < guides.Count; i++)
+        {
+            if (spec.Profiles.Any(p => ReferenceEquals(p, guides[i])))
+                throw FeatureFacts.Invalid($"/guides/{i}", $"/guides/{i} is one of the profiles; a guide is a sketch or curve of its own");
+        }
+        spec.Guides.AddRange(guides);
+        _ends = SurfaceFacts.Drawn(doc, contents[0]).Concat(SurfaceFacts.Drawn(doc, contents[contents.Count - 1])).ToList();
+        return doc.SurfaceLoft(spec)
+            ?? throw FeatureFacts.NotMade(doc, What, $"through {spec.Profiles.Count} profiles", "check that each profile is on its own plane, that they are all open or all closed, and that every guide touches every profile");
+    }
+
+    /// <summary>The first and last profiles on the open edges.</summary>
+    protected override void Measure(ISwDocument doc, SurfaceLoftRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made) =>
+        SurfaceFacts.Bounded(doc, result, What, made, _ends, "the first and last profiles", "lie");
+}
