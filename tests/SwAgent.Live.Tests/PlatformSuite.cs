@@ -36,8 +36,16 @@ public static class Redact
         if (value == null) return "null";
         foreach (var (secret, label) in secrets.Where(s => !string.IsNullOrEmpty(s.Secret)).OrderByDescending(s => s.Secret.Length))
             value = value.Replace(secret, label);
-        return value;
+        // SOLIDWORKS' platform file folder is named for the tenant and the signed-in account, and a tenant id appears
+        // in platform names (prd-<tenant>-…): both are masked even when platform.status could not read them.
+        value = PlatformFolder.Replace(value, @"$1<platform folder>");
+        return TenantId.Replace(value, "<tenant>");
     }
+
+    static readonly System.Text.RegularExpressions.Regex PlatformFolder =
+        new System.Text.RegularExpressions.Regex(@"(\\DassaultSystemes\\3DEXPERIENCE\\)[^\\]+", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    static readonly System.Text.RegularExpressions.Regex TenantId = new System.Text.RegularExpressions.Regex(@"\bR\d{10,}\b");
 
     /// <summary>What a value looks like without its content: a JSON object's keys, a JSON array's length and first item's keys, or a text's length.</summary>
     public static string Shape(string? value)
