@@ -64,13 +64,14 @@ public static class DialogGuards
     /// <summary>
     /// SOLIDWORKS' own progress window, which asks nothing and closes by itself: titled Progress, its only button Cancel.
     /// The 10.B live run met "Open Progress..." ("Reading model: &lt;file&gt;", Cancel) for about a second during every
-    /// STEP import on SOLIDWORKS 2027 SP0. It is reported like any window but never answers a request dialog_open; a
-    /// hung one ends at the request's deadline like any slow operation.
+    /// STEP import on SOLIDWORKS 2027 SP0, sometimes before its Cancel button could be read (no buttons). It is reported
+    /// like any window but never answers a request dialog_open; a hung one ends at the request's deadline like any slow
+    /// operation.
     /// </summary>
     public static bool IsProgress(NativeDialog dialog) =>
         ProgressTitle.IsMatch(dialog.Title ?? "")
-        && dialog.Buttons.Count == 1
-        && string.Equals(DialogButtons.Clean(dialog.Buttons[0].Text), "Cancel", StringComparison.OrdinalIgnoreCase);
+        && dialog.Buttons.Count <= 1
+        && dialog.Buttons.All(b => string.Equals(DialogButtons.Clean(b.Text), "Cancel", StringComparison.OrdinalIgnoreCase));
 }
 
 /// <summary>How a button is named in a request: by its text (case and & ignored) or, failing that, by its control id.</summary>

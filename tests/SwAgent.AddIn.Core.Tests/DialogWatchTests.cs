@@ -383,6 +383,8 @@ public class DialogWatchTests
     {
         var cancelOnly = OpenProgress(955);
         Assert.Equal(progress, DialogGuards.IsProgress(new NativeDialog(cancelOnly.Hwnd, title, cancelOnly.Text, cancelOnly.Buttons)));
+        // 10.B live run, third pass: "Open Progress..." seen before its Cancel button could be read.
+        Assert.Equal(progress, DialogGuards.IsProgress(Dialogs.Box(958, title)));
         Assert.False(DialogGuards.IsProgress(Dialogs.Box(956, title, "OK")));
         Assert.False(DialogGuards.IsProgress(Dialogs.Box(957, title, "Cancel", "Retry")));
     }
