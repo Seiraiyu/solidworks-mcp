@@ -79,6 +79,9 @@ public sealed class PackFindings
 ///   yet opens from its own folder);
 /// - else a copy at the same relative path from the referencing copy as the reference had from its source (flatten off).
 /// A reference to a document Pack and Go did not copy is kept outside; anything else is outside, and the check fails.
+/// Measured by 12.D's diagnostic pass (run 20261202-141949-250): copies store their sources' paths, renamed copies store the new
+/// names, and with the originals open, ResolvedReferences found the originals in memory; with the originals closed the flat copies
+/// opened with nothing missing and every component from the folder.
 /// </summary>
 public static class PackAndGoCheck
 {
