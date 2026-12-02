@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -22,7 +23,7 @@ public sealed class ModelDataSuiteRun : LiveRun
 
 /// <summary>
 /// The model-data live suite (design 1123, Testing; plan 9.A covers custom properties, cases 1 to 6, and the closing case
-/// 100; plans 9.B to 9.D add material, equations and appearances between them). Every case drives seiraiyu2's SOLIDWORKS
+/// 100; plan 9.B materials, cases 7 to 11; plans 9.C and 9.D add equations and appearances between them). Every case drives seiraiyu2's SOLIDWORKS
 /// through SwAgent.Client exactly as swmcp serve does, in [Step] order, and checks values exactly. It builds its own
 /// documents in its scratch directory, records each before creating it, never ends SOLIDWORKS, stops the run if a
 /// document it did not create is open, and closes everything it made at the end. Skipped unless SWMCP_LIVE=1.
@@ -182,6 +183,129 @@ public sealed class ModelDataSuite : IClassFixture<ModelDataSuiteRun>
         Assert.Equal("agent", old.Properties.Single(p => p.Name == "DrawnBy").Value);
         Assert.Equal(ErrorCode.InvalidArgument, (await Refused(() => List(drawing, "Default"))).Code);
         return $"{Path.GetFileName(drawing)}: Title and DrawnBy read the same through drawing.properties";
+    });
+
+    /// <summary>The 40 x 20 x 10 mm block the material cases use, made by case 8 with a second configuration, Long (active).</summary>
+    static string? _mblock;
+
+    Task<MaterialSetResult> SetMaterial(string document, string material, string? database = null, List<string>? configurations = null, List<string>? bodies = null) =>
+        Call<MaterialSetRequest, MaterialSetResult>(new MaterialSetRequest { Document = document, Material = material, Database = database, Configurations = configurations, Bodies = bodies });
+
+    Task<MaterialGetResult> GetMaterial(string document) => Call<MaterialGetRequest, MaterialGetResult>(new MaterialGetRequest { Document = document });
+
+    static void Near(double expected, double actual, string what) =>
+        Assert.True(Math.Abs(expected - actual) <= 1e-6 * Math.Max(1, Math.Abs(expected)), $"{what}: expected {expected}, got {actual}");
+
+    /// <summary>The number of grams in a resolved "SW-Mass@…" property (63.20).</summary>
+    static double Grams(string resolved)
+    {
+        var number = Regex.Match(resolved, "-?[0-9]+([.,][0-9]+)?");
+        Assert.True(number.Success, $"no number in '{resolved}'");
+        return double.Parse(number.Value.Replace(',', '.'), CultureInfo.InvariantCulture);
+    }
+
+    [SkippableFact, Step(7)]
+    public Task The_databases_list_AISI_1020_at_7900() => _run.CaseAsync(7, "material.list: AISI 1020 in solidworks materials (Steel, 7900 kg/m³); every database read", async () =>
+    {
+        var all = await Call<MaterialListRequest, MaterialListResult>(new MaterialListRequest());
+        var r = await Call<MaterialListRequest, MaterialListResult>(new MaterialListRequest { Match = "AISI 1020" });
+        var aisi = r.Materials.Single(m => m.Name == "AISI 1020");
+        Assert.Equal("Steel", aisi.Classification);
+        Assert.Equal(7900.0, aisi.DensityKgM3);
+        Assert.True(string.Equals("solidworks materials", aisi.Database, StringComparison.OrdinalIgnoreCase), $"AISI 1020 is in {aisi.Database}");
+        Assert.True(all.Unreadable.Count == 0, "unreadable: " + string.Join("; ", all.Unreadable.Select(u => $"{u.Path}: {u.Reason}")));
+        return $"{all.Materials.Count} materials in {all.Databases.Count} databases ({string.Join("; ", all.Databases)}); AISI 1020 in '{aisi.Database}'";
+    });
+
+    [SkippableFact, Step(8)]
+    public Task One_configuration_weighs_63_2_g_in_AISI_1020_and_the_other_keeps_its_material() => _run.CaseAsync(8,
+        "material.set AISI 1020 on Long (active): 63.2 g, Default unchanged; 6061 Alloy on Default without activating it: 21.6 g once active", async () =>
+    {
+        await _run.RequireOnlyOwnDocumentsAsync();
+        var block = await Call<DiagScratchBlockRequest, DocumentInfo>(new DiagScratchBlockRequest { Path = New("mblock", ".SLDPRT"), XMm = 40, YMm = 20, ZMm = 10 });
+        _mblock = block.Path!;
+        await Call<ConfigurationAddRequest, ConfigurationResult>(new ConfigurationAddRequest { Document = _mblock, Name = "Long" });
+        string? defaultBefore = (await GetMaterial(_mblock)).Configurations.Single(c => c.Configuration == "Default").Material;
+        var steel = await SetMaterial(_mblock, "AISI 1020", configurations: new List<string> { "Long" });
+        Assert.Equal(new[] { "Long" }, steel.MassChecked);
+        Near(63.2, steel.MassAfterG, "Long's mass in AISI 1020");
+        var mass = await Call<ModelMassRequest, ModelMassResult>(new ModelMassRequest { Document = _mblock });
+        Near(63.2, mass.MassG, "model.mass in Long");
+        Assert.Equal("AISI 1020", mass.Material);
+        Assert.Equal(defaultBefore, (await GetMaterial(_mblock)).Configurations.Single(c => c.Configuration == "Default").Material);
+        var alloy = await SetMaterial(_mblock, "6061 Alloy", configurations: new List<string> { "Default" });
+        Assert.Empty(alloy.MassChecked);
+        var get = await GetMaterial(_mblock);
+        var dflt = get.Configurations.Single(c => c.Configuration == "Default");
+        var lng = get.Configurations.Single(c => c.Configuration == "Long");
+        Assert.Equal(("6061 Alloy", false), (dflt.Material, dflt.Active));
+        Assert.Equal(("AISI 1020", true), (lng.Material, lng.Active));
+        // Weigh Default the only way SOLIDWORKS allows: make it active, read model.mass, and make Long active again.
+        await Call<ConfigurationActivateRequest, ConfigurationResult>(new ConfigurationActivateRequest { Document = _mblock, Name = "Default" });
+        var defaultMass = await Call<ModelMassRequest, ModelMassResult>(new ModelMassRequest { Document = _mblock });
+        await Call<ConfigurationActivateRequest, ConfigurationResult>(new ConfigurationActivateRequest { Document = _mblock, Name = "Long" });
+        Near(21.6, defaultMass.MassG, "Default's mass in 6061 Alloy once active");
+        return $"Default had {defaultBefore ?? "no material"}; Long {steel.MassAfterG:0.###} g in AISI 1020 (database read back as '{lng.Database}'); " +
+               $"6061 Alloy written to Default while Long was active: {defaultMass.MassG:0.###} g once Default was active";
+    });
+
+    [SkippableFact, Step(9)]
+    public Task A_body_of_a_two_body_part_takes_its_own_material() => _run.CaseAsync(9, "material.set Copper on one body of two: 72.1 g; removing it gives the body the part's again: 71.1 g", async () =>
+    {
+        await _run.RequireOnlyOwnDocumentsAsync();
+        var two = await Call<DiagScratchBlockRequest, DocumentInfo>(new DiagScratchBlockRequest { Path = New("twobody", ".SLDPRT"), XMm = 40, YMm = 20, ZMm = 10 });
+        string path = two.Path!;
+        var sketch = await Call<SketchCreateRequest, SketchCreateResult>(new SketchCreateRequest
+        {
+            Document = path, On = "front",
+            Rectangles = new List<SketchRectangle> { new SketchRectangle { Id = "r", Corner1 = new Point2(100, 0), Corner2 = new Point2(110, 10) } },
+        });
+        await Call<FeatureExtrudeRequest, FeatureResult>(new FeatureExtrudeRequest { Document = path, Sketch = sketch.Sketch.Name, DepthMm = 10, Merge = false });
+        var steel = await SetMaterial(path, "AISI 1020");
+        Near(71.1, steel.MassAfterG, "both bodies in AISI 1020");
+        var bodies = (await GetMaterial(path)).Configurations.Single(c => c.Active).Bodies;
+        Assert.Equal(2, bodies.Count);
+        string cube = bodies.Single(b => Math.Abs(b.VolumeMm3 - 1000) < 1e-3).Body;
+        var copper = await SetMaterial(path, "Copper", database: "solidworks materials", bodies: new List<string> { cube });
+        Near(72.1, copper.MassAfterG, "an AISI 1020 block and a Copper cube");
+        var own = copper.Configurations.Single(c => c.Active).Bodies.Single(b => b.Body == cube);
+        Assert.Equal(("Copper", true), (own.Material, own.Own));
+        var cleared = await SetMaterial(path, "", bodies: new List<string> { cube });
+        Near(71.1, cleared.MassAfterG, "both bodies in AISI 1020 again");
+        Assert.False(cleared.Configurations.Single(c => c.Active).Bodies.Single(b => b.Body == cube).Own);
+        return $"bodies {string.Join(", ", bodies.Select(b => $"{b.Body} {b.VolumeMm3:0} mm³"))}; {cube} in Copper: {copper.MassAfterG:0.###} g; cleared: {cleared.MassAfterG:0.###} g";
+    });
+
+    [SkippableFact, Step(10)]
+    public Task An_unknown_material_and_an_assembly_are_refused() => _run.CaseAsync(10, "material.set 'AISI 102' refused with the nearest names, nothing written; an assembly refused naming its part file", async () =>
+    {
+        Skip.If(_mblock == null, "case 8 made no block");
+        var unknown = await Refused(() => SetMaterial(_mblock!, "AISI 102"));
+        Assert.Equal(ErrorCode.InvalidArgument, unknown.Code);
+        Assert.Contains("AISI 1020", unknown.Message);
+        Assert.Equal("AISI 1020", (await GetMaterial(_mblock!)).Configurations.Single(c => c.Configuration == "Long").Material);
+        await _run.RequireOnlyOwnDocumentsAsync();
+        var made = await Call<DocumentNewRequest, DocumentNewResult>(new DocumentNewRequest { Type = DocumentType.Assembly, Path = New("mstand", ".SLDASM") });
+        string asm = made.Document.Path!;
+        await Call<AssemblyInsertRequest, AssemblyInsertResult>(new AssemblyInsertRequest { Document = asm, Path = _mblock! });
+        var refused = await Refused(() => SetMaterial(asm, "AISI 1020"));
+        Assert.Equal(ErrorCode.WrongDocumentType, refused.Code);
+        Assert.Contains(Path.GetFileName(_mblock!), refused.Message);
+        return $"unknown: {unknown.Message}; assembly: {refused.Message}";
+    });
+
+    [SkippableFact, Step(11)]
+    public Task A_mass_property_follows_the_material() => _run.CaseAsync(11, "\"SW-Mass@mblock.SLDPRT\" resolves to 63.20 in AISI 1020 and to 21.60 once 1060 Alloy is set", async () =>
+    {
+        Skip.If(_mblock == null, "case 8 made no block");
+        string name = Path.GetFileName(_mblock!);
+        var r = await Set(_mblock!, null, ("Weight", $"\"SW-Mass@{name}\"", CustomPropertyType.Text));
+        string steel = r.Scope.Properties.Single(p => p.Name == "Weight").Resolved;
+        Assert.Equal(63.2, Grams(steel), 2);
+        await SetMaterial(_mblock!, "1060 Alloy", configurations: new List<string> { "Long" });
+        string alloy = (await List(_mblock!)).Scopes[0].Properties.Single(p => p.Name == "Weight").Resolved;
+        Assert.Equal(21.6, Grams(alloy), 2);
+        return $"Weight '{steel}' in AISI 1020, '{alloy}' in 1060 Alloy";
     });
 
     [SkippableFact, Step(100)]
