@@ -18,7 +18,7 @@ namespace SwAgent.AddIn.Tests;
 public class ApiCallGuardSweepTests
 {
     static readonly Regex Suspect = new Regex(
-        "Close|Quit|Exit|Reload|Replace|Macro|Journal|Callback|CallBack|AddIn|Addin|Batch|ReleaseLock|ReadOnly|^Run|Shutdown|Kill",
+        "Close|Quit|Exit|Reload|Replace|Macro|Journal|Callback|CallBack|AddIn|Addin|Batch|ReleaseLock|ReadOnly|^Run|Shutdown|Kill|3DExperience|PLM",
         RegexOptions.CultureInvariant);
 
     static string[] SuspectMembers() =>

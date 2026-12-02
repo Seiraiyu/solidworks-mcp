@@ -186,6 +186,33 @@ sealed class FakeSolidWorks : ISolidWorksApplication
 
     public System.Collections.Generic.IReadOnlyList<string> MaterialDatabases() => MaterialDatabasePaths;
 
+    /// <summary>What ReadPlatformState answers.</summary>
+    public PlatformState Platform { get; set; } = PlatformState.None;
+
+    public PlatformState ReadPlatformState() => Platform;
+
+    /// <summary>What PlatformAddInObject answers: null (not loaded) unless a test sets a FakePlatform.</summary>
+    public object? PlatformObject { get; set; }
+
+    public object? PlatformAddInObject() => PlatformObject;
+
+    /// <summary>The platform items OpenByPlmId can open, by PLM id.</summary>
+    public System.Collections.Generic.Dictionary<string, FakeDocument> PlatformItems { get; } =
+        new System.Collections.Generic.Dictionary<string, FakeDocument>(System.StringComparer.OrdinalIgnoreCase);
+
+    public System.Collections.Generic.List<(string PlmId, bool ReadOnly)> OpenedByPlmId { get; } = new System.Collections.Generic.List<(string, bool)>();
+
+    public OpenOutcome OpenByPlmId(string plmId, bool readOnly)
+    {
+        OpenedByPlmId.Add((plmId, readOnly));
+        if (!PlatformItems.TryGetValue(plmId, out var doc)) return new OpenOutcome(null, (int)swFileLoadError_e.swFileNotFoundError, 0);
+        doc.ReadOnly = readOnly;
+        doc.Document.Visible = true;
+        Track(doc);
+        CurrentDoc = doc;
+        return new OpenOutcome(doc, 0, 0);
+    }
+
     public FakeDocument Track(FakeDocument doc)
     {
         if (!Docs.Contains(doc)) Docs.Add(doc);
@@ -210,6 +237,17 @@ public class SolidWorksApplicationTests
     public void Maps_SOLIDWORKS_document_types(int swType, DocumentType expected)
     {
         Assert.Equal(expected, SolidWorksApplication.MapType(swType));
+    }
+
+    [Theory]
+    [InlineData((int)sw3DExperienceModelType_e.sw3DExperienceModelType_Standard, PlatformModelType.Standard)]
+    [InlineData((int)sw3DExperienceModelType_e.sw3DExperienceModelType_PartSupply, PlatformModelType.PartSupply)]
+    [InlineData((int)sw3DExperienceModelType_e.sw3DExperienceModelType_3DExperience, PlatformModelType.ThreeDExperience)]
+    [InlineData((int)sw3DExperienceModelType_e.sw3DExperienceModelType_xCad, PlatformModelType.Xcad)]
+    [InlineData(-1, PlatformModelType.Unknown)]
+    public void Maps_platform_model_types(int swType, PlatformModelType expected)
+    {
+        Assert.Equal(expected, SolidWorksApplication.MapModelType(swType));
     }
 
     [Fact]

@@ -1,0 +1,110 @@
+{
+  "type": "object",
+  "description": "What the probe measured.",
+  "properties": {
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "One measurement.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What was measured."
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "True when it ran without an error."
+          },
+          "value": {
+            "type": "string",
+            "description": "What it gave, as text (cut at 4000 characters)."
+          },
+          "error": {
+            "type": "string",
+            "description": "The error, starting with its code or exception type."
+          },
+          "ms": {
+            "type": "integer",
+            "description": "How long it took."
+          }
+        },
+        "required": [
+          "name",
+          "ok",
+          "ms"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Each step in the order it ran."
+    },
+    "opened": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The document's title as SOLIDWORKS shows it."
+        },
+        "path": {
+          "type": "string",
+          "description": "The full path, absent while the document has never been saved."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "part",
+            "assembly",
+            "drawing"
+          ],
+          "description": "Part, assembly or drawing."
+        },
+        "dirty": {
+          "type": "boolean",
+          "description": "True when the document has unsaved changes."
+        },
+        "visible": {
+          "type": "boolean",
+          "description": "False for a document SOLIDWORKS loaded only because an open assembly uses it: it has no window of its own."
+        },
+        "platform": {
+          "type": "object",
+          "properties": {
+            "plm_id": {
+              "type": "string",
+              "description": "Its PLM id (physical id) on the platform."
+            },
+            "model_type": {
+              "type": "string",
+              "enum": [
+                "standard",
+                "part_supply",
+                "three_d_experience",
+                "xcad",
+                "unknown"
+              ],
+              "description": "What SOLIDWORKS says it is: standard, part_supply, three_d_experience, xcad, or unknown."
+            }
+          },
+          "required": [
+            "plm_id",
+            "model_type"
+          ],
+          "additionalProperties": false,
+          "description": "Where the document lives on the 3DEXPERIENCE platform; absent for a local document. swmcp never saves a platform document."
+        }
+      },
+      "required": [
+        "title",
+        "type",
+        "dirty",
+        "visible"
+      ],
+      "additionalProperties": false,
+      "description": "The fixture part, opened read-only by its PLM id; absent when it did not open."
+    }
+  },
+  "required": [
+    "steps"
+  ],
+  "additionalProperties": false
+}

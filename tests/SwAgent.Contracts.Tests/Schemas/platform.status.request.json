@@ -1,0 +1,6 @@
+{
+  "type": "object",
+  "description": "Whether SOLIDWORKS is signed in to the 3DEXPERIENCE platform, its tenant and work folder, and which of the platform calls swmcp uses are available now. swmcp reads and exports from the platform; it never saves, uploads or deletes anything there.",
+  "properties": {},
+  "additionalProperties": false
+}

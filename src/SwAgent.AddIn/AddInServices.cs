@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using SwAgent.AddIn.Core;
 
 namespace SwAgent.AddIn;
@@ -15,8 +16,28 @@ public sealed class AddInServices
         References = new ReferenceService(Runtime.Renames);
         ShowBox = box => DiagBoxes.Show(Runtime.MainWindow, box);
         CancelMissingReferencesPrompt = path => MissingReferencesPrompt.WaitAndCancel(Runtime.Dialogs, path, Runtime.UtcNow);
+        Platform = () =>
+        {
+            if (_platform != null) return _platform;
+            var bound = PlatformApi.Bind(SolidWorks.PlatformAddInObject,
+                () => PlatformApi.FindAssembly(AppDomain.CurrentDomain.GetAssemblies(), PlatformAddInPath(), Assembly.LoadFrom),
+                Runtime.Log);
+            Runtime.PlatformApiVersion = bound.ApiVersion;
+            return _platform = bound;
+        };
         SolidWorksMinimised = () => WindowState.Minimised(Runtime.MainWindow);
     }
+
+    PlatformApi? _platform;
+
+    /// <summary>
+    /// The PLM Services add-in's API (design 1124), bound on first use on the UI thread and kept for the add-in's load;
+    /// platform_unavailable when it cannot be bound, and tried again on the next call. Replaced by tests.
+    /// </summary>
+    public Func<PlatformApi> Platform { get; set; }
+
+    /// <summary>The PLM Services add-in's DLL from its COM registration, or null. Replaced by tests.</summary>
+    public Func<string?> PlatformAddInPath { get; set; } = () => PlatformApi.AddInPath(Microsoft.Win32.Registry.ClassesRoot);
 
     /// <summary>True while SOLIDWORKS' main window is minimised, when it draws nothing (document.screenshot refuses then); replaced by tests.</summary>
     public Func<bool> SolidWorksMinimised { get; set; }

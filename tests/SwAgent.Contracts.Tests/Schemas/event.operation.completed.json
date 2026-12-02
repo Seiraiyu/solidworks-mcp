@@ -36,7 +36,9 @@
             "api_error",
             "sw_starting",
             "sw_unsupported_version",
-            "elevation_mismatch"
+            "elevation_mismatch",
+            "platform_unavailable",
+            "platform_document"
           ],
           "description": "Stable error code; branch on this."
         },

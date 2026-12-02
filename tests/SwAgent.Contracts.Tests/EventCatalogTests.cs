@@ -20,7 +20,7 @@ public class EventCatalogTests
             {
                 "dialog.answered", "dialog.closed", "dialog.opened",
                 "document.activated", "document.closed", "document.opened", "document.rebuilt", "document.saved",
-                "documents.changed", "operation.completed", "selection.changed", "session.closing",
+                "documents.changed", "operation.completed", "operation.progress", "selection.changed", "session.closing",
             },
             EventCatalog.All.Select(e => e.Kind).ToArray());
         Assert.Equal(typeof(DocumentEvent), EventCatalog.Find("document.saved")!.DataType);

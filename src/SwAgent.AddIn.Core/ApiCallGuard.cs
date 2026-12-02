@@ -73,6 +73,12 @@ public static class ApiCallGuard
     /// <summary>An add-in's own start and stop (ISwAddin), refused on any object: calling them ends a session.</summary>
     public static readonly IReadOnlyList<string> EndsSession = new[] { "ConnectToSW", "DisconnectFromSW" };
 
+    /// <summary>
+    /// Members refused on any object because they write to the 3DEXPERIENCE platform or prepare a document for it
+    /// (design 1124: swmcp never writes to the platform). ShowBatchSaveTo3DExperienceDlg is already refused as running code.
+    /// </summary>
+    public static readonly IReadOnlyList<string> WritesPlatform = new[] { "SaveTo3DExperience", "Make3DExperienceCompatible", "Set3DExperienceType" };
+
     /// <summary>The most segments a member path may have.</summary>
     public const int MaxSegments = 16;
 
@@ -115,6 +121,8 @@ public static class ApiCallGuard
         if (running != null) throw Refusal(running, "runs_code", member);
         string? ending = EndsSession.FirstOrDefault(r => string.Equals(r, segment, StringComparison.OrdinalIgnoreCase));
         if (ending != null) throw Refusal(ending, "ends_session", member);
+        string? platform = WritesPlatform.FirstOrDefault(r => string.Equals(r, segment, StringComparison.OrdinalIgnoreCase));
+        if (platform != null) throw Refusal(platform, "writes_platform", member);
         string? replacing = ClosesOrReplaces.FirstOrDefault(r => string.Equals(r, segment, StringComparison.OrdinalIgnoreCase));
         if (replacing == null && segment.IndexOf("reload", StringComparison.OrdinalIgnoreCase) >= 0) replacing = spelling ?? segment;
         if (replacing != null) throw Refusal(replacing, "closes_document", member);
@@ -131,6 +139,17 @@ public static class ApiCallGuard
         foreach (var s in segments) Check(s, ApiObjectKind.Other, null, member);
     }
 
+    /// <summary>
+    /// Throws invalid_argument (reason writes_platform) when <paramref name="segment"/> starts with Save and the object it
+    /// is called on is a document, or a document's extension, that lives on the 3DEXPERIENCE platform.
+    /// <paramref name="onPlatform"/> is asked only for a Save member.
+    /// </summary>
+    public static void CheckPlatform(string segment, Func<bool> onPlatform, string? spelling, string member)
+    {
+        if (!segment.StartsWith("save", StringComparison.OrdinalIgnoreCase) || !onPlatform()) return;
+        throw Refusal(spelling ?? segment, "writes_platform", member);
+    }
+
     static string ReasonOf(string listed) => listed switch
     {
         "ExitApp" => "ends_session",
@@ -144,6 +163,7 @@ public static class ApiCallGuard
         {
             "ends_session" => $"{name} ends SOLIDWORKS or an add-in's session, which this project never does",
             "runs_code" => $"{name} runs code inside SOLIDWORKS (a macro, a command or an add-in), which the escape hatch never does",
+            "writes_platform" => $"{name} would write to the 3DEXPERIENCE platform or prepare a document for it, which swmcp never does; platform.export keeps a local copy",
             _ => (on == null ? $"{name} closes, reloads or replaces a document" : $"{name} is a Close or Quit member of {(on == ApiObjectKind.App ? "ISldWorks" : "IModelDoc2")}") +
                  ", which the escape hatch never calls: close a document only with document.close, which refuses one with unsaved changes unless discard, and one the agent did not open or create unless users_document",
         };

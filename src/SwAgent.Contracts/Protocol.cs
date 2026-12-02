@@ -23,7 +23,8 @@ public static class Protocol
     /// 19: custom properties: property.list, property.set, property.delete; drawing.properties deprecated.
     /// 20: materials: material.list, material.get, material.set.
     /// 21: screenshots: document.screenshot.
-    public const int Version = 21;
+    /// 22: 3DEXPERIENCE: DocumentInfo.platform, platform.status, diag.platform_probe, the operation.progress event; platform_unavailable and platform_document.
+    public const int Version = 22;
 
     public const string PipeNamePrefix = "solidworks-mcp-";
 

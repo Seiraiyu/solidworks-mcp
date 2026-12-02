@@ -20,5 +20,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\SwAgent.AddIn\SwAgent.AddIn.csproj" />
+    <ProjectReference Include="..\EnoSwApiItf.Stub\EnoSwApiItf.Stub.csproj" />
   </ItemGroup>
 </Project>

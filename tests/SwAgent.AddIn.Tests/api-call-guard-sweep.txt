@@ -126,3 +126,19 @@ remove_FileReloadCancelNotify	refused
 remove_FileReloadNotify	refused
 remove_FileReloadPreNotify	refused
 remove_JournalWriteNotify	allowed: an event accessor; api.call cannot pass a handler
+# 3DEXPERIENCE members (design 1124, stage 8): reads are allowed; writes to the platform are refused.
+AddPLMComponent	allowed: inserts a platform item as a component in the session, a read from the platform; nothing is written there
+Get3DExperienceModelType	allowed: reads what kind of platform model a document is
+Get3DExperienceState	allowed: reads whether SOLIDWORKS has a 3DEXPERIENCE session
+Get3DExperienceType	allowed: reads a configuration's platform type
+GetFilePLMID	allowed: reads a file's PLM id
+GetPLMID	allowed: reads a document's or a component's PLM id
+GetSaveTo3DExperienceOptions	allowed: returns an options object; SaveTo3DExperience, which would use it, is refused
+Make3DExperienceCompatible	refused
+On3DExperienceStateChangeNotify	allowed: the event SOLIDWORKS raises when the platform state changes; calling it writes nothing
+PLMID	allowed: the PLM id of an open specification; nothing is written to the platform
+PLMObjectSpecification	allowed: the PLM part of an open specification
+SaveTo3DExperience	refused
+Set3DExperienceType	refused
+add_On3DExperienceStateChangeNotify	allowed: subscribes to an event; nothing is written
+remove_On3DExperienceStateChangeNotify	allowed: subscribes to an event; nothing is written

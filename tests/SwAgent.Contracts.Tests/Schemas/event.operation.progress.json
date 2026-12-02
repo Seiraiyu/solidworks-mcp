@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "description": "A long operation's progress, as SOLIDWORKS or the 3DEXPERIENCE add-in reports it.",
+  "properties": {
+    "method": {
+      "type": "string",
+      "description": "The operation."
+    },
+    "actual": {
+      "type": "integer",
+      "description": "Steps done, as last reported."
+    },
+    "total": {
+      "type": "integer",
+      "description": "Steps in all, as last reported."
+    }
+  },
+  "required": [
+    "method",
+    "actual",
+    "total"
+  ],
+  "additionalProperties": false
+}
