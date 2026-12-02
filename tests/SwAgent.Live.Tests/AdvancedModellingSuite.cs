@@ -20,7 +20,7 @@ public sealed class AdvancedModellingSuiteRun : LiveRun
 
 /// <summary>
 /// The advanced-modelling live suite (design 1135, Testing; plan 11.A covers bodies, cases 1 to 12 without 8 (body.split, deferred), and the closing case
-/// 100; plan 11.B 3D sketches, converts and offsets, cases 13 to 18; plans 11.C to 11.F add their cases between them). Every case drives seiraiyu2's SOLIDWORKS through
+/// 100; plan 11.B 3D sketches, converts and offsets, cases 13 to 19; plans 11.C to 11.F add their cases between them). Every case drives seiraiyu2's SOLIDWORKS through
 /// SwAgent.Client exactly as swmcp serve does, in [Step] order, and checks values exactly. Its part has two 20 mm cubes
 /// overlapping by 10 mm: A from x 0 to 20 (the scratch block), B from x 10 to 30. Every change a case makes is deleted
 /// again before the next, so each starts from the two cubes. Skipped unless SWMCP_LIVE=1.
@@ -422,6 +422,23 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
         var read = await Call<SketchReadRequest, SketchReadResult>(new SketchReadRequest { Document = _block, Sketch = "box_edges" });
         Assert.Equal(12, read.Segments.Count);
         return $"refused: {flat.Message} | {offset.Message} | {horizontal.Message}";
+    });
+
+    [SkippableFact, Step(19)]
+    public Task Another_sketchs_line_converted_is_as_long() => _run.CaseAsync(19, "a convert of another sketch's line (outline's first segment) into a new sketch on front: as long as it", async () =>
+    {
+        Skip.If(_block == null, "case 13 made no part");
+        var outline = await Call<SketchReadRequest, SketchReadResult>(new SketchReadRequest { Document = _block, Sketch = "outline" });
+        var source = outline.Segments.First(s => s.Kind == SketchSegmentKind.Line && !s.Construction);
+        var made = await Call<SketchCreateRequest, SketchCreateResult>(new SketchCreateRequest
+        {
+            Document = _block, On = "front", Name = "copied",
+            Converts = new List<SketchConvert> { new SketchConvert { Id = "c", Entities = new List<string> { source.Reference! } } },
+        });
+        Assert.Single(made.Ids.Single().References);
+        Assert.Contains(made.Checks!, c => c.StartsWith(FormattableString.Invariant($"c: 1 segments, {source.LengthMm:0.######} mm")));
+        var read = await Call<SketchReadRequest, SketchReadResult>(new SketchReadRequest { Document = _block, Sketch = "copied" });
+        return $"{source.Name} ({source.LengthMm:0.###} mm) -> {string.Join("; ", made.Checks!)}; relations {string.Join(", ", read.Relations.Select(r => r.Type))}";
     });
 
     [SkippableFact, Step(100)]
