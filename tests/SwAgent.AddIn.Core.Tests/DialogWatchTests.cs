@@ -301,4 +301,89 @@ public class DialogWatchTests
         watch.Respond(new DialogRespondRequest { Dialog = watch.Current.Id, Button = "close", WaitMs = 0 }, T0.AddSeconds(10));
         Assert.Equal(new[] { "close" }, windows.Actions.ToArray());
     }
+
+    /// <summary>SOLIDWORKS' own progress window during LoadFile4, as the 10.B live run met it (2027 SP0).</summary>
+    static NativeDialog OpenProgress(long hwnd) =>
+        new NativeDialog(new IntPtr(hwnd), "Open Progress...", new[] { "Reading model:", "block-export.step" },
+            new[] { new NativeButton(new IntPtr(hwnd * 10), 2, "Cancel") });
+
+    [Fact]
+    public void A_progress_window_during_a_running_request_does_not_answer_it_dialog_open()
+    {
+        var (watch, windows, events, ledger) = Make();
+        var reply = new CapturingReply();
+        var entry = Running(ledger, 8, reply);
+        var progress = OpenProgress(950);
+        windows.Show(progress);
+        watch.Tick();
+
+        Assert.Empty(reply.Lines);
+        Assert.False(entry.IsAnswered);
+        Assert.Empty(windows.Actions);
+        Assert.Equal("Open Progress...", watch.Current!.Title);
+        windows.Hide(progress);
+        watch.Tick();
+        Assert.Null(watch.Current);
+        Assert.Equal(new[] { "dialog.opened", "dialog.closed" }, Dialogs.Kinds(events));
+        Assert.Empty(reply.Lines);
+    }
+
+    [Fact]
+    public void A_hung_progress_window_still_ends_at_the_requests_deadline()
+    {
+        var (watch, windows, _, ledger) = Make();
+        var reply = new CapturingReply();
+        ledger.Enqueue(Requests.Echo(9, "import", deadlineMs: 1000), T0, reply);
+        ledger.TryStart(T0, out var entry, out _);
+        windows.Show(OpenProgress(951));
+        watch.Tick();
+        Assert.Empty(reply.Lines);
+
+        new Watchdog(ledger, new MemoryLog(), () => T0.AddMilliseconds(1500)).Tick();
+        Assert.Equal(ErrorCode.Timeout, reply.Next().Error!.Code);
+        Assert.Equal("timeout", entry!.AnsweredAs);
+    }
+
+    [Theory]
+    [InlineData("Open Progress...", new[] { "Yes", "No" })]
+    [InlineData("Open Progress...", new[] { "OK", "Cancel" })]
+    [InlineData("SOLIDWORKS", new[] { "Cancel" })]
+    public void A_window_that_asks_something_still_answers_dialog_open(string title, string[] buttons)
+    {
+        var (watch, windows, _, ledger) = Make();
+        var reply = new CapturingReply();
+        Running(ledger, 10, reply);
+        windows.Show(Dialogs.Box(952, title, buttons));
+        watch.Tick();
+        Assert.Equal(ErrorCode.DialogOpen, reply.Next().Error!.Code);
+    }
+
+    [Fact]
+    public void A_prompt_after_a_progress_window_still_answers_dialog_open()
+    {
+        var (watch, windows, _, ledger) = Make();
+        var reply = new CapturingReply();
+        Running(ledger, 11, reply);
+        var progress = OpenProgress(953);
+        windows.Show(progress);
+        watch.Tick();
+        windows.Hide(progress);
+        windows.Show(Dialogs.Box(954, "SOLIDWORKS", "&Yes", "&No"));
+        watch.Tick();
+        Assert.Equal(ErrorCode.DialogOpen, reply.Next().Error!.Code);
+    }
+
+    [Theory]
+    [InlineData("Open Progress...", true)]
+    [InlineData("Save Progress", true)]
+    [InlineData("progress", true)]
+    [InlineData("Progressive Die", false)]
+    [InlineData("SOLIDWORKS", false)]
+    public void A_progress_window_is_named_progress_and_offers_only_Cancel(string title, bool progress)
+    {
+        var cancelOnly = OpenProgress(955);
+        Assert.Equal(progress, DialogGuards.IsProgress(new NativeDialog(cancelOnly.Hwnd, title, cancelOnly.Text, cancelOnly.Buttons)));
+        Assert.False(DialogGuards.IsProgress(Dialogs.Box(956, title, "OK")));
+        Assert.False(DialogGuards.IsProgress(Dialogs.Box(957, title, "Cancel", "Retry")));
+    }
 }
