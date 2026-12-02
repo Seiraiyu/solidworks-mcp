@@ -515,4 +515,22 @@ Remove-Item env:SWMCP_LIVE
 
 Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-model-data-suite\report.md`.
 
+#### Platform suite
+
+`PlatformSuite` checks swmcp's 3DEXPERIENCE support against the owner's tenant. It checks that SOLIDWORKS is online to the platform (`sw_platform_status`), and that a local part has no platform identity and still saves. It runs `diag.platform_probe` on a fixture: every capability of the PLM Services add-in's API, each read, an open by PLM id (read-only), an export of the fixture part and assembly, and a bookmark download, once to the end and once stopped at the first step. On the platform part the probe opened, `document.save`, `document.save_as` and the escape hatch's saves must all be refused. It never writes to the platform.
+
+It needs SOLIDWORKS signed in to 3DEXPERIENCE, and a fixture the owner makes by hand: a bookmark `swmcp-suite` holding `swmcp-part`, `swmcp-pin` (two revisions, one released), `swmcp-assembly` of both, and `swmcp-drawing` of the assembly. The fixture's ids go in `%LOCALAPPDATA%\solidworks-mcp\platform-fixture.json`, which is never committed:
+
+```json
+{ "part": "<PLM id>", "assembly": "<PLM id>", "bookmark": "<bookmark id>" }
+```
+
+```powershell
+$env:SWMCP_LIVE = "1"
+dotnet test tests/SwAgent.Live.Tests -c Release --filter "FullyQualifiedName~SwAgent.Live.Tests.PlatformSuite"
+Remove-Item env:SWMCP_LIVE
+```
+
+Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-platform-suite\report.md`. It gives the probe's results by shape, with ids, tenant and addresses replaced. The probe's raw result, `platform-probe.raw.json` beside it, holds the tenant's data. It stays on the machine and is never attached to a pull request.
+
 The canary, `Canary`, checks that a sketch call made through COM from outside SOLIDWORKS still crashes it. It is expected to crash SOLIDWORKS. It crashed SOLIDWORKS 2027 SP0 as it did 2026 SP4 (7.C). It never runs by default: it needs `SWMCP_CANARY=1` as well, and is run on its own with `--filter "FullyQualifiedName~Canary"`, after a SOLIDWORKS update.

@@ -1,0 +1,247 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using SwAgent.Client;
+using SwAgent.Contracts;
+using SwAgent.Contracts.Serialization;
+using Xunit;
+
+namespace SwAgent.Live.Tests;
+
+/// <summary>The fixture's ids, from %LOCALAPPDATA%\solidworks-mcp\platform-fixture.json: the owner's data, never committed.</summary>
+public sealed class PlatformFixture
+{
+    public static string FilePath =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "solidworks-mcp", "platform-fixture.json");
+
+    public string Part { get; set; } = "";
+    public string? Assembly { get; set; }
+    public string? Bookmark { get; set; }
+
+    public static PlatformFixture? Read() =>
+        File.Exists(FilePath)
+            ? JsonSerializer.Deserialize<PlatformFixture>(File.ReadAllText(FilePath), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            : null;
+}
+
+/// <summary>Keeps the owner's data (ids, tenant, addresses) out of what the suite reports.</summary>
+public static class Redact
+{
+    public static string Text(string? value, IEnumerable<(string Secret, string Label)> secrets)
+    {
+        if (value == null) return "null";
+        foreach (var (secret, label) in secrets.Where(s => !string.IsNullOrEmpty(s.Secret)).OrderByDescending(s => s.Secret.Length))
+            value = value.Replace(secret, label);
+        return value;
+    }
+
+    /// <summary>What a value looks like without its content: a JSON object's keys, a JSON array's length and first item's keys, or a text's length.</summary>
+    public static string Shape(string? value)
+    {
+        if (value == null) return "null";
+        string t = value.Trim();
+        if (t.StartsWith("{", StringComparison.Ordinal) || t.StartsWith("[", StringComparison.Ordinal))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(t);
+                var root = doc.RootElement;
+                if (root.ValueKind == JsonValueKind.Object) return "JSON object {" + string.Join(", ", root.EnumerateObject().Select(p => p.Name)) + "}";
+                int n = root.GetArrayLength();
+                string first = n > 0 && root[0].ValueKind == JsonValueKind.Object ? " {" + string.Join(", ", root[0].EnumerateObject().Select(p => p.Name)) + "}" : "";
+                return $"JSON array of {n}{first}";
+            }
+            catch (JsonException)
+            {
+            }
+        }
+        return $"text, {value.Length} chars";
+    }
+}
+
+/// <summary>The platform suite's run: its own id (…-platform-suite), directory, scratch directory and report, and what one case leaves for the next.</summary>
+public sealed class PlatformSuiteRun : LiveRun
+{
+    public PlatformSuiteRun()
+        : base("platform-suite")
+    {
+    }
+
+    public PlatformFixture? Fixture { get; set; }
+    public PlatformStatusResult? Status { get; set; }
+    public DiagPlatformProbeResult? Probe { get; set; }
+}
+
+/// <summary>
+/// The platform live suite (design 1124, plan 8.A): SOLIDWORKS' 3DEXPERIENCE state, a local part with no platform
+/// identity, diag.platform_probe on the owner's fixture, and the guards on the platform part it opened. Never writes to
+/// the platform. The report holds only shapes and redacted text; the probe's raw result stays in the run's directory as
+/// platform-probe.raw.json and is never attached anywhere. Skipped unless SWMCP_LIVE=1.
+/// </summary>
+[TestCaseOrderer(StepOrderer.TypeName, StepOrderer.AssemblyName)]
+public sealed class PlatformSuite : IClassFixture<PlatformSuiteRun>
+{
+    /// <summary>Probe steps whose text is swmcp's own (with ids redacted); every other step is reported by shape only.</summary>
+    static readonly string[] OwnText =
+    {
+        "state", "addin_object", "addin_path", "bind", "connection", "tenant", "revision", "maturity", "open_by_plm_id",
+        "phid_for_file", "file_status", "session_status", "export_part", "export_assembly", "check_before_download",
+        "bookmark_download", "bookmark_download_cancelled",
+    };
+
+    readonly PlatformSuiteRun _run;
+
+    public PlatformSuite(PlatformSuiteRun run)
+    {
+        _run = run;
+    }
+
+    Supervisor Sw => _run.Supervisor;
+
+    Task<TResult> Call<TRequest, TResult>(TRequest request)
+        where TRequest : class
+        where TResult : class =>
+        Sw.CallAsync<TRequest, TResult>(request, TimeSpan.FromMinutes(10));
+
+    static async Task<SwAgentException> Refused(Func<Task> call) => await Assert.ThrowsAsync<SwAgentException>(call);
+
+    IEnumerable<(string, string)> Secrets()
+    {
+        var f = _run.Fixture;
+        var s = _run.Status;
+        return new[]
+        {
+            (f?.Part ?? "", "<part id>"), (f?.Assembly ?? "", "<assembly id>"), (f?.Bookmark ?? "", "<bookmark id>"),
+            (s?.Tenant ?? "", "<tenant>"), (s?.PlatformUrl ?? "", "<platform url>"), (s?.WorkFolder ?? "", "<work folder>"),
+        };
+    }
+
+    [SkippableFact, Step(1)]
+    public Task SOLIDWORKS_is_ready_with_the_fixture_named() => _run.CaseAsync(1, "SOLIDWORKS ready, diagnostics on, the fixture file there", async () =>
+    {
+        var fixture = PlatformFixture.Read()
+            ?? throw _run.Stop($"no fixture file at {PlatformFixture.FilePath}; it names the swmcp-suite fixture's ids (plan 8.A, Task 14)");
+        if (fixture.Part.Length == 0) throw _run.Stop($"{PlatformFixture.FilePath} names no part");
+        _run.Fixture = fixture;
+        await _run.PrepareSolidWorksAsync();
+        var clock = Stopwatch.StartNew();
+        SessionStatusResult status;
+        while (true)
+        {
+            try
+            {
+                status = await Sw.CallAsync<SessionStatusRequest, SessionStatusResult>(new SessionStatusRequest(), TimeSpan.FromSeconds(60));
+                break;
+            }
+            catch (SwAgentException e) when ((e.Code == ErrorCode.SwStarting || e.Code == ErrorCode.Busy) && clock.Elapsed < TimeSpan.FromMinutes(5))
+            {
+                await Task.Delay(2000);
+            }
+        }
+        await _run.RequireOnlyOwnDocumentsAsync();
+        try
+        {
+            await Call<DiagSleepRequest, DiagSleepResult>(new DiagSleepRequest { Ms = 1 });
+        }
+        catch (SwAgentException e) when (e.Code == ErrorCode.InvalidArgument)
+        {
+            throw _run.Stop("diagnostic operations are off in this add-in load; rerun: " + e.Message);
+        }
+        _run.SwRevision = status.SwRevision;
+        _run.AddinVersion = status.AddinVersion;
+        Assert.Equal(Protocol.Version, status.ProtocolVersion);
+        return $"SOLIDWORKS {status.SwRevision}, add-in {status.AddinVersion}, protocol {status.ProtocolVersion}; fixture names a part" +
+               (fixture.Assembly == null ? "" : ", an assembly") + (fixture.Bookmark == null ? "" : ", a bookmark");
+    });
+
+    [SkippableFact, Step(2)]
+    public Task SOLIDWORKS_is_online_to_the_platform() => _run.CaseAsync(2, "platform.status: online, connection and capabilities", async () =>
+    {
+        var status = await Call<PlatformStatusRequest, PlatformStatusResult>(new PlatformStatusRequest());
+        _run.Status = status;
+        if (status.State != PlatformState.Online)
+            throw _run.Stop($"SOLIDWORKS is {WireNames.ForEnum(status.State)}, not online to 3DEXPERIENCE: signing in is the owner's; tell the coxswain");
+        var missing = status.Capabilities.Where(c => !c.Available).Select(c => c.Name).ToList();
+        return $"online; connection {(status.Connection == null ? "unknown" : WireNames.ForEnum(status.Connection.Value))}; tenant {(status.Tenant == null ? "unknown" : "set")}; " +
+               $"{status.Api ?? "API not bound"}; add-in {status.AddinVersion ?? "unknown"}; capabilities available {status.Capabilities.Count - missing.Count}/{status.Capabilities.Count}" +
+               (missing.Count == 0 ? "" : " (missing: " + string.Join(", ", missing) + ")") +
+               (status.Unavailable == null ? "" : "; unavailable: " + Redact.Text(status.Unavailable, Secrets()));
+    });
+
+    [SkippableFact, Step(3)]
+    public Task A_local_part_has_no_platform_identity_and_still_saves() => _run.CaseAsync(3, "a local part: no DocumentInfo.platform, document.save works", async () =>
+    {
+        await _run.RequireOnlyOwnDocumentsAsync();
+        string path = _run.Guard.NewScratchPath("local-part");
+        _run.Guard.Created(path);
+        var part = await Call<DiagScratchPartRequest, DocumentInfo>(new DiagScratchPartRequest { Path = path });
+        Assert.Null(part.Platform);
+        Assert.True(part.Dirty);
+        var saved = await Call<DocumentSaveRequest, DocumentSaveResult>(new DocumentSaveRequest { Document = path });
+        Assert.Null(saved.Document.Platform);
+        await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = path });
+        return $"local part has no platform identity; document.save wrote {saved.Bytes} bytes";
+    });
+
+    [SkippableFact, Step(4)]
+    public Task The_probe_measures_the_PLM_add_ins_API() => _run.CaseAsync(4, "diag.platform_probe on the fixture", async () =>
+    {
+        var fixture = _run.Fixture ?? throw _run.Stop("case 1 read no fixture");
+        await _run.RequireOnlyOwnDocumentsAsync();
+        var probe = await Call<DiagPlatformProbeRequest, DiagPlatformProbeResult>(new DiagPlatformProbeRequest
+        {
+            PartPlmId = fixture.Part,
+            AssemblyPlmId = fixture.Assembly,
+            BookmarkId = fixture.Bookmark,
+            Target = Path.Combine(_run.Guard.ScratchDirectory, "probe"),
+        });
+        _run.Probe = probe;
+        File.WriteAllText(Path.Combine(_run.Directory, "platform-probe.raw.json"), JsonCodec.Serialize(probe));
+        if (probe.Opened?.Path is string opened) _run.Guard.Created(opened);
+        var secrets = Secrets().ToList();
+        string Report(PlatformProbeStep s) =>
+            $"{s.Name}: {(s.Ok ? "ok" : "FAILED")} {s.Ms} ms, " +
+            (!s.Ok ? Redact.Text(s.Error, secrets)
+                : OwnText.Contains(s.Name) || s.Name.StartsWith("capability ", StringComparison.Ordinal) ? Redact.Text(s.Value, secrets)
+                : Redact.Shape(s.Value));
+        string evidence = string.Join("; ", probe.Steps.Select(Report));
+        Assert.True(probe.Opened != null, "the fixture part did not open by its PLM id: " + evidence);
+        Assert.Equal(fixture.Part, probe.Opened!.Platform?.PlmId);
+        return evidence;
+    });
+
+    [SkippableFact, Step(5)]
+    public Task Nothing_saves_the_platform_part() => _run.CaseAsync(5, "document.save, save_as and the escape hatch refuse the platform part", async () =>
+    {
+        Skip.If(_run.Probe?.Opened?.Path == null, "the probe opened no platform part");
+        string doc = _run.Probe!.Opened!.Path!;
+        var save = await Refused(() => Call<DocumentSaveRequest, DocumentSaveResult>(new DocumentSaveRequest { Document = doc }));
+        Assert.Equal(ErrorCode.PlatformDocument, save.Code);
+        var saveAs = await Refused(() => Call<DocumentSaveAsRequest, DocumentSaveResult>(new DocumentSaveAsRequest { Document = doc, Path = _run.Guard.NewScratchPath("platform-copy") }));
+        Assert.Equal(ErrorCode.PlatformDocument, saveAs.Code);
+        var hatchSave = await Refused(() => Call<ApiCallRequest, ApiCallResult>(new ApiCallRequest { Target = "document", Document = doc, Member = "Save3", Args = new List<object?> { 1L, 0L, 0L } }));
+        Assert.Equal("writes_platform", hatchSave.Error.Details!["reason"]);
+        var upload = await Refused(() => Call<ApiCallRequest, ApiCallResult>(new ApiCallRequest { Target = "document", Document = doc, Member = "Extension.SaveTo3DExperience", Args = new List<object?> { null, 0L, 0L } }));
+        Assert.Equal("writes_platform", upload.Error.Details!["reason"]);
+        await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = doc, Discard = true });
+        return "document.save: platform_document; document.save_as: platform_document; api.call Save3: writes_platform; " +
+               "api.call Extension.SaveTo3DExperience: writes_platform; the platform part closed with discard";
+    });
+
+    [SkippableFact, Step(6)]
+    public Task The_suite_leaves_nothing_open() => _run.CaseAsync(6, "every document the suite opened is closed", async () =>
+    {
+        var state = await _run.AddinStateAsync();
+        var ours = state.Documents.Where(d => d.Visible && d.Path != null &&
+            _run.Guard.CreatedPaths.Any(p => string.Equals(p, Path.GetFullPath(d.Path), StringComparison.OrdinalIgnoreCase))).ToList();
+        foreach (var d in ours) await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = d.Path, Discard = true });
+        var after = await _run.AddinStateAsync();
+        Assert.DoesNotContain(after.Documents, d => d.Visible && d.Path != null &&
+            _run.Guard.CreatedPaths.Any(p => string.Equals(p, Path.GetFullPath(d.Path), StringComparison.OrdinalIgnoreCase)));
+        return $"closed {ours.Count} document(s) left open";
+    });
+}
