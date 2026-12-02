@@ -17,6 +17,7 @@ public static class OperationFamilies
         ["addin"] = TimeSpan.FromSeconds(5),
         ["dialog"] = TimeSpan.FromSeconds(10),
         ["diag"] = TimeSpan.FromMinutes(10),
+        // 60 s (the document family's) holds for document.pack_and_go: 0.73 s for 6 files in the 12.D pass.
         ["document"] = TimeSpan.FromSeconds(60),
         ["sketch"] = TimeSpan.FromSeconds(30),
         ["feature"] = TimeSpan.FromSeconds(60),

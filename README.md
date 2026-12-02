@@ -12,7 +12,7 @@ It offers these tools:
 - `sw_dialog_respond` presses a button on the modal dialog SOLIDWORKS is showing.
 - `sw_events` returns what happened since a cursor: documents opened, saved, closed and changed, the user's selection, dialogs, and the late outcomes of operations.
 - `sw_reconnect` connects again, to a named SOLIDWORKS when several run.
-- Documents: `sw_document_new` (a part, an assembly or a drawing from your default template, saved at once when given a path), `sw_document_open`, `sw_document_save`, `sw_document_save_as`, `sw_document_close` and `sw_document_rebuild`.
+- Documents: `sw_document_new` (a part, an assembly or a drawing from your default template, saved at once when given a path), `sw_document_open`, `sw_document_save`, `sw_document_save_as`, `sw_document_close`, `sw_document_pack_and_go` (copies a saved document with everything it uses into a folder; see Pack and Go) and `sw_document_rebuild`.
 - Inspection of parts: `sw_model_tree`, `sw_model_mass`, `sw_model_bounding_box`, `sw_model_rebuild_status` and `sw_model_find`.
 - Custom properties: `sw_property_list`, `sw_property_set` and `sw_property_delete` read and write the typed custom properties of parts, assemblies and drawings, the file's own and each configuration's. See **Custom properties**.
 - Materials: `sw_material_list` lists the materials of SOLIDWORKS' material databases with their densities, `sw_material_get` reads a part's material per configuration and per body, and `sw_material_set` sets it, checked by the mass it gives. See **Materials**.
@@ -160,7 +160,7 @@ Every change puts back what the user had selected (SOLIDWORKS 2027 clears the se
 - Mirror and replace, measured by 12.C's diagnostic pass and probe (2026-12-02):
   - Mirroring components is not offered (`sw_component_mirror` does not exist). SOLIDWORKS 2027 SP0's `MirrorComponents3` made nothing, neither copies (#76) nor opposite-hand parts (#77), for every selection tried: the plane and the components marked 1/2 or 2/1, or the plane passed as its argument with the components marked 0 or 1. Each call returned null in under 0.1 s. The object-array probe (Q1564), with the components passed as the call's argument, made nothing at its first copy, so the opposite-hand probe was not run. Mirror by hand in SOLIDWORKS.
   - Replace takes the components marked 0 (`ReplaceComponents2`, mates re-attached). The replaced component keeps its identity (the same `IComponent2`), and SOLIDWORKS renames it after its new file. Its mates usually break, even with a part of the same shape (see `sw_component_replace` above).
-- Forming or dissolving subassemblies and Pack and Go are not offered; `sw_api_call` reaches them (except `ReplaceComponents`, which it refuses: use `sw_component_replace`).
+- Forming or dissolving subassemblies is not offered; `sw_api_call` reaches it (it refuses `ReplaceComponents`: use `sw_component_replace`).
 
 ### Drawings
 
@@ -292,6 +292,12 @@ Not offered yet, because SOLIDWORKS 2027 does not take them through its API:
 ### Closing documents
 
 `sw_document_close` closes only a document the agent opened or created (with `sw_document_new` or `sw_document_open`) since it connected. Any other document is yours: closing it needs `users_document: true`, which an agent should pass only when you asked. A document with unsaved changes needs `discard: true` as well.
+
+### Pack and Go
+
+`sw_document_pack_and_go` copies a saved part, assembly or drawing, with every document it uses, into a folder with SOLIDWORKS' Pack and Go. `include_drawings` adds the drawings beside the models, and `prefix` and `suffix` rename the copies. Every copy goes in the folder itself: `flatten` must be true or left out. Pack and Go copies what SOLIDWORKS holds in memory, not the file (measured: an unsaved cut was in the copy), so a document with unsaved changes is refused, and so is one never saved; save it first. A file already in the folder is never written over: the call is refused, naming it, and so is the document's own folder with no prefix or suffix. Toolbox parts stay where they are (`kept_outside`). The copies are not opened. Checked on disk: every copy is there and not empty. Every reference a copy stores names a copy that SOLIDWORKS finds in the folder before the original (`found_at`): SOLIDWORKS 2027 keeps the original paths inside the copies, but looks in the copy's own folder first. The originals' sizes and times are unchanged. A failed check deletes every file the call wrote. If Pack and Go does not list the document itself, the call fails before anything is written: SOLIDWORKS 2027 SP0 listed nothing for an assembly while its open drawing held a view `sw_view_create` had rolled back. On SOLIDWORKS 2027 SP0, packing an assembly marks it, and its drawing with `include_drawings`, as having unsaved changes, and the API cannot clear that flag: the result lists them in `marked_dirty`, nothing is saved behind you, and discarding them loses nothing.
+
+Known gap: `flatten: false` is refused (`invalid_argument`). SOLIDWORKS 2027 SP0 does not keep the folders below the document's own: it puts each copy under the folder at its full source path without the drive (`<folder>\Users\...\part.SLDPRT`), with the minimal-folders option too, and naming each copy needs an object array, which swmcp never sets.
 
 ### Export
 
@@ -568,6 +574,7 @@ claude mcp remove --scope user solidworks
 In your running SOLIDWORKS, an agent can:
 
 - create, open, save and close parts and assemblies, and insert, place, mate, pattern, replace and explode components;
+- Pack and Go a saved document into a folder, its copies checked to refer to each other (see **Pack and Go**);
 - draw fully specified sketches in one call;
 - add and edit the features listed above, each checked against the geometry it made and taken back when it is wrong;
 - name faces, edges and features by references that survive rebuilds and reopening;
@@ -730,6 +737,8 @@ dotnet test tests/SwAgent.Live.Tests -c Release --filter "FullyQualifiedName~SwA
 Remove-Item env:SWMCP_LIVE
 ```
 
+For 12.D it packs the mechanisms with their drawing into a new folder, refuses unsaved changes, `flatten: false` and an existing target, and opens the copies with the originals closed.
+
 Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-assembly-drawing-extras-suite\report.md`.
 
 `MechanicalMateDiagnostics` (needs diagnostics on, which the run sets) tries every `AddMate5` selection the add-in knows for each mechanical kind, reads each mate's values back raw, sets values through the mate's dimensions where its definition does not take them, and drives the first that worked. It is how 12.B's selections, units and gaps were found:
@@ -745,6 +754,14 @@ Remove-Item env:SWMCP_LIVE
 ```powershell
 $env:SWMCP_LIVE = "1"
 dotnet test tests/SwAgent.Live.Tests -c Release --filter "FullyQualifiedName~SwAgent.Live.Tests.ComponentDiagnostics"
+Remove-Item env:SWMCP_LIVE
+```
+
+`PackAndGoDiagnostics` (needs diagnostics on) packs 12.C's models four ways through `diag.pack_and_go` and opens the copies, and `PackAndGoFolderDiagnostics` packs an assembly whose parts sit beside it, below it and outside its folder with `flatten` off; they are how 12.D's findings were measured:
+
+```powershell
+$env:SWMCP_LIVE = "1"
+dotnet test tests/SwAgent.Live.Tests -c Release --filter "FullyQualifiedName~SwAgent.Live.Tests.PackAndGoDiagnostics|FullyQualifiedName~SwAgent.Live.Tests.PackAndGoFolderDiagnostics"
 Remove-Item env:SWMCP_LIVE
 ```
 

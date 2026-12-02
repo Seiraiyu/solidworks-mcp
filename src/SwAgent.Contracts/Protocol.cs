@@ -38,8 +38,9 @@ public static class Protocol
     /// 34: component.replace (mates kept, or the replacement put back unless allow_broken_mates); diag.mirror_components and diag.replace_component; AssemblyChangeOperation tolerates the rebuild errors a request allows. component.mirror is not offered: SOLIDWORKS 2027 SP0 mirrors nothing by selection or by object array (#76, #77).
     /// 35: surface editing: surface.offset, surface.knit, surface.fill, surface.thicken.
     /// 36: references: file.references, file.where_used.
-    /// 37: weldments: weldment.profiles, weldment.structural_member, weldment.trim_extend, weldment.end_cap, weldment.gusset, weldment.cut_list; cut_list_item in property.*.
-    public const int Version = 37;
+    /// 37: document.pack_and_go (a saved document and what it uses copied into a folder, every copy and reference checked on disk, a failed check deletes the copies; marked_dirty; flatten false refused); diag.pack_and_go; ISwDocument.PackAndGo takes a spec, shared with platform.export.
+    /// 38: weldments: weldment.profiles, weldment.structural_member, weldment.trim_extend, weldment.end_cap, weldment.gusset, weldment.cut_list; cut_list_item in property.*.
+    public const int Version = 38;
 
     public const string PipeNamePrefix = "solidworks-mcp-";
 

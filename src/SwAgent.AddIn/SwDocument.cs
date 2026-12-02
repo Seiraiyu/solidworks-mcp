@@ -80,11 +80,17 @@ public interface ISwDocument
     SaveOutcome SaveAs(string path);
 
     /// <summary>
-    /// Copies the document and every document it uses, as SOLIDWORKS holds them now, into <paramref name="folder"/>, flat,
-    /// with drawings beside the models when <paramref name="includeDrawings"/> (IModelDocExtension.GetPackAndGo and
-    /// SavePackAndGo). The document itself is not saved or changed. Plan 8.B.
+    /// The documents Pack and Go would copy for <paramref name="spec"/>, and where each copy would go; nothing is written
+    /// (IModelDocExtension.GetPackAndGo, IPackAndGo.GetDocumentNames and GetDocumentSaveToNames). Plan 12.D.
     /// </summary>
-    PackAndGoOutcome PackAndGo(string folder, bool includeDrawings);
+    System.Collections.Generic.IReadOnlyList<PackAndGoName> PackAndGoNames(PackAndGoSpec spec);
+
+    /// <summary>
+    /// Copies the document and every document it uses into spec.Folder as <paramref name="spec"/> says
+    /// (IModelDocExtension.GetPackAndGo and SavePackAndGo). The document itself is not saved; SOLIDWORKS 2027 marks an
+    /// assembly it packs as changed (8.B route probe). Plans 8.B and 12.D.
+    /// </summary>
+    PackAndGoOutcome PackAndGo(PackAndGoSpec spec);
 
     /// <summary>
     /// Writes a copy of it to <paramref name="path"/>, in the format its extension names (STEP, Parasolid, STL, 3MF),
