@@ -183,7 +183,7 @@ public sealed class PlatformSuite : IClassFixture<PlatformSuiteRun>
         Assert.True(part.Dirty);
         var saved = await Call<DocumentSaveRequest, DocumentSaveResult>(new DocumentSaveRequest { Document = path });
         Assert.Null(saved.Document.Platform);
-        await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = path });
+        await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = path, UsersDocument = true });
         return $"local part has no platform identity; document.save wrote {saved.Bytes} bytes";
     });
 
@@ -238,7 +238,7 @@ public sealed class PlatformSuite : IClassFixture<PlatformSuiteRun>
         var state = await _run.AddinStateAsync();
         var ours = state.Documents.Where(d => d.Visible && d.Path != null &&
             _run.Guard.CreatedPaths.Any(p => string.Equals(p, Path.GetFullPath(d.Path), StringComparison.OrdinalIgnoreCase))).ToList();
-        foreach (var d in ours) await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = d.Path, Discard = true });
+        foreach (var d in ours) await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = d.Path, Discard = true, UsersDocument = true });
         var after = await _run.AddinStateAsync();
         Assert.DoesNotContain(after.Documents, d => d.Visible && d.Path != null &&
             _run.Guard.CreatedPaths.Any(p => string.Equals(p, Path.GetFullPath(d.Path), StringComparison.OrdinalIgnoreCase)));
