@@ -134,4 +134,113 @@ public class MaterialOperationTests : DocumentTestBase
         var drawing = Sw.Track(FakeDocument.NewDrawing("block.SLDDRW", PathOf("block.SLDDRW")));
         Assert.Equal(ErrorCode.WrongDocumentType, Fails(() => Get(drawing.Document.Path)).Code);
     }
+
+    MaterialSetResult Set(string material, string? database = null, List<string>? configurations = null, List<string>? bodies = null, string? document = null) =>
+        Run(new MaterialSetOperation(Services), new MaterialSetRequest { Document = document ?? Block, Material = material, Database = database, Configurations = configurations, Bodies = bodies });
+
+    [Fact]
+    public void Every_configuration_takes_it_and_the_active_ones_mass_is_checked()
+    {
+        var r = Set("aisi 1020");
+        Assert.Equal(("solidworks materials", "AISI 1020"), _part.Materials["Default"]);
+        Assert.Equal(("solidworks materials", "AISI 1020"), _part.Materials["Long"]);
+        Assert.Equal(new[] { "Default" }, r.MassChecked);
+        Assert.Equal(9.0, r.MassBeforeG, 6);
+        Assert.Equal(71.1, r.MassAfterG, 6);
+        Assert.Equal(7900.0, r.Material!.DensityKgM3);
+        var changed = r.Change.Changed.First();
+        Assert.Equal(("Default", "material", "", "AISI 1020 (solidworks materials)"), (changed.Name, changed.Property, changed.Before, changed.After));
+        Assert.Equal(2, r.Change.Changed.Count);
+        Assert.Contains($"part Default={_install}/AISI 1020", _part.MaterialCalls);
+        Assert.Equal("Default", _part.Active);
+    }
+
+    [Fact]
+    public void A_configuration_that_is_not_active_is_written_without_activating_it()
+    {
+        var r = Set("6061 Alloy", configurations: new List<string> { "Long" });
+        Assert.Equal(("solidworks materials", "6061 Alloy"), _part.Materials["Long"]);
+        Assert.False(_part.Materials.ContainsKey("Default"));
+        Assert.Equal("Default", _part.Active);
+        Assert.Empty(r.MassChecked);
+        Assert.Equal("Long", Assert.Single(r.Configurations).Configuration);
+    }
+
+    [Fact]
+    public void A_name_in_no_database_is_refused_before_anything_is_written()
+    {
+        var e = Fails(() => Set("AISI 102"));
+        Assert.Equal(ErrorCode.InvalidArgument, e.Code);
+        Assert.Contains("AISI 1020", (List<object?>)e.Error.Details!["nearest"]!);
+        Assert.Empty(_part.MaterialCalls);
+    }
+
+    [Fact]
+    public void A_name_in_two_databases_needs_its_database()
+    {
+        Assert.Contains("solidworks materials, Custom Materials", Fails(() => Set("Copper")).Error.Message);
+        Assert.Equal("solidworks materials", Set("Copper", database: "solidworks materials").Material!.Database);
+    }
+
+    [Fact]
+    public void An_unknown_or_repeated_configuration_is_refused()
+    {
+        Assert.Equal("/configurations/0", Fails(() => Set("AISI 1020", configurations: new List<string> { "Short" })).Error.Details!["field"]);
+        Assert.Equal("/configurations/1", Fails(() => Set("AISI 1020", configurations: new List<string> { "Long", "Long" })).Error.Details!["field"]);
+        Assert.Equal("configurations", Fails(() => Set("AISI 1020", configurations: new List<string>())).Error.Details!["field"]);
+        Assert.Empty(_part.MaterialCalls);
+    }
+
+    [Fact]
+    public void An_empty_material_removes_it()
+    {
+        _part.Materials["Default"] = ("solidworks materials", "AISI 1020");
+        var r = Set("", configurations: new List<string> { "Default" });
+        Assert.False(_part.Materials.ContainsKey("Default"));
+        Assert.Null(r.Material);
+        Assert.Empty(r.MassChecked);
+        var changed = Assert.Single(r.Change.Changed);
+        Assert.Equal(("AISI 1020 (solidworks materials)", ""), (changed.Before, changed.After));
+    }
+
+    [Fact]
+    public void A_mass_that_is_not_density_times_volume_rolls_every_configuration_back()
+    {
+        _part.Materials["Long"] = ("solidworks materials", "6061 Alloy");
+        _part.MassFactor = 1.01;
+        var e = Fails(() => Set("AISI 1020"));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Equal("mass", e.Error.Details!["check"]);
+        Assert.False(_part.Materials.ContainsKey("Default"));
+        Assert.Equal(("solidworks materials", "6061 Alloy"), _part.Materials["Long"]);
+        Assert.Contains($"part Long={_install}/6061 Alloy", _part.MaterialCalls);
+    }
+
+    [Fact]
+    public void A_write_SOLIDWORKS_ignores_fails_the_material_check()
+    {
+        _part.MaterialIgnored = true;
+        var e = Fails(() => Set("AISI 1020", configurations: new List<string> { "Long" }));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Equal("material", e.Error.Details!["check"]);
+        Assert.Equal("Long", e.Error.Details!["configuration"]);
+    }
+
+    [Fact]
+    public void The_user_editing_a_sketch_makes_it_wait_with_nothing_written()
+    {
+        _part.EditingSketchName = "Sketch1";
+        Assert.Equal(ErrorCode.Busy, Fails(() => Set("AISI 1020")).Code);
+        Assert.Empty(_part.MaterialCalls);
+    }
+
+    [Fact]
+    public void An_assembly_is_refused_for_set_too()
+    {
+        var asm = Sw.Track(FakeDocument.NewAssembly("stand.SLDASM", PathOf("stand.SLDASM")));
+        asm.Uses.Add(PathOf("block.SLDPRT"));
+        var e = Fails(() => Set("AISI 1020", document: asm.Document.Path));
+        Assert.Equal(ErrorCode.WrongDocumentType, e.Code);
+        Assert.Contains("block.SLDPRT", e.Error.Message);
+    }
 }
