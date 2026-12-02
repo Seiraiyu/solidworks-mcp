@@ -237,3 +237,66 @@ public sealed class BodyCombineOperation : ModelChangeOperation<BodyCombineReque
         result.Bodies = made.Select(b => BodyFactsInfo.Of(Services.References, doc, b)).ToList();
     }
 }
+
+public sealed class BodySplitOperation : ModelChangeOperation<BodySplitRequest, BodyChangeResult>
+{
+    List<BodyFacts> _before = new List<BodyFacts>();
+    HashSet<string> _mayChange = new HashSet<string>(StringComparer.Ordinal);
+
+    public BodySplitOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string? DocumentOf(BodySplitRequest request) => request.Document;
+
+    protected override BodyChangeResult Change(ISwDocument doc, BodySplitRequest request, ModelTransaction tx, IOperationContext context)
+    {
+        var references = Services.References;
+        if (request.Tools == null || request.Tools.Count == 0) throw FeatureFacts.Invalid("tools", "tools: name at least one plane, planar face, sketch or surface body to split with");
+        var tools = new List<object>();
+        for (int i = 0; i < request.Tools.Count; i++) tools.Add(Tool(doc, request.Tools[i], $"/tools/{i}"));
+        _before = doc.ListBodies().Where(b => b.Kind == BodyKind.Solid).ToList();
+        var allowed = request.Bodies == null ? _before : BodyChanges.Named(references, doc, request.Bodies, "bodies", BodyKind.Solid);
+        _mayChange = new HashSet<string>(allowed.Select(b => b.Name), StringComparer.Ordinal);
+        var feature = doc.Split(tools)
+            ?? throw FeatureFacts.NotMade(doc, "split", $"with {request.Tools.Count} tools", "check that the tools cross a body");
+        return new BodyChangeResult { Feature = BodyChanges.Made(references, doc, feature, tx) };
+    }
+
+    /// <summary>A tool: a surface body (by reference or by name), or a plane, planar face or sketch.</summary>
+    object Tool(ISwDocument doc, string text, string field)
+    {
+        var references = Services.References;
+        if (References.KindOf(text) == ReferenceKind.Body) return references.ResolveBody(doc, text, field, BodyKind.Surface).Body;
+        // A surface body is usually named after the feature that made it (Surface-Plane1), so a surface body's name wins over that feature's.
+        if (!References.IsReference(text) && doc.ListBodies().Any(b => b.Kind == BodyKind.Surface && b.Name == text))
+            return references.ResolveBody(doc, text, field, BodyKind.Surface).Body;
+        var (entity, kind) = references.Resolve(doc, text, field, ReferenceKind.Plane, ReferenceKind.Face, ReferenceKind.Sketch);
+        if (kind == ReferenceKind.Face && doc.Describe(entity).Geometry != GeometryType.Plane)
+            throw FeatureFacts.Invalid(field, $"{field}: a face that splits must be planar; give a surface body for a curved cut");
+        return entity;
+    }
+
+    /// <summary>There are more bodies; the bodies that may change hold the same volume in their pieces; no other body changed.</summary>
+    protected override void Check(ISwDocument doc, BodySplitRequest request, BodyChangeResult result)
+    {
+        var now = doc.ListBodies().Where(b => b.Kind == BodyKind.Solid).ToList();
+        if (now.Count <= _before.Count)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the split left {now.Count} bodies, no more than the {_before.Count} before: the tools crossed no body",
+                new JsonObject { ["check"] = "bodies", ["before"] = _before.Count, ["after"] = now.Count });
+        }
+        BodyChanges.Untouched(_before, now, _mayChange, result, "split");
+        var untouched = new HashSet<string>(_before.Where(b => !_mayChange.Contains(b.Name)).Select(b => b.Name), StringComparer.Ordinal);
+        var pieces = now.Where(b => !untouched.Contains(b.Name)).ToList();
+        double before = _before.Where(b => _mayChange.Contains(b.Name)).Sum(b => b.VolumeMm3), after = pieces.Sum(b => b.VolumeMm3);
+        if (!BodyChecks.SameVolume(before, after))
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the split's pieces hold {BodyChanges.Mm3(after)}, and the bodies split held {BodyChanges.Mm3(before)}",
+                new JsonObject { ["check"] = "volume", ["expected"] = before, ["measured"] = after });
+        }
+        result.Checks.Add($"{pieces.Count} pieces of {BodyChanges.Mm3(after)} in all, as the bodies split held");
+        result.Bodies = pieces.Select(b => BodyFactsInfo.Of(Services.References, doc, b)).ToList();
+    }
+}
