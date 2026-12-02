@@ -26,7 +26,8 @@ public sealed class AssemblyDrawingExtrasSuiteRun : LiveRun
 /// [Step] order. It builds its own blocks and one assembly of them, checks that a model change, an assembly change and a
 /// rebuild put the user's selection back (issue #52), and makes a limit, a symmetric and a profile-centre mate,
 /// each measured. For 12.C, it checks that component.mirror is not offered (a stated gap, #76 and #77), and it replaces a
-/// pin, keeping its mates or putting it back. It never ends SOLIDWORKS, stops the run if a document it did not create is open, and closes everything
+/// pin, keeping its mates or putting it back. For 12.D, it packs the mechanisms with their drawing into a new folder, refuses
+/// unsaved changes, an existing target and flatten false, and opens the copies with the originals closed. It never ends SOLIDWORKS, stops the run if a document it did not create is open, and closes everything
 /// it made at the end. Skipped unless SWMCP_LIVE=1.
 /// </summary>
 [TestCaseOrderer(StepOrderer.TypeName, StepOrderer.AssemblyName)]
@@ -433,8 +434,94 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
         return $"{c.Was} -> {c.Name}; mates {string.Join(", ", r.Mates.Select(m => $"{m.Name} {m.State} {m.Error}"))}; back as {Assert.Single(back.Components).Name}, mates {string.Join(", ", back.Mates.Select(m => $"{m.Name} {m.State}"))}; {mates.Mates.Count} mates, none in error";
     });
 
+    /// <summary>The mechanisms' drawing, made in case 22.</summary>
+    static string _mechDrawing = "";
+
+    string PackFolder(string name) => PackFixtures.Folder(_run, name);
+
     [SkippableFact, Step(22)]
-    public Task Everything_the_suite_made_is_closed() => _run.CaseAsync(22, "the suite's documents closed", async () =>
+    public Task The_mechanisms_are_saved_with_a_drawing() => _run.CaseAsync(22, "mech-mechanisms.SLDASM saved, and mech-mechanisms.SLDDRW beside it with a front view, saved", async () =>
+    {
+        await Call<DocumentSaveRequest, DocumentSaveResult>(new DocumentSaveRequest { Document = Mech.Assembly });
+        _mechDrawing = await PackFixtures.DrawingOfAsync(_run, Mech.Assembly);
+        return $"{Mech.Assembly}; {_mechDrawing}";
+    });
+
+    [SkippableFact, Step(23)]
+    public Task Pack_and_go_refuses_unsaved_changes_and_an_existing_target() => _run.CaseAsync(23, "document.pack_and_go refuses mech-mechanisms.SLDASM with unsaved changes (invalid_argument naming it, nothing written), and, once saved, flatten false (invalid_argument: the full source path gap, nothing written) and a folder already holding mech-gear20.SLDPRT (invalid_argument naming it; the file untouched, nothing else written)", async () =>
+    {
+        string gearMate = (await Call<MateListRequest, MateListResult>(new MateListRequest { Document = Mech.Assembly })).Mates.First(m => m.Kind == MateKind.Gear).Name;
+        await Call<MateEditRequest, MateEditResult>(new MateEditRequest { Document = Mech.Assembly, Mate = gearMate, Suppressed = true });
+        await Call<MateEditRequest, MateEditResult>(new MateEditRequest { Document = Mech.Assembly, Mate = gearMate, Suppressed = false });
+        var dirty = await Assert.ThrowsAsync<SwAgentException>(() => Call<DocumentPackAndGoRequest, DocumentPackAndGoResult>(new DocumentPackAndGoRequest { Document = Mech.Assembly, Folder = PackFolder("pack-dirty") }));
+        Assert.Equal(ErrorCode.InvalidArgument, dirty.Code);
+        Assert.Contains("unsaved changes", dirty.Message);
+        Assert.False(Directory.Exists(PackFolder("pack-dirty")));
+        await Call<DocumentSaveRequest, DocumentSaveResult>(new DocumentSaveRequest { Document = Mech.Assembly });
+        var tree = await Assert.ThrowsAsync<SwAgentException>(() => Call<DocumentPackAndGoRequest, DocumentPackAndGoResult>(new DocumentPackAndGoRequest { Document = Mech.Assembly, Folder = PackFolder("pack-tree"), Flatten = false }));
+        Assert.Equal(ErrorCode.InvalidArgument, tree.Code);
+        Assert.Contains("full source path", tree.Message);
+        Assert.False(Directory.Exists(PackFolder("pack-tree")));
+        string exists = PackFolder("pack-exists");
+        Directory.CreateDirectory(exists);
+        string squatter = Path.Combine(exists, "mech-gear20.SLDPRT");
+        File.WriteAllText(squatter, "not a part");
+        _run.Guard.Created(squatter);
+        var there = await Assert.ThrowsAsync<SwAgentException>(() => Call<DocumentPackAndGoRequest, DocumentPackAndGoResult>(new DocumentPackAndGoRequest { Document = Mech.Assembly, Folder = exists }));
+        Assert.Equal(ErrorCode.InvalidArgument, there.Code);
+        Assert.Contains("mech-gear20.SLDPRT", there.Message);
+        Assert.Equal("not a part", File.ReadAllText(squatter));
+        Assert.Single(Directory.GetFiles(exists, "*", SearchOption.AllDirectories));
+        return $"dirty: {dirty.Message} || flatten false: {tree.Message} || existing: {there.Message}";
+    });
+
+    [SkippableFact, Step(24)]
+    public Task The_mechanisms_pack_flat_with_their_drawing() => _run.CaseAsync(24, "document.pack_and_go: mech-mechanisms.SLDASM with include_drawings, flattened into pack-mech: the assembly, its drawing and every part copied there and not empty; every stored reference found in pack-mech; nothing kept outside; the originals' sizes and times unchanged", async () =>
+    {
+        string folder = PackFolder("pack-mech");
+        string scratch = Path.GetDirectoryName(Mech.Assembly)!;
+        var originals = Directory.GetFiles(scratch, "mech-*").ToDictionary(f => f, f => (new FileInfo(f).Length, File.GetLastWriteTimeUtc(f)));
+        var r = await Call<DocumentPackAndGoRequest, DocumentPackAndGoResult>(new DocumentPackAndGoRequest { Document = Mech.Assembly, Folder = folder, IncludeDrawings = true });
+        PackFixtures.Own(_run, folder);
+        Assert.Contains(r.Copies, c => string.Equals(Path.GetFileName(c.Copy), "mech-mechanisms.SLDASM", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(r.Copies, c => string.Equals(Path.GetFileName(c.Copy), "mech-mechanisms.SLDDRW", StringComparison.OrdinalIgnoreCase));
+        Assert.All(r.Copies, c => Assert.True(string.Equals(folder, Path.GetDirectoryName(c.Copy), StringComparison.OrdinalIgnoreCase) && c.Bytes > 0, $"{c.Copy}: {c.Bytes} bytes"));
+        Assert.Empty(r.KeptOutside);
+        Assert.NotEmpty(r.References);
+        Assert.All(r.References, x => Assert.StartsWith(folder + Path.DirectorySeparatorChar, x.FoundAt, StringComparison.OrdinalIgnoreCase));
+        foreach (var o in originals)
+            Assert.True(new FileInfo(o.Key).Length == o.Value.Item1 && File.GetLastWriteTimeUtc(o.Key) == o.Value.Item2, $"{o.Key} changed");
+        return $"{r.Copies.Count} copies in {r.Seconds} s; {r.References.Count} references in pack-mech; {originals.Count} originals unchanged; marked dirty [{string.Join(", ", r.MarkedDirty)}]";
+    });
+
+    [SkippableFact, Step(25)]
+    public Task The_copies_open_on_their_own() => _run.CaseAsync(25, "with the mechanisms' drawing and assembly closed, the copied assembly and drawing open from pack-mech: nothing missing, anything substituted loaded from pack-mech, and every component's file in pack-mech", async () =>
+    {
+        string folder = PackFolder("pack-mech");
+        // Discarding loses nothing: both were saved before the pack, which only marked them (Deviation 2).
+        await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = _mechDrawing, Discard = true });
+        await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = Mech.Assembly, Discard = true });
+        var said = new List<string>();
+        foreach (var name in new[] { "mech-mechanisms.SLDASM", "mech-mechanisms.SLDDRW" })
+        {
+            var opened = await Call<DocumentOpenRequest, DocumentOpenResult>(new DocumentOpenRequest { Path = Path.Combine(folder, name) });
+            Assert.Empty(opened.Missing);
+            Assert.All(opened.Substituted, s => Assert.StartsWith(folder + Path.DirectorySeparatorChar, s.Loaded, StringComparison.OrdinalIgnoreCase));
+            string line = $"{name}: {opened.Substituted.Count} substituted from pack-mech";
+            if (opened.Document.Type == DocumentType.Assembly)
+            {
+                var components = (await Call<AssemblyComponentsRequest, AssemblyComponentsResult>(new AssemblyComponentsRequest { Document = opened.Document.Path, Recursive = true })).Components;
+                Assert.All(components, c => Assert.True(string.Equals(folder, Path.GetDirectoryName(c.Path), StringComparison.OrdinalIgnoreCase), $"{c.Name} uses {c.Path}"));
+                line += $", {components.Count} components all from pack-mech";
+            }
+            await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = opened.Document.Path, Discard = true });
+            said.Add(line);
+        }
+        return string.Join("; ", said);
+    });
+
+    [SkippableFact, Step(26)]
+    public Task Everything_the_suite_made_is_closed() => _run.CaseAsync(26, "the suite's documents closed", async () =>
     {
         var state = await _run.RequireOnlyOwnDocumentsAsync();
         int closed = 0;
