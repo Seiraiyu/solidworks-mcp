@@ -36,8 +36,9 @@ public static class Protocol
     /// 32: curves and cosmetic threads: curve.helix, curve.through_points, curve.projected, curve.composite, feature.cosmetic_thread; feature.sweep and feature.loft take curves as paths and guides.
     /// 33: surfaces from sketches: the surface family, surface.extrude, surface.revolve, surface.sweep, surface.loft, surface.planar.
     /// 34: component.replace (mates kept, or the replacement put back unless allow_broken_mates); diag.mirror_components and diag.replace_component; AssemblyChangeOperation tolerates the rebuild errors a request allows. component.mirror is not offered: SOLIDWORKS 2027 SP0 mirrors nothing by selection or by object array (#76, #77).
-    /// 35: references: file.references, file.where_used.
-    public const int Version = 35;
+    /// 35: surface editing: surface.offset, surface.knit, surface.fill, surface.thicken.
+    /// 36: references: file.references, file.where_used.
+    public const int Version = 36;
 
     public const string PipeNamePrefix = "solidworks-mcp-";
 

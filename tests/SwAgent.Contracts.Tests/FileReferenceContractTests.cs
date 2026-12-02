@@ -7,9 +7,9 @@ namespace SwAgent.Contracts.Tests;
 public class FileReferenceContractTests
 {
     [Fact]
-    public void Protocol_35_and_later_speak_references_and_where_used()
+    public void Protocol_36_and_later_speak_references_and_where_used()
     {
-        Assert.True(Protocol.Version >= 35, $"protocol {Protocol.Version} speaks file.references and file.where_used from 35 on");
+        Assert.True(Protocol.Version >= 36, $"protocol {Protocol.Version} speaks file.references and file.where_used from 36 on");
     }
 
     [Theory]

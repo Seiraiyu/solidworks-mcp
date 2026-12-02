@@ -17,6 +17,12 @@ public static class SurfaceFacts
     public const string LoftType = "BlendRefSurface";
     public const string PlanarType = "PlanarSurface";
 
+    // Plan 11.E's surface edits, as plan 11.E's diagnostic pass (Task 9) read them on 2027.
+    public const string OffsetType = "OffsetRefSurface";
+    public const string KnitType = "SewRefSurface";
+    public const string FillType = "FillRefSurface";
+    public const string ThickenType = "Thicken";
+
     /// <summary>
     /// A surface's area to the one its profile gives, relative (design 1135). Task 9 could not measure SOLIDWORKS against
     /// it: the body area it read was the boundary's length (fixed: a surface body's area is now its faces'). The live
@@ -98,10 +104,24 @@ public static class SurfaceFacts
         : references.Resolve(doc, text, field, ReferenceKind.Face, ReferenceKind.Plane).Entity;
 }
 
+/// <summary>What a surface feature leaves (plan 11.E), which decides what SurfaceOperation checks before the operation's own Measure.</summary>
+public enum SurfaceOutcome
+{
+    /// <summary>At least one new surface body (a name not there before), the solid bodies as they were: 11.D's surfaces, the offset, an unmerged fill.</summary>
+    NewSurface,
+
+    /// <summary>Surface bodies changed or replaced under names SOLIDWORKS picks (knit, a merged fill): Measure finds them; the solid bodies as they were.</summary>
+    Changed,
+
+    /// <summary>Solid bodies made or grown (thicken, a knit that forms a solid): Measure checks them, and the solids may change.</summary>
+    Solid,
+}
+
 /// <summary>
 /// A surface feature (design 1135, Surfaces; plan 11.D). Make checks the request and makes the feature, recording the
-/// numbers it will check; Check reads back that the feature has its type, made at least one new surface body with area
-/// and faces, passes the operation's own Measure, and left the solid bodies and their volume as they were. A failure
+/// numbers it will check; Check reads back that the feature has its type, made what its <see cref="Outcome"/> says (at
+/// least one new surface body with area, by default), has faces, passes the operation's own Measure, and, unless it
+/// makes solids, left the solid bodies and their volume as they were. A failure
 /// deletes the feature (never its sketches): ModelChangeOperation rolls the transaction back.
 /// </summary>
 public abstract class SurfaceOperation<TRequest> : ModelChangeOperation<TRequest, FeatureResult>
@@ -126,6 +146,9 @@ public abstract class SurfaceOperation<TRequest> : ModelChangeOperation<TRequest
     /// <summary>The operation's own checks of the surface bodies it made.</summary>
     protected abstract void Measure(ISwDocument doc, TRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made);
 
+    /// <summary>What the feature leaves; a new surface body unless the operation says otherwise.</summary>
+    protected virtual SurfaceOutcome Outcome(TRequest request) => SurfaceOutcome.NewSurface;
+
     protected sealed override FeatureResult Change(ISwDocument doc, TRequest request, ModelTransaction tx, IOperationContext context)
     {
         _before = SurfaceFacts.SurfaceNames(doc);
@@ -135,9 +158,11 @@ public abstract class SurfaceOperation<TRequest> : ModelChangeOperation<TRequest
     protected sealed override void Check(ISwDocument doc, TRequest request, FeatureResult result)
     {
         FeatureFacts.ExpectType(doc, result, Type, What);
-        var made = SurfaceFacts.NewSurfaces(doc, result, What, _before);
+        var outcome = Outcome(request);
+        var made = outcome == SurfaceOutcome.NewSurface ? SurfaceFacts.NewSurfaces(doc, result, What, _before) : new List<BodyFacts>();
         FeatureFacts.MadeFaces(result, What);
         Measure(doc, request, result, made);
+        if (outcome == SurfaceOutcome.Solid) return;
         int solids = doc.SolidBodyCount();
         if (solids != BodiesBefore)
         {
@@ -460,5 +485,377 @@ public sealed class SurfacePlanarOperation : SurfaceOperation<SurfacePlanarReque
         result.Checks.Add("every face it made is a plane");
         if (_expected is double expected) SurfaceFacts.AreaIs(result, What, expected, made.Sum(b => b.AreaMm2), _why);
         SurfaceFacts.Bounded(doc, result, What, made, _loop, "its boundary");
+    }
+}
+
+/// <summary>surface.offset (design 1135, Surfaces; plan 11.E): faces offset into a new surface, checked by its boundary's distance from them and, for one plane or a copy, its area.</summary>
+public sealed class SurfaceOffsetOperation : SurfaceOperation<SurfaceOffsetRequest>
+{
+    List<object> _faces = new List<object>();
+    double _distance;
+    double? _expected;
+    string _why = "";
+
+    public SurfaceOffsetOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "offset surface";
+
+    protected override string Type => SurfaceFacts.OffsetType;
+
+    protected override string? DocumentOf(SurfaceOffsetRequest request) => request.Document;
+
+    protected override object Make(ISwDocument doc, SurfaceOffsetRequest request)
+    {
+        double d = request.DistanceMm;
+        if (double.IsNaN(d) || double.IsInfinity(d) || d < 0 || d > SketchDraft.Reach)
+            throw FeatureFacts.Invalid("distance_mm", FormattableString.Invariant($"distance_mm must be at least 0 (0 copies the faces) and at most {SketchDraft.Reach} mm, not {d}"));
+        if (d == 0 && request.Reverse == true) throw FeatureFacts.Invalid("reverse", "reverse turns an offset to the faces' other side, and a distance of 0 has no side");
+        if (request.Faces.Count == 0) throw FeatureFacts.Invalid("faces", "faces names no face; give the faces to offset (model.find kind face)");
+        _faces = FeatureFacts.Entities(Services.References, doc, request.Faces, "faces", ReferenceKind.Face);
+        _distance = d;
+        var infos = _faces.Select(doc.Describe).ToList();
+        _expected = null;
+        if (d == 0)
+        {
+            _expected = infos.Sum(f => f.AreaMm2 ?? 0);
+            _why = $"its {_faces.Count} {(_faces.Count == 1 ? "face's" : "faces'")} area, copied";
+        }
+        else if (infos.Count == 1 && infos[0].Geometry == GeometryType.Plane && infos[0].AreaMm2 is double area)
+        {
+            _expected = area;
+            _why = "the planar face's area, offset";
+        }
+        return doc.SurfaceOffset(_faces, d, request.Reverse == true)
+            ?? throw FeatureFacts.NotMade(doc, What, $"from {_faces.Count} faces", "check that the faces' curvature allows that distance on that side");
+    }
+
+    /// <summary>The area where it is predicted; every point along its open edges distance_mm from the nearest face it offset.</summary>
+    protected override void Measure(ISwDocument doc, SurfaceOffsetRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made)
+    {
+        if (_expected is double expected) SurfaceFacts.AreaIs(result, What, expected, made.Sum(b => b.AreaMm2), _why);
+        var edges = made.SelectMany(b => doc.OpenEdges(b.Body)).ToList();
+        if (edges.Count == 0)
+        {
+            result.Checks.Add("it has no open edges, so no boundary to measure against the faces");
+            return;
+        }
+        foreach (var p in edges.SelectMany(e => doc.CurvesOf(e)).SelectMany(c => CurveChains.Samples(c)))
+        {
+            double off = _faces.Min(f => doc.DistanceMm(f, p));
+            if (Math.Abs(off - _distance) > SurfaceFacts.EdgeToleranceMm)
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    FormattableString.Invariant($"a point of {result.Feature.Name}'s boundary, {p}, is {off:0.######} mm from the faces it offset, not {_distance:0.######} mm"),
+                    new JsonObject { ["check"] = "offset_distance", ["expected"] = _distance, ["measured"] = off });
+            }
+        }
+        result.Checks.Add(FormattableString.Invariant($"its boundary lies {_distance:0.######} mm from the faces it offset, to 1e-6 mm"));
+    }
+}
+
+/// <summary>
+/// surface.knit (design 1135, Surfaces; plan 11.E): surface bodies knitted into one, or into a solid. SOLIDWORKS names
+/// the knitted body itself, so the result is found as the surfaces that are not the ones left alone; a solid as the
+/// solid that was not there before.
+/// </summary>
+public sealed class SurfaceKnitOperation : SurfaceOperation<SurfaceKnitRequest>
+{
+    /// <summary>The widest gap a knit may be asked to close, mm.</summary>
+    public const double MaxGapMm = 1;
+
+    List<BodyFacts> _bodies = new List<BodyFacts>();
+    List<BodyFacts> _others = new List<BodyFacts>();
+    HashSet<string> _solidsBefore = new HashSet<string>(StringComparer.Ordinal);
+    double _area;
+
+    public SurfaceKnitOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "knit";
+
+    protected override string Type => SurfaceFacts.KnitType;
+
+    protected override string? DocumentOf(SurfaceKnitRequest request) => request.Document;
+
+    protected override SurfaceOutcome Outcome(SurfaceKnitRequest request) => request.FormSolid == true ? SurfaceOutcome.Solid : SurfaceOutcome.Changed;
+
+    protected override object Make(ISwDocument doc, SurfaceKnitRequest request)
+    {
+        bool solid = request.FormSolid == true;
+        _bodies = BodyChanges.Named(Services.References, doc, request.Bodies, "bodies", BodyKind.Surface);
+        if (_bodies.Count < 2 && !solid)
+            throw FeatureFacts.Invalid("bodies", $"a knit joins surface bodies into one, and bodies names only {_bodies[0].Name}; name two or more, or ask form_solid to close one into a solid");
+        if (request.GapToleranceMm is double gap && (double.IsNaN(gap) || gap <= 0 || gap > MaxGapMm))
+            throw FeatureFacts.Invalid("gap_tolerance_mm", FormattableString.Invariant($"gap_tolerance_mm must be more than 0 and at most {MaxGapMm} mm, not {gap}"));
+        var all = doc.ListBodies();
+        var named = new HashSet<string>(_bodies.Select(b => b.Name), StringComparer.Ordinal);
+        _others = all.Where(b => b.Kind == BodyKind.Surface && !named.Contains(b.Name)).ToList();
+        _solidsBefore = new HashSet<string>(all.Where(b => b.Kind == BodyKind.Solid).Select(b => b.Name), StringComparer.Ordinal);
+        _area = _bodies.Sum(b => b.AreaMm2);
+        var spec = new SurfaceKnitSpec { FormSolid = solid, GapToleranceMm = request.GapToleranceMm };
+        return doc.SurfaceKnit(_bodies.Select(b => b.Body).ToList(), spec)
+            ?? throw FeatureFacts.NotMade(doc, What, $"of {string.Join(", ", named)}", "check that the bodies meet edge to edge, within gap_tolerance_mm when it is given");
+    }
+
+    /// <summary>
+    /// The surface bodies not named still there by name with their area and centre; then one surface of the named
+    /// bodies' area, or, with form_solid, none of them left and one new solid of their area that is all the volume the
+    /// part gained.
+    /// </summary>
+    protected override void Measure(ISwDocument doc, SurfaceKnitRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made)
+    {
+        const string why = "the area of the bodies it knitted";
+        var now = doc.ListBodies();
+        Untouched(now, result);
+        var others = new HashSet<string>(_others.Select(b => b.Name), StringComparer.Ordinal);
+        var left = now.Where(b => b.Kind == BodyKind.Surface && !others.Contains(b.Name)).ToList();
+        if (request.FormSolid != true)
+        {
+            if (left.Count != 1)
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    $"the knit {result.Feature.Name} left {left.Count} surface bodies ({string.Join(", ", left.Select(b => b.Name))}) of the {_bodies.Count} it was given, not one",
+                    new JsonObject { ["check"] = "one_body", ["expected"] = 1, ["measured"] = left.Count });
+            }
+            result.Checks.Add($"it knitted {_bodies.Count} bodies into one ({left[0].Name})");
+            SurfaceFacts.AreaIs(result, What, _area, left[0].AreaMm2, why);
+            return;
+        }
+        if (left.Count > 0)
+        {
+            var open = left.SelectMany(b => doc.OpenEdges(b.Body)).ToList();
+            double length = SurfaceAreas.Length(open.SelectMany(e => doc.CurvesOf(e)));
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                FormattableString.Invariant($"the knit {result.Feature.Name} did not close into a solid: {left.Count} surface {(left.Count == 1 ? "body is" : "bodies are")} left, with {open.Count} open {(open.Count == 1 ? "edge" : "edges")} ({length:0.######} mm)"),
+                new JsonObject { ["check"] = "form_solid", ["open_edges"] = open.Count, ["open_length_mm"] = length });
+        }
+        var solids = now.Where(b => b.Kind == BodyKind.Solid && !_solidsBefore.Contains(b.Name)).ToList();
+        if (solids.Count != 1)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the knit {result.Feature.Name} made {solids.Count} new solid bodies, not one",
+                new JsonObject { ["check"] = "solid_body", ["expected"] = 1, ["measured"] = solids.Count });
+        }
+        var solid = solids[0];
+        result.Checks.Add(FormattableString.Invariant($"it knitted {_bodies.Count} bodies into a solid ({solid.Name}) of {solid.VolumeMm3:0.###} mm³"));
+        SurfaceFacts.AreaIs(result, What, _area, solid.AreaMm2, why);
+        double after = Volume(doc, doc.SolidBodyCount());
+        if (!BodyChecks.SameVolume(VolumeBefore + solid.VolumeMm3, after, SurfaceFacts.AreaTolerance))
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                FormattableString.Invariant($"the part's solid volume went {VolumeBefore:0.###} -> {after:0.###} mm³, not up by the knitted solid's {solid.VolumeMm3:0.###} mm³: another solid changed"),
+                new JsonObject { ["check"] = "solids", ["expected"] = VolumeBefore + solid.VolumeMm3, ["measured"] = after });
+        }
+        result.Checks.Add(FormattableString.Invariant($"the part's solid volume grew by exactly its volume: {VolumeBefore:0.###} -> {after:0.###} mm³"));
+    }
+
+    /// <summary>Each surface body it was not given is still there by name with its area and centre, as BodyChanges.Untouched holds solids.</summary>
+    void Untouched(IReadOnlyList<BodyFacts> now, FeatureResult result)
+    {
+        foreach (var b in _others)
+        {
+            var same = now.FirstOrDefault(n => n.Name == b.Name && n.Kind == b.Kind);
+            if (same == null || BodyChecks.Match(new[] { b.Signature }, new[] { same.Signature }).Missing.Count > 0)
+            {
+                string found = same == null ? "it is gone" : FormattableString.Invariant($"its area went {b.AreaMm2:0.######} -> {same.AreaMm2:0.######} mm²");
+                throw new SwAgentException(ErrorCode.VerificationFailed, $"the knit {result.Feature.Name} changed {b.Name}, which it was not given: {found}",
+                    new JsonObject { ["check"] = "untouched", ["body"] = b.Name, ["expected"] = b.AreaMm2, ["measured"] = same?.AreaMm2 });
+            }
+        }
+        if (_others.Count > 0) result.Checks.Add($"the surface bodies not named ({string.Join(", ", _others.Select(b => b.Name))}) are as they were");
+    }
+}
+
+/// <summary>
+/// surface.fill (design 1135, Surfaces; plan 11.E): a patch across a closed loop of edges. Unmerged it is a new surface
+/// bounded by exactly those edges; merged it closes them off, so the surfaces' open edges shrink by their length.
+/// </summary>
+public sealed class SurfaceFillOperation : SurfaceOperation<SurfaceFillRequest>
+{
+    List<ModelCurve> _loop = new List<ModelCurve>();
+    double _boundary;
+    double _openBefore;
+
+    public SurfaceFillOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "filled surface";
+
+    protected override string Type => SurfaceFacts.FillType;
+
+    protected override string? DocumentOf(SurfaceFillRequest request) => request.Document;
+
+    protected override SurfaceOutcome Outcome(SurfaceFillRequest request) => request.Merge == true ? SurfaceOutcome.Changed : SurfaceOutcome.NewSurface;
+
+    /// <summary>The total length of the open edges of <paramref name="bodies"/>, mm.</summary>
+    static double OpenLength(ISwDocument doc, IEnumerable<BodyFacts> bodies) =>
+        SurfaceAreas.Length(bodies.SelectMany(b => doc.OpenEdges(b.Body)).SelectMany(e => doc.CurvesOf(e)));
+
+    static IEnumerable<BodyFacts> Surfaces(ISwDocument doc) => doc.ListBodies().Where(b => b.Kind == BodyKind.Surface);
+
+    protected override object Make(ISwDocument doc, SurfaceFillRequest request)
+    {
+        if (request.Edges.Count == 0) throw FeatureFacts.Invalid("edges", "edges names no edge; give the edges of one closed loop around the hole to fill");
+        var edges = FeatureFacts.Entities(Services.References, doc, request.Edges, "edges", ReferenceKind.Edge);
+        _loop = edges.SelectMany(e => doc.CurvesOf(e)).ToList();
+        if (!SurfaceAreas.Closed(_loop)) throw FeatureFacts.Invalid("edges", "the edges do not close a loop: each edge's ends must meet another edge's");
+        _boundary = SurfaceAreas.Length(_loop);
+        _openBefore = OpenLength(doc, Surfaces(doc));
+        var spec = new SurfaceFillSpec { Continuity = request.Continuity ?? FillContinuity.Contact, Merge = request.Merge == true };
+        return doc.SurfaceFill(edges, spec)
+            ?? throw FeatureFacts.NotMade(doc, What, $"in {edges.Count} edges", "check that the edges close one loop and, for tangent or curvature, that each edge bounds a face");
+    }
+
+    /// <summary>Unmerged: bounded by the edges and by no more; merged: the open edges shorter by exactly the boundary.</summary>
+    protected override void Measure(ISwDocument doc, SurfaceFillRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made)
+    {
+        if (request.Merge != true)
+        {
+            SurfaceFacts.Bounded(doc, result, What, made, _loop, "the boundary");
+            double open = OpenLength(doc, made);
+            if (Math.Abs(open - _boundary) > SurfaceFacts.AreaTolerance * Math.Max(1, _boundary))
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    FormattableString.Invariant($"the {What} {result.Feature.Name} has {open:0.######} mm of open edges, not the boundary's {_boundary:0.######} mm: it is bounded by more than those edges"),
+                    new JsonObject { ["check"] = "boundary_length", ["expected"] = _boundary, ["measured"] = open });
+            }
+            result.Checks.Add(FormattableString.Invariant($"its open edges are the boundary's {_boundary:0.######} mm, no more"));
+            return;
+        }
+        double after = OpenLength(doc, Surfaces(doc));
+        double expected = _openBefore - _boundary;
+        if (Math.Abs(after - expected) > SurfaceFacts.AreaTolerance * Math.Max(1, _openBefore))
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                FormattableString.Invariant($"merged, the {What} {result.Feature.Name} left {after:0.######} mm of open edges, not {_openBefore:0.######} less the boundary's {_boundary:0.######} = {expected:0.######} mm: the boundary is not closed off"),
+                new JsonObject { ["check"] = "merged", ["expected"] = expected, ["measured"] = after });
+        }
+        result.Checks.Add(FormattableString.Invariant($"merged, it closed the boundary off: the surfaces' open edges went from {_openBefore:0.######} to {after:0.######} mm"));
+    }
+}
+
+/// <summary>
+/// surface.thicken (design 1135, Surfaces; plan 11.E): a surface body thickened into solid, or a closed one filled. The
+/// volume is checked as the part's solid volume grows, whether the thicken makes a solid of its own or merges into one.
+/// </summary>
+public sealed class SurfaceThickenOperation : SurfaceOperation<SurfaceThickenRequest>
+{
+    /// <summary>
+    /// How many thicknesses a thicken to both sides adds: 2, the thickness to each side (plan 11.E's diagnostic pass,
+    /// run 20261202-132124-324: 2 mm both ways of 1600 mm² made 6400 mm³).
+    /// </summary>
+    public const double BothSidesFactor = 2;
+
+    BodyFacts? _body;
+    bool _enclosed;
+    bool _predicted;
+    string _unpredicted = "";
+    double _low;
+    double _high;
+    string _why = "";
+    HashSet<string> _solidsBefore = new HashSet<string>(StringComparer.Ordinal);
+
+    public SurfaceThickenOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "thicken";
+
+    protected override string Type => SurfaceFacts.ThickenType;
+
+    protected override string? DocumentOf(SurfaceThickenRequest request) => request.Document;
+
+    protected override SurfaceOutcome Outcome(SurfaceThickenRequest request) => SurfaceOutcome.Solid;
+
+    protected override object Make(ISwDocument doc, SurfaceThickenRequest request)
+    {
+        var body = Services.References.ResolveBody(doc, request.Body, "body", BodyKind.Surface);
+        _enclosed = request.FormSolidFromEnclosed == true;
+        _predicted = false;
+        var spec = new SurfaceThickenSpec { Side = request.Side ?? ThickenSide.One, FromEnclosed = _enclosed };
+        if (_enclosed)
+        {
+            if (request.ThicknessMm != null) throw FeatureFacts.Invalid("thickness_mm", "form_solid_from_enclosed fills the volume the surface encloses, so it takes no thickness_mm");
+            if (request.Side != null) throw FeatureFacts.Invalid("side", "form_solid_from_enclosed fills the volume the surface encloses, so it takes no side");
+            int open = doc.OpenEdges(body.Body).Count;
+            if (open > 0)
+                throw FeatureFacts.Invalid("body", $"body: {body.Name} has {open} open edges, so it encloses no volume; knit it closed first (surface.knit), or thicken it by thickness_mm");
+        }
+        else
+        {
+            spec.ThicknessMm = FeatureFacts.Length(request.ThicknessMm, "thickness_mm", "a thicken");
+            Predict(doc, body, spec);
+        }
+        _body = body;
+        _solidsBefore = new HashSet<string>(doc.ListBodies().Where(b => b.Kind == BodyKind.Solid).Select(b => b.Name), StringComparer.Ordinal);
+        return doc.SurfaceThicken(body.Body, spec)
+            ?? throw FeatureFacts.NotMade(doc, What, $"of {body.Name}", "check that the thickness is less than the surface's smallest radius on the side it grows to");
+    }
+
+    /// <summary>
+    /// One plane: area × thickness; one cylinder: Steiner's bound; anything else is not predicted. Two or more faces are
+    /// not, whatever they are: where faces meet at a sharp edge the thickened solid overlaps itself inside the corner
+    /// (about t² × L less for a right angle along L) or fills the corner outside it (about t² × L more), and the add-in
+    /// does not read whether the edges between faces are tangent.
+    /// </summary>
+    void Predict(ISwDocument doc, BodyFacts body, SurfaceThickenSpec spec)
+    {
+        var faces = doc.TopologyOf(body.Body, TopologyKind.Face).Select(doc.Describe).ToList();
+        _unpredicted = faces.Count != 1
+            ? $"{body.Name} has {faces.Count} faces, and where faces meet at a sharp edge the solid overlaps itself or fills the corner"
+            : $"{body.Name}'s face is a {WireNames.ForEnum(faces[0].Geometry)}, not a plane or a cylinder";
+        _predicted = faces.Count == 1 && (faces[0].Geometry == GeometryType.Plane || (faces[0].Geometry == GeometryType.Cylinder && faces[0].RadiusMm > 0));
+        if (!_predicted) return;
+        double t = spec.ThicknessMm * (spec.Side == ThickenSide.Both ? BothSidesFactor : 1);
+        var radii = faces.Where(f => f.Geometry == GeometryType.Cylinder).Select(f => f.RadiusMm!.Value).ToList();
+        double? r = radii.Count == 0 ? (double?)null : radii.Min();
+        (_low, _high) = SurfaceEdits.Thickened(body.AreaMm2, t, r);
+        _why = r == null
+            ? FormattableString.Invariant($"{body.Name}'s {body.AreaMm2:0.######} mm² × {t:0.######} mm")
+            : FormattableString.Invariant($"{body.Name}'s {body.AreaMm2:0.######} mm² × {t:0.######} mm × (1 ± {t:0.######} / (2 × {r:0.######} mm))");
+    }
+
+    /// <summary>The solid volume grew: by the prediction where there is one; enclosed, a new solid of the surface's area.</summary>
+    protected override void Measure(ISwDocument doc, SurfaceThickenRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made)
+    {
+        var body = _body!;
+        double after = Volume(doc, doc.SolidBodyCount());
+        double grew = after - VolumeBefore;
+        if (!(grew > 0))
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                FormattableString.Invariant($"the {What} {result.Feature.Name} left the part's solid volume at {after:0.###} mm³, where it was {VolumeBefore:0.###} mm³: it added no solid"),
+                new JsonObject { ["check"] = "solid", ["before"] = VolumeBefore, ["measured"] = after });
+        }
+        var solids = doc.ListBodies().Where(b => b.Kind == BodyKind.Solid && !_solidsBefore.Contains(b.Name)).ToList();
+        string into = solids.Count == 1 ? $"a new solid ({solids[0].Name})" : solids.Count == 0 ? "the part's solids" : $"{solids.Count} new solids";
+        result.Checks.Add(FormattableString.Invariant($"it grew {into} by {grew:0.###} mm³"));
+        if (_enclosed)
+        {
+            if (solids.Count == 1) SurfaceFacts.AreaIs(result, What, body.AreaMm2, solids[0].AreaMm2, $"the area of {body.Name}, which it encloses");
+            return;
+        }
+        if (!_predicted)
+        {
+            result.Checks.Add($"its volume is not predicted: {_unpredicted}");
+            return;
+        }
+        if (!SurfaceEdits.Within(grew, _low, _high, SurfaceFacts.AreaTolerance))
+        {
+            string range = _low == _high ? FormattableString.Invariant($"{_low:0.######} mm³") : FormattableString.Invariant($"{_low:0.######} to {_high:0.######} mm³");
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                FormattableString.Invariant($"the {What} {result.Feature.Name} added {grew:0.######} mm³, not {_why} = {range}"),
+                new JsonObject { ["check"] = "volume", ["low"] = _low, ["high"] = _high, ["measured"] = grew });
+        }
+        result.Checks.Add(_low == _high
+            ? FormattableString.Invariant($"its volume is {grew:0.######} mm³: {_why} = {_low:0.######} mm³, to 1e-6 relative")
+            : FormattableString.Invariant($"its volume is {grew:0.######} mm³, within {_why} = {_low:0.######} to {_high:0.######} mm³"));
     }
 }

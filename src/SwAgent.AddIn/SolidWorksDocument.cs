@@ -294,10 +294,10 @@ internal sealed partial class SolidWorksDocument : ISwDocument
 
     public IReadOnlyList<object> Topology(TopologyKind kind)
     {
+        // Every body, surfaces too (plan 11.E): model.find without a body must find a surface's open edges.
         var list = new List<object>();
-        foreach (var o in SolidBodies())
+        foreach (var (body, _) in AllBodies())
         {
-            if (!(o is IBody2 body)) continue;
             object? items = kind switch
             {
                 TopologyKind.Edge => body.GetEdges(),

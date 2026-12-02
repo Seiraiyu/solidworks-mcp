@@ -321,3 +321,34 @@ public sealed class SurfaceLoftSpec
     /// <summary>Guide sketches or curve features, in order.</summary>
     public System.Collections.Generic.List<object> Guides { get; } = new System.Collections.Generic.List<object>();
 }
+
+/// <summary>A knit as ISwDocument.SurfaceKnit makes it (plan 11.E).</summary>
+public sealed class SurfaceKnitSpec
+{
+    /// <summary>Make a solid when the knitted surfaces close.</summary>
+    public bool FormSolid { get; set; }
+
+    /// <summary>The widest gap the knit may close, mm; null for SOLIDWORKS' own knit tolerance.</summary>
+    public double? GapToleranceMm { get; set; }
+}
+
+/// <summary>A filled surface as ISwDocument.SurfaceFill makes it (plan 11.E).</summary>
+public sealed class SurfaceFillSpec
+{
+    public FillContinuity Continuity { get; set; }
+
+    /// <summary>Knit the patch into the surfaces around it.</summary>
+    public bool Merge { get; set; }
+}
+
+/// <summary>A thicken as ISwDocument.SurfaceThicken makes it (plan 11.E): mm.</summary>
+public sealed class SurfaceThickenSpec
+{
+    /// <summary>0 with FromEnclosed.</summary>
+    public double ThicknessMm { get; set; }
+
+    public ThickenSide Side { get; set; }
+
+    /// <summary>Fill the volume a closed surface encloses instead of thickening it.</summary>
+    public bool FromEnclosed { get; set; }
+}
