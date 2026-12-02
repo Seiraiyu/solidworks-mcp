@@ -21,6 +21,20 @@ tools and their parameters.
   the mass it gives, and rolled back on failure. An assembly is refused with its part files.
 - The add-in and swmcp speak protocol 20.
 
+### 3DEXPERIENCE awareness and guards
+
+- Every document says whether it lives on the 3DEXPERIENCE platform: `platform` (its PLM id and model type) in each
+  document's info, read with SOLIDWORKS' documented `GetPLMID`.
+- `sw_platform_status`: whether SOLIDWORKS is online to the platform, and which calls of the PLM Services add-in's API
+  swmcp can use now.
+- swmcp never writes to the platform: `sw_document_save` and `sw_document_save_as` refuse a platform document, and an
+  assembly that would save one first, with the new `platform_document` (exit 33). The escape hatch refuses
+  `SaveTo3DExperience`, `Make3DExperienceCompatible`, `Set3DExperienceType` and any save of a platform document.
+- `platform_unavailable` (exit 23) and the `operation.progress` event, for the platform calls to come.
+- On SOLIDWORKS R2027x the PLM Services add-in does not hand out its API object, so its calls are reported
+  unavailable; finding another route is plan 8.B's first task.
+- The add-in and swmcp speak protocol 22.
+
 ## 0.5.0 (2026-11-28)
 
 The SOLIDWORKS 2027 release: solidworks-mcp now runs on SOLIDWORKS 2027, on any service pack, and no longer on
