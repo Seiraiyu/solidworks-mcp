@@ -14,6 +14,8 @@ public abstract class SurfaceEditTestBase : SurfaceTestBase
 
     internal static Point3 Q(double x, double y, double z) => new Point3(x, y, z);
 
+    internal FeatureResult Thicken(SurfaceThickenRequest request) => Run(new SurfaceThickenOperation(Services), request);
+
     internal FeatureResult Fill(SurfaceFillRequest request) => Run(new SurfaceFillOperation(Services), request);
 
     internal FeatureResult Trim(SurfaceTrimRequest request) => Run(new SurfaceTrimOperation(Services), request);
@@ -275,5 +277,79 @@ public class SurfaceFillTests : SurfaceEditTestBase
         var e = Assert.Throws<SwAgentException>(() => Fill(new SurfaceFillRequest { Edges = edges.Take(3).ToList() }));
         Assert.Equal((ErrorCode.InvalidArgument, "edges"), (e.Code, Field(e)));
         Assert.Empty(doc.SurfaceFills);
+    }
+}
+
+public class SurfaceThickenTests : SurfaceEditTestBase
+{
+    [Fact]
+    public void A_planar_surface_thickened_2_mm_is_its_area_times_the_thickness()
+    {
+        var doc = Part();
+        doc.AddSurface("pad", 1600, FakeDocument.Square(60, 60, 40));
+        var made = Thicken(new SurfaceThickenRequest { Body = "pad", ThicknessMm = 2 });
+        Assert.Equal("Thicken1", made.Feature.Name);
+        Assert.Contains("it grew a new solid (Thicken1) by 3200 mm³", made.Checks);
+        Assert.Contains("its volume is 3200 mm³: pad's 1600 mm² × 2 mm = 3200 mm³, to 1e-6 relative", made.Checks);
+        Assert.Equal((0, 1), (made.Change.BodiesBefore, made.Change.BodiesAfter));
+        var spec = doc.SurfaceThickens.Single().Spec;
+        Assert.Equal((2.0, ThickenSide.One, false), (spec.ThicknessMm, spec.Side, spec.FromEnclosed));
+    }
+
+    [Fact]
+    public void A_cylindrical_surface_is_held_to_Steiners_bound()
+    {
+        var doc = Part();
+        var half = doc.AddSurface("half", 200 * Math.PI);
+        half.Faces.ForEach(f => { f.Info.Geometry = GeometryType.Cylinder; f.Info.RadiusMm = 10; });
+        doc.ThickenVolumeError = 40 * Math.PI;
+        var made = Thicken(new SurfaceThickenRequest { Body = "half", ThicknessMm = 2, Side = ThickenSide.Other });
+        Assert.Contains(made.Checks, c => c.StartsWith("its volume is 1382.300768 mm³, within half's 628.318531 mm² × 2 mm × (1 ± 2 / (2 × 10 mm))"));
+        Assert.Equal(ThickenSide.Other, doc.SurfaceThickens.Single().Spec.Side);
+    }
+
+    [Fact]
+    public void Another_surface_is_measured_not_predicted()
+    {
+        var doc = Part();
+        var dome = doc.AddSurface("dome", 300);
+        dome.Faces.ForEach(f => f.Info.Geometry = GeometryType.Sphere);
+        var made = Thicken(new SurfaceThickenRequest { Body = "dome", ThicknessMm = 1 });
+        Assert.Contains("its volume is not predicted: dome's faces are not all planes and cylinders", made.Checks);
+    }
+
+    [Fact]
+    public void A_volume_off_the_prediction_is_rolled_back()
+    {
+        var doc = Part();
+        doc.AddSurface("pad", 1600, FakeDocument.Square(60, 60, 40));
+        doc.ThickenVolumeError = 1;
+        var e = Assert.Throws<SwAgentException>(() => Thicken(new SurfaceThickenRequest { Body = "pad", ThicknessMm = 2 }));
+        Assert.Equal((ErrorCode.VerificationFailed, "volume"), (e.Code, Check(e)));
+        Assert.Equal(BodyKind.Surface, doc.ListBodies().Single().Kind);
+    }
+
+    [Fact]
+    public void A_closed_surface_fills_the_volume_it_encloses()
+    {
+        var doc = Part();
+        doc.AddSurface("box", 2400);
+        var made = Thicken(new SurfaceThickenRequest { Body = "box", FormSolidFromEnclosed = true });
+        Assert.Contains("it grew a new solid (Thicken1) by 8000 mm³", made.Checks);
+        Assert.Contains("its area is 2400 mm²: the area of box, which it encloses = 2400 mm², to 1e-6 relative", made.Checks);
+        Assert.True(doc.SurfaceThickens.Single().Spec.FromEnclosed);
+    }
+
+    [Fact]
+    public void Wrong_thickens_are_refused()
+    {
+        var doc = Part();
+        doc.AddSurface("pad", 1600, FakeDocument.Square(60, 60, 40));
+        doc.AddBody("block", BodyKind.Solid, 8000, Q(10, 10, 10), null);
+        Assert.Equal("body", Field(Assert.Throws<SwAgentException>(() => Thicken(new SurfaceThickenRequest { Body = "block", ThicknessMm = 2 }))));
+        Assert.Equal("thickness_mm", Field(Assert.Throws<SwAgentException>(() => Thicken(new SurfaceThickenRequest { Body = "pad" }))));
+        Assert.Equal("body", Field(Assert.Throws<SwAgentException>(() => Thicken(new SurfaceThickenRequest { Body = "pad", FormSolidFromEnclosed = true }))));
+        Assert.Equal("thickness_mm", Field(Assert.Throws<SwAgentException>(() => Thicken(new SurfaceThickenRequest { Body = "pad", ThicknessMm = 2, FormSolidFromEnclosed = true }))));
+        Assert.Empty(doc.SurfaceThickens);
     }
 }

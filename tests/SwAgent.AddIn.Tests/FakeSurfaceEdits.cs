@@ -162,7 +162,7 @@ sealed partial class FakeDocument
         Refusing("a thicken");
         if (FeatureRefuses) return null;
         var surface = ShapeOf(body);
-        double t = spec.ThicknessMm * (spec.Side == ThickenSide.Both ? 1 : 1);
+        double t = spec.ThicknessMm * (spec.Side == ThickenSide.Both ? SurfaceThickenOperation.BothSidesFactor : 1);
         double volume = spec.FromEnclosed ? EnclosedVolumeMm3 : surface.AreaMm2 * t + ThickenVolumeError;
         double area = spec.FromEnclosed ? surface.AreaMm2 : 2 * surface.AreaMm2;
         return Replacing("Thicken", SurfaceFacts.ThickenType, 6, name =>

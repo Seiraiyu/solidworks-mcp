@@ -800,3 +800,114 @@ public sealed class SurfaceFillOperation : SurfaceOperation<SurfaceFillRequest>
         result.Checks.Add(FormattableString.Invariant($"merged, it closed the boundary off: the surfaces' open edges went from {_openBefore:0.######} to {after:0.######} mm"));
     }
 }
+
+/// <summary>
+/// surface.thicken (design 1135, Surfaces; plan 11.E): a surface body thickened into solid, or a closed one filled. The
+/// volume is checked as the part's solid volume grows, whether the thicken makes a solid of its own or merges into one.
+/// </summary>
+public sealed class SurfaceThickenOperation : SurfaceOperation<SurfaceThickenRequest>
+{
+    /// <summary>
+    /// How many thicknesses a thicken to both sides adds. [MEASURED in plan 11.E's Task 9: 1 when SOLIDWORKS splits the
+    /// thickness between the sides, 2 when it adds it to each.]
+    /// </summary>
+    public const double BothSidesFactor = 1;
+
+    BodyFacts? _body;
+    bool _enclosed;
+    bool _predicted;
+    double _low;
+    double _high;
+    string _why = "";
+    HashSet<string> _solidsBefore = new HashSet<string>(StringComparer.Ordinal);
+
+    public SurfaceThickenOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "thicken";
+
+    protected override string Type => SurfaceFacts.ThickenType;
+
+    protected override string? DocumentOf(SurfaceThickenRequest request) => request.Document;
+
+    protected override SurfaceOutcome Outcome(SurfaceThickenRequest request) => SurfaceOutcome.Solid;
+
+    protected override object Make(ISwDocument doc, SurfaceThickenRequest request)
+    {
+        var body = Services.References.ResolveBody(doc, request.Body, "body", BodyKind.Surface);
+        _enclosed = request.FormSolidFromEnclosed == true;
+        _predicted = false;
+        var spec = new SurfaceThickenSpec { Side = request.Side ?? ThickenSide.One, FromEnclosed = _enclosed };
+        if (_enclosed)
+        {
+            if (request.ThicknessMm != null) throw FeatureFacts.Invalid("thickness_mm", "form_solid_from_enclosed fills the volume the surface encloses, so it takes no thickness_mm");
+            if (request.Side != null) throw FeatureFacts.Invalid("side", "form_solid_from_enclosed fills the volume the surface encloses, so it takes no side");
+            int open = doc.OpenEdges(body.Body).Count;
+            if (open > 0)
+                throw FeatureFacts.Invalid("body", $"body: {body.Name} has {open} open edges, so it encloses no volume; knit it closed first (surface.knit), or thicken it by thickness_mm");
+        }
+        else
+        {
+            spec.ThicknessMm = FeatureFacts.Length(request.ThicknessMm, "thickness_mm", "a thicken");
+            Predict(doc, body, spec);
+        }
+        _body = body;
+        _solidsBefore = new HashSet<string>(doc.ListBodies().Where(b => b.Kind == BodyKind.Solid).Select(b => b.Name), StringComparer.Ordinal);
+        return doc.SurfaceThicken(body.Body, spec)
+            ?? throw FeatureFacts.NotMade(doc, What, $"of {body.Name}", "check that the thickness is less than the surface's smallest radius on the side it grows to");
+    }
+
+    /// <summary>Planes: area × thickness; planes and cylinders: Steiner's bound; any other face: not predicted.</summary>
+    void Predict(ISwDocument doc, BodyFacts body, SurfaceThickenSpec spec)
+    {
+        var faces = doc.TopologyOf(body.Body, TopologyKind.Face).Select(doc.Describe).ToList();
+        _predicted = faces.Count > 0 && faces.All(f => f.Geometry == GeometryType.Plane || (f.Geometry == GeometryType.Cylinder && f.RadiusMm > 0));
+        if (!_predicted) return;
+        double t = spec.ThicknessMm * (spec.Side == ThickenSide.Both ? BothSidesFactor : 1);
+        var radii = faces.Where(f => f.Geometry == GeometryType.Cylinder).Select(f => f.RadiusMm!.Value).ToList();
+        double? r = radii.Count == 0 ? (double?)null : radii.Min();
+        (_low, _high) = SurfaceEdits.Thickened(body.AreaMm2, t, r);
+        _why = r == null
+            ? FormattableString.Invariant($"{body.Name}'s {body.AreaMm2:0.######} mm² × {t:0.######} mm")
+            : FormattableString.Invariant($"{body.Name}'s {body.AreaMm2:0.######} mm² × {t:0.######} mm × (1 ± {t:0.######} / (2 × {r:0.######} mm))");
+    }
+
+    /// <summary>The solid volume grew: by the prediction where there is one; enclosed, a new solid of the surface's area.</summary>
+    protected override void Measure(ISwDocument doc, SurfaceThickenRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made)
+    {
+        var body = _body!;
+        double after = Volume(doc, doc.SolidBodyCount());
+        double grew = after - VolumeBefore;
+        if (!(grew > 0))
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                FormattableString.Invariant($"the {What} {result.Feature.Name} left the part's solid volume at {after:0.###} mm³, where it was {VolumeBefore:0.###} mm³: it added no solid"),
+                new JsonObject { ["check"] = "solid", ["before"] = VolumeBefore, ["measured"] = after });
+        }
+        var solids = doc.ListBodies().Where(b => b.Kind == BodyKind.Solid && !_solidsBefore.Contains(b.Name)).ToList();
+        string into = solids.Count == 1 ? $"a new solid ({solids[0].Name})" : solids.Count == 0 ? "the part's solids" : $"{solids.Count} new solids";
+        result.Checks.Add(FormattableString.Invariant($"it grew {into} by {grew:0.###} mm³"));
+        if (_enclosed)
+        {
+            if (solids.Count == 1) SurfaceFacts.AreaIs(result, What, body.AreaMm2, solids[0].AreaMm2, $"the area of {body.Name}, which it encloses");
+            return;
+        }
+        if (!_predicted)
+        {
+            result.Checks.Add($"its volume is not predicted: {body.Name}'s faces are not all planes and cylinders");
+            return;
+        }
+        if (!SurfaceEdits.Within(grew, _low, _high, SurfaceFacts.AreaTolerance))
+        {
+            string range = _low == _high ? FormattableString.Invariant($"{_low:0.######} mm³") : FormattableString.Invariant($"{_low:0.######} to {_high:0.######} mm³");
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                FormattableString.Invariant($"the {What} {result.Feature.Name} added {grew:0.######} mm³, not {_why} = {range}"),
+                new JsonObject { ["check"] = "volume", ["low"] = _low, ["high"] = _high, ["measured"] = grew });
+        }
+        result.Checks.Add(_low == _high
+            ? FormattableString.Invariant($"its volume is {grew:0.######} mm³: {_why} = {_low:0.######} mm³, to 1e-6 relative")
+            : FormattableString.Invariant($"its volume is {grew:0.######} mm³, within {_why} = {_low:0.######} to {_high:0.######} mm³"));
+    }
+}
