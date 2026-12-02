@@ -18,3 +18,14 @@ public sealed class WireNameAttribute : Attribute
 public sealed class RequiredAttribute : Attribute
 {
 }
+
+/// <summary>
+/// Marks a result's path property whose file the MCP server returns to the agent as an image content block beside the
+/// JSON, unless the request's <c>inline</c> is false (document.screenshot). The pipe carries only the path.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class InlineImageAttribute : Attribute
+{
+    public InlineImageAttribute(string mimeType = "image/png") { MimeType = mimeType; }
+    public string MimeType { get; }
+}
