@@ -1,6 +1,6 @@
 {
   "type": "object",
-  "description": "Lists a part's bodies, solid then surface, in their folders' order, hidden ones included: each with its name, reference, kind, faces, volume, area, centre, exact box, whether it is hidden and its cut-list item. Body names and references are what body.combine, body.split, body.move_copy, body.delete, model.find (body) and a feature's bodies (its scope) take. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "description": "Lists a part's bodies, solid then surface, in their folders' order, hidden ones included: each with its name, reference, kind, faces, volume, area, centre, exact box, whether it is hidden and its cut-list item. Body names and references are what body.combine, body.move_copy, body.delete, model.find (body) and a feature's bodies (its scope) take. References are opaque: pass one back exactly as it was given, and never build or change one.",
   "properties": {
     "document": {
       "type": "string",

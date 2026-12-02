@@ -63,7 +63,7 @@ public sealed class BodyInfo
 }
 
 [Operation("body.list", typeof(BodyListResult), ReadOnly = true)]
-[Description("Lists a part's bodies, solid then surface, in their folders' order, hidden ones included: each with its name, reference, kind, faces, volume, area, centre, exact box, whether it is hidden and its cut-list item. Body names and references are what body.combine, body.split, body.move_copy, body.delete, model.find (body) and a feature's bodies (its scope) take. References are opaque: pass one back exactly as it was given, and never build or change one.")]
+[Description("Lists a part's bodies, solid then surface, in their folders' order, hidden ones included: each with its name, reference, kind, faces, volume, area, centre, exact box, whether it is hidden and its cut-list item. Body names and references are what body.combine, body.move_copy, body.delete, model.find (body) and a feature's bodies (its scope) take. References are opaque: pass one back exactly as it was given, and never build or change one.")]
 public sealed class BodyListRequest
 {
     [Description("The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
@@ -93,11 +93,11 @@ public sealed class BodyChangeResult : IModelChangeResult
     public ModelChange Change { get; set; } = new ModelChange();
 
     [Required]
-    [Description("The feature SOLIDWORKS made (Combine1, Split1, Body-Move/Copy1, Body-Delete/Keep1); feature.delete takes it back.")]
+    [Description("The feature SOLIDWORKS made (Combine1, Body-Move/Copy1, Body-Delete/Keep1); feature.delete takes it back.")]
     public EntityInfo Feature { get; set; } = new EntityInfo();
 
     [Required]
-    [Description("The bodies the change left: what a combine or split made, the bodies moved or copied (copies included), or the bodies remaining after a delete.")]
+    [Description("The bodies the change left: what a combine made, the bodies moved or copied (copies included), or the bodies remaining after a delete.")]
     public List<BodyInfo> Bodies { get; set; } = new List<BodyInfo>();
 
     [Required]
@@ -121,21 +121,6 @@ public sealed class BodyCombineRequest
     [Required]
     [Description("The solid bodies (names or references): at least two for add and common; for subtract, the bodies taken from main, at least one.")]
     public List<string> Bodies { get; set; } = new List<string>();
-}
-
-[Operation("body.split", typeof(BodyChangeResult))]
-[Description("Splits a part's solid bodies with tools: planes, planar faces, sketches or surface bodies. Every body the tools cross is split, and every piece is kept. Checked: there are more bodies than before; the pieces' volumes add up to the volume of the bodies split (within 1e-6 relative); and with bodies, every other body keeps its volume. Otherwise the split is deleted (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
-public sealed class BodySplitRequest
-{
-    [Description("The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
-    public string? Document { get; set; }
-
-    [Required]
-    [Description("What splits: planes (front, top, right, a plane's name or reference), planar faces, sketches, or surface bodies, by name or reference.")]
-    public List<string> Tools { get; set; } = new List<string>();
-
-    [Description("The solid bodies the split may change (names or references). A split that changes any other body is rolled back. Every body when absent.")]
-    public List<string>? Bodies { get; set; }
 }
 
 [Description("A rotation about one of the part's axes, through a point.")]

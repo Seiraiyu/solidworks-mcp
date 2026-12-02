@@ -78,6 +78,6 @@ public class BodyContractTests
     {
         Assert.IsAssignableFrom<IModelChangeResult>(new BodyChangeResult());
         Assert.True(OperationCatalog.Find("body.list")!.ReadOnly);
-        foreach (string name in new[] { "body.combine", "body.split", "body.move_copy", "body.delete" }) Assert.False(OperationCatalog.Find(name)!.ReadOnly, name);
+        foreach (string name in new[] { "body.combine", "body.move_copy", "body.delete" }) Assert.False(OperationCatalog.Find(name)!.ReadOnly, name);
     }
 }

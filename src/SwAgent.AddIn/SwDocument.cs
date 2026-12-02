@@ -275,9 +275,6 @@ public interface ISwDocument
     /// <summary>A Combine feature; null when SOLIDWORKS made none.</summary>
     object? Combine(BodyBoolean op, object main, System.Collections.Generic.IReadOnlyList<object> tools);
 
-    /// <summary>A Split feature by <paramref name="tools"/> keeping every piece; null when SOLIDWORKS made none.</summary>
-    object? Split(System.Collections.Generic.IReadOnlyList<object> tools);
-
     /// <summary>A Move/Copy Body feature: a translation (mm) or a rotation, one of them; null when SOLIDWORKS made none.</summary>
     object? MoveCopy(System.Collections.Generic.IReadOnlyList<object> bodies, Vector3? translateMm, BodyRotation? rotate, bool copy);
 

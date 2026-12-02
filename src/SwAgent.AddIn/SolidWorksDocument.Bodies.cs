@@ -158,48 +158,6 @@ internal sealed partial class SolidWorksDocument
         }
     }
 
-    public object? Split(IReadOnlyList<object> tools)
-    {
-        Doc.ClearSelection2(true);
-        int before = TopFeatures().Count();
-        try
-        {
-            bool first = true;
-            foreach (var tool in tools)
-            {
-                Pick(tool is IBody2 b ? FolderBody(b) : tool, append: !first, mark: 0);
-                first = false;
-            }
-            // PreSplitBody2 splits every body the selected tools cross and returns the pieces (11.A's diagnostic pass: a plane
-            // selected with mark 0 gave the 4 pieces of the two cubes); PostSplitBody2 keeps them all in the part, no files
-            // saved. Which argument shapes PostSplitBody2 takes is measured by 11.A's live run (case 8): each is tried in turn.
-            if (!(Doc.FeatureManager.PreSplitBody2() is object[] pieces) || pieces.Length == 0) return null;
-            var tried = new List<string>();
-            foreach (var (what, origins, paths) in new (string, object?, object?)[]
-            {
-                ("no origins, an empty path per piece", null, pieces.Select(_ => "").ToArray()),
-                ("an empty origin and path per piece", new object?[pieces.Length], pieces.Select(_ => "").ToArray()),
-                ("no origins or paths", null, null),
-            })
-            {
-                var made = Doc.FeatureManager.PostSplitBody2(pieces, false, origins, paths, "");
-                var feature = made as IFeature ?? (made as object[])?.OfType<IFeature>().FirstOrDefault() ?? NewestFeature(before);
-                if (feature != null) return feature;
-                tried.Add(what);
-            }
-            throw new SwAgentException(ErrorCode.OperationFailed,
-                $"SOLIDWORKS' PreSplitBody2 gave {pieces.Length} pieces, and PostSplitBody2 made no split feature from them ({string.Join("; ", tried)})",
-                new SwAgent.Contracts.Serialization.JsonObject { ["pieces"] = pieces.Length });
-        }
-        finally
-        {
-            Doc.ClearSelection2(true);
-        }
-    }
-
-    /// <summary>The last top-level feature when there are more than <paramref name="before"/>, else null.</summary>
-    IFeature? NewestFeature(int before) => TopFeatures().Count() > before ? TopFeatures().Last() : null;
-
     public object? MoveCopy(IReadOnlyList<object> bodies, Vector3? translateMm, BodyRotation? rotate, bool copy)
     {
         double tx = (translateMm?.X ?? 0) / Mm, ty = (translateMm?.Y ?? 0) / Mm, tz = (translateMm?.Z ?? 0) / Mm;

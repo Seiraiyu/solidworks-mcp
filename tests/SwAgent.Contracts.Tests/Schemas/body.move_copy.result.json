@@ -521,7 +521,7 @@
         "geometry"
       ],
       "additionalProperties": false,
-      "description": "The feature SOLIDWORKS made (Combine1, Split1, Body-Move/Copy1, Body-Delete/Keep1); feature.delete takes it back."
+      "description": "The feature SOLIDWORKS made (Combine1, Body-Move/Copy1, Body-Delete/Keep1); feature.delete takes it back."
     },
     "bodies": {
       "type": "array",
@@ -659,7 +659,7 @@
         ],
         "additionalProperties": false
       },
-      "description": "The bodies the change left: what a combine or split made, the bodies moved or copied (copies included), or the bodies remaining after a delete."
+      "description": "The bodies the change left: what a combine made, the bodies moved or copied (copies included), or the bodies remaining after a delete."
     },
     "checks": {
       "type": "array",

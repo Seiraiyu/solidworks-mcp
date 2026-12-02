@@ -19,7 +19,7 @@ public sealed class AdvancedModellingSuiteRun : LiveRun
 }
 
 /// <summary>
-/// The advanced-modelling live suite (design 1135, Testing; plan 11.A covers bodies, cases 1 to 12, and the closing case
+/// The advanced-modelling live suite (design 1135, Testing; plan 11.A covers bodies, cases 1 to 12 without 8 (body.split, deferred), and the closing case
 /// 100; plans 11.B to 11.F add their cases between them). Every case drives seiraiyu2's SOLIDWORKS through
 /// SwAgent.Client exactly as swmcp serve does, in [Step] order, and checks values exactly. Its part has two 20 mm cubes
 /// overlapping by 10 mm: A from x 0 to 20 (the scratch block), B from x 10 to 30. Every change a case makes is deleted
@@ -205,19 +205,6 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
         Near(15, common.Centroid.X, "its centre x", 1e-4);
         await Undo(r.Feature.Name!);
         return string.Join("; ", r.Checks);
-    });
-
-    [SkippableFact, Step(8)]
-    public Task A_plane_at_half_height_splits_both_cubes() => _run.CaseAsync(8, "body.split by a plane 10 mm from front: four bodies of 4000 mm³", async () =>
-    {
-        Skip.If(_cubes == null, "case 2 made no part");
-        var plane = await Call<RefgeomPlaneRequest, FeatureResult>(new RefgeomPlaneRequest { Document = _cubes, Mode = PlaneMode.Offset, From = "front", DistanceMm = 10 });
-        var r = await Call<BodySplitRequest, BodyChangeResult>(new BodySplitRequest { Document = _cubes, Tools = new List<string> { plane.Feature.Reference ?? plane.Feature.Name! } });
-        Assert.Equal(4, r.Bodies.Count);
-        Assert.All(r.Bodies, b => Near(4000, b.VolumeMm3!.Value, b.Name));
-        await Undo(r.Feature.Name!);
-        await Call<FeatureDeleteRequest, FeatureDeleteResult>(new FeatureDeleteRequest { Document = _cubes, Features = new List<string> { plane.Feature.Name! } });
-        return $"{r.Feature.Name}: {string.Join(", ", r.Bodies.Select(b => b.Name))}; {string.Join("; ", r.Checks)}";
     });
 
     [SkippableFact, Step(9)]

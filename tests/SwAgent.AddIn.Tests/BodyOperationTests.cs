@@ -174,45 +174,6 @@ public class BodyOperationTests : FeatureTestBase
         Assert.Equal(ErrorCode.OperationFailed, Fails(() => Combine(BodyBoolean.Add, null, "A", "B")).Code);
     }
 
-    BodyChangeResult Split(List<string>? bodies, params string[] tools) =>
-        Run(new BodySplitOperation(Services), new BodySplitRequest { Tools = tools.ToList(), Bodies = bodies });
-
-    [Fact]
-    public void A_split_keeps_every_piece_and_their_volume()
-    {
-        var r = Split(null, "top");
-        Assert.Equal("split by 1", _part.BodyCalls.Single());
-        Assert.Equal(4, r.Bodies.Count);
-        Assert.Equal(16000, r.Bodies.Sum(b => b.VolumeMm3!.Value), 6);
-        Assert.Equal((2, 4), (r.Change.BodiesBefore, r.Change.BodiesAfter));
-    }
-
-    [Fact]
-    public void A_split_that_loses_volume_is_rolled_back()
-    {
-        _part.SplitError = -10;
-        Assert.Equal(ErrorCode.VerificationFailed, Fails(() => Split(null, "top")).Code);
-        Assert.Equal(new[] { "A", "B" }, _part.ListBodies().Select(b => b.Name));
-    }
-
-    [Fact]
-    public void A_split_that_changes_a_body_not_named_is_rolled_back()
-    {
-        var e = Fails(() => Split(new List<string> { "A" }, "top"));
-        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
-        Assert.Contains("changed B", e.Message);
-    }
-
-    [Fact]
-    public void A_split_needs_a_tool_and_takes_a_surface_body_as_one()
-    {
-        var none = Fails(() => Split(null));
-        Assert.Equal((ErrorCode.InvalidArgument, "tools"), (none.Code, (string)none.Error.Details!["field"]!));
-        _part.AddBody("Surface-Plane1", BodyKind.Surface, 0, new Point3(15, 10, 10), null, areaMm2: 400);
-        Split(null, "Surface-Plane1");
-        Assert.Equal("split by 1", _part.BodyCalls.Single());
-    }
-
     BodyChangeResult Move(BodyMoveCopyRequest request) => Run(new BodyMoveCopyOperation(Services), request);
 
     [Fact]

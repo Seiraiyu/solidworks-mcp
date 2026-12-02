@@ -25,7 +25,7 @@ sealed class FakeBodyShape
 /// A fake part's bodies (plan 11.A). Each body feature replaces the shapes with what it makes, as SOLIDWORKS would, and
 /// deleting the feature puts the old shapes back. Tests steer the outcome: <see cref="Booleans"/> is the modeller's
 /// truth, <see cref="CombineMakes"/> what the combine feature actually leaves when it should differ, and the
-/// Split/MoveCopy/Delete knobs break their results the same way.
+/// MoveCopy/Delete knobs break their results the same way.
 /// </summary>
 sealed partial class FakeDocument
 {
@@ -100,7 +100,7 @@ sealed partial class FakeDocument
     /// <summary>What the combine feature leaves, when it differs from <see cref="Booleans"/> (a combine that is not what was asked).</summary>
     public BooleanOutcome? CombineMakes { get; set; }
 
-    /// <summary>Body features (combine, split, move/copy, delete body) make nothing (SOLIDWORKS returning no feature).</summary>
+    /// <summary>Body features (combine, move/copy, delete body) make nothing (SOLIDWORKS returning no feature).</summary>
     public bool BodyFeatureRefuses { get; set; }
 
     public List<string> BodyCalls { get; } = new List<string>();
@@ -117,28 +117,6 @@ sealed partial class FakeDocument
         var made = Enumerable.Range(0, outcome.Pieces)
             .Select(i => Shape(outcome.Pieces == 1 ? name : $"{name}[{i + 1}]", BodyKind.Solid, outcome.VolumeMm3 / outcome.Pieces, used[0].Centroid, used[0].Box, 0)).ToList();
         return BodyFeature(name, "CombineBodies", Shapes.Where(s => !used.Contains(s)).Concat(made).ToList());
-    }
-
-    /// <summary>Added to the second piece of every body split (a split that loses or gains volume).</summary>
-    public double SplitError { get; set; }
-
-    public object? Split(IReadOnlyList<object> tools)
-    {
-        BodyCalls.Add($"split by {tools.Count}");
-        if (BodyFeatureRefuses) return null;
-        string name = Next("Split");
-        var next = new List<FakeBodyShape>();
-        foreach (var s in Shapes)
-        {
-            if (s.Kind != BodyKind.Solid)
-            {
-                next.Add(s);
-                continue;
-            }
-            next.Add(Shape(s.Name + "[1]", BodyKind.Solid, s.VolumeMm3 / 2, new Point3(s.Centroid.X, s.Centroid.Y, s.Centroid.Z - 5), s.Box, 0));
-            next.Add(Shape(s.Name + "[2]", BodyKind.Solid, s.VolumeMm3 / 2 + SplitError, new Point3(s.Centroid.X, s.Centroid.Y, s.Centroid.Z + 5), s.Box, 0));
-        }
-        return BodyFeature(name, "Split", next);
     }
 
     /// <summary>Added to x of every centre moved (a move that lands in the wrong place).</summary>
