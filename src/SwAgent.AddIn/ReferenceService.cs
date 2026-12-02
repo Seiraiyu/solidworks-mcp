@@ -53,6 +53,7 @@ public sealed class ReferenceService
     /// </summary>
     public string? Issue(ISwDocument doc, object entity, EntityInfo info)
     {
+        if (info.Kind == ReferenceKind.Body) return IssueBody(doc, entity, info.Name ?? "");
         var id = doc.PersistId(entity);
         if (id == null || id.Length == 0) return null;
         string? component = null, componentPath = null;
@@ -137,9 +138,94 @@ public sealed class ReferenceService
     public (object Entity, ReferenceKind Kind) ResolveForApiCall(ISwDocument doc, string text, string field) =>
         References.IsReference(text) ? ResolveReference(doc, text, field, allowSuppressedFeature: true) : ResolveName(doc, text, field);
 
+    /// <summary>
+    /// A reference to a body of <paramref name="doc"/> (design 1135, Bodies): its block holds SOLIDWORKS' persistent id of
+    /// the body when SOLIDWORKS gives one, else the body's name (<see cref="BodyIds"/>); described as "body name".
+    /// </summary>
+    public string IssueBody(ISwDocument doc, object body, string name)
+    {
+        var id = doc.PersistId(body);
+        byte[] block = id != null && id.Length > 0 ? BodyIds.FromPersistId(id) : BodyIds.FromName(name);
+        return References.Encode(new ReferenceData(ReferenceKind.Body, DocumentKeys.Of(doc.Info()), block, $"body {name}"));
+    }
+
+    /// <summary>
+    /// The body <paramref name="text"/> names in a part: a body reference issued in it, or a body's name as body.list gives
+    /// it. With <paramref name="kind"/>, a body of another kind is invalid_argument. invalid_argument for a name no body
+    /// has (with the names it has) or that a solid and a surface body share; reference_unresolved for a reference whose
+    /// body is gone.
+    /// </summary>
+    public BodyFacts ResolveBody(ISwDocument doc, string text, string field, BodyKind? kind = null)
+    {
+        var bodies = doc.ListBodies();
+        BodyFacts found;
+        if (References.IsReference(text))
+        {
+            found = ResolveBodyReference(doc, text, field, References.Decode(text, field), bodies);
+        }
+        else
+        {
+            var named = bodies.Where(b => string.Equals(b.Name, text, StringComparison.Ordinal)).ToList();
+            if (named.Count != 1)
+            {
+                string what = named.Count == 0
+                    ? $"{doc.Info().Title} has no body named '{text}' (body.list lists them: {string.Join(", ", bodies.Select(b => b.Name).DefaultIfEmpty("none"))})"
+                    : $"'{text}' names a solid and a surface body; give the reference body.list gives the one you mean";
+                throw new SwAgentException(ErrorCode.InvalidArgument, $"{field}: {what}", new JsonObject { ["field"] = field, ["name"] = text });
+            }
+            found = named[0];
+        }
+        if (kind != null && found.Kind != kind)
+        {
+            throw new SwAgentException(ErrorCode.InvalidArgument,
+                $"{field}: {found.Name} is a {Wire(found.Kind)} body, but this needs a {Wire(kind.Value)} body",
+                new JsonObject { ["field"] = field, ["body"] = found.Name, ["kind"] = Wire(found.Kind) });
+        }
+        return found;
+    }
+
+    BodyFacts ResolveBodyReference(ISwDocument doc, string text, string field, ReferenceData data, IReadOnlyList<BodyFacts> bodies)
+    {
+        const string hint = "body.list";
+        if (data.Kind != ReferenceKind.Body)
+        {
+            throw new SwAgentException(ErrorCode.InvalidArgument, $"{field} names a {Wire(data.Kind)}, but this needs a body",
+                new JsonObject { ["field"] = field, ["kind"] = Wire(data.Kind), ["accepted"] = new List<object?> { Wire(ReferenceKind.Body) } });
+        }
+        string docKey = DocumentKeys.Of(doc.Info());
+        string now = _renames.Current(data.DocumentKey);
+        if (!DocumentKeys.Same(now, docKey))
+            throw Unresolved(text, field, data, "other_document", $"it belongs to {now}, not {docKey}", hint);
+        if (!BodyIds.TryRead(data.PersistId, out var id, out var name))
+            throw Unresolved(text, field, data, "not_found", "it holds neither a body's persistent id nor its name", hint);
+        if (id != null)
+        {
+            var entity = doc.Resolve(id, out var state);
+            if (state != PersistState.Ok || entity == null)
+            {
+                string reason = state == PersistState.Deleted ? "deleted" : state == PersistState.Suppressed ? "suppressed" : "not_found";
+                throw Unresolved(text, field, data, reason, reason == "not_found" ? "SOLIDWORKS no longer finds it" : $"it was {reason}", hint);
+            }
+            if (doc.KindOf(entity) != ReferenceKind.Body)
+                throw Unresolved(text, field, data, "changed_kind", "it now names something that is not a body", hint);
+            return bodies.FirstOrDefault(b => ReferenceEquals(b.Body, entity))
+                ?? bodies.FirstOrDefault(b => doc.PersistId(b.Body) is byte[] other && other.SequenceEqual(id))
+                ?? throw Unresolved(text, field, data, "not_found", "SOLIDWORKS finds the body, but it is in neither body folder", hint);
+        }
+        var named = bodies.Where(b => string.Equals(b.Name, name, StringComparison.Ordinal)).ToList();
+        if (named.Count == 1) return named[0];
+        throw Unresolved(text, field, data, named.Count == 0 ? "not_found" : "ambiguous",
+            named.Count == 0
+                ? $"no body is named {name} now: SOLIDWORKS names a body after the feature that last changed it"
+                : $"{named.Count} bodies are named {name} now", hint);
+    }
+
+    static string Wire(BodyKind kind) => WireNames.ForEnum(kind);
+
     (object, ReferenceKind) ResolveReference(ISwDocument doc, string text, string field, bool allowSuppressedFeature = false)
     {
         var data = References.Decode(text, field);
+        if (data.Kind == ReferenceKind.Body) return (ResolveBodyReference(doc, text, field, data, doc.ListBodies()).Body, ReferenceKind.Body);
         string docKey = DocumentKeys.Of(doc.Info());
         string now = _renames.Current(data.DocumentKey);
         if (!DocumentKeys.Same(now, docKey))
