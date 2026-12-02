@@ -13,7 +13,7 @@ namespace SwAgent.Live.Tests;
 
 /// <summary>
 /// The model I/O suite's import cases (design 1125, Testing; plan 10.B, cases 10 to 19). The STEP and IGES files are
-/// written from case 2's block and assembly by export.part, export.assembly and (IGES) api.call's SaveAs3, so their
+/// written from case 2's block and assembly by export.part, export.assembly and (IGES) api.call's SaveAs4, so their
 /// geometry is known exactly; the inch STEP is the block's STEP with its length unit made INCH, so it must come in 25.4
 /// times bigger. The DXFs are written here. Every import that is not saved is closed again, discarded, in its own case.
 /// </summary>
@@ -54,6 +54,39 @@ public sealed partial class ModelIoSuite
         Assert.True(closed.Discarded || !closed.Closed.Dirty);
     }
 
+    /// <summary>
+    /// Runs an import case's body, then, pass or fail, closes without saving every document the case left open that it
+    /// made: one never saved (an import) or saved in the run's scratch folder. In the 10.B live run a failed case 10 left
+    /// its import open, and every later case stopped on it. A document the user opened meanwhile is left alone.
+    /// </summary>
+    async Task<string> ClosingImports(Func<Task<string>> body)
+    {
+        var before = new HashSet<string>((await _run.AddinStateAsync()).Documents.Select(d => d.Path ?? d.Title), StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            return await body();
+        }
+        finally
+        {
+            foreach (var d in (await _run.AddinStateAsync()).Documents)
+            {
+                if (before.Contains(d.Path ?? d.Title)) continue;
+                bool ours = string.IsNullOrEmpty(d.Path)
+                    || d.Path!.StartsWith(_run.Guard.ScratchDirectory.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
+                if (!ours) continue;
+                try
+                {
+                    await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = d.Path ?? d.Title, Discard = true, UsersDocument = true });
+                    _run.Say($"closed the case's own {d.Title} unsaved");
+                }
+                catch (Exception e)
+                {
+                    _run.Say($"could not close the case's own {d.Title}: {e.Message}");
+                }
+            }
+        }
+    }
+
     async Task<double> Volume(string document) => (await Call<ModelMassRequest, ModelMassResult>(new ModelMassRequest { Document = document })).VolumeMm3;
 
     async Task<Box3> Box(string document) => (await Call<ModelBoundingBoxRequest, ModelBoundingBoxResult>(new ModelBoundingBoxRequest { Document = document, Precise = true })).Box!;
@@ -73,7 +106,7 @@ public sealed partial class ModelIoSuite
         $"{r.SolidBodies} solid and {r.SurfaceBodies} surface bodies, {r.ImportedFeatures} Imported features, {r.Components} components, {r.VolumeMm3:0.###} mm³; warnings [{string.Join("; ", r.Warnings)}]; {string.Join("; ", r.Checks)}";
 
     [SkippableFact, Step(10)]
-    public Task The_blocks_STEP_comes_back_as_the_block() => _run.CaseAsync(10, "export.part of the block to STEP AP214, file.import of it: a part with one solid and an Imported feature, its volume and precise box the block's within 0.001 mm³ and 0.001 mm, the import preferences the user's again, no dialog; closed, discarded", async () =>
+    public Task The_blocks_STEP_comes_back_as_the_block() => _run.CaseAsync(10, "export.part of the block to STEP AP214, file.import of it: a part with one solid and an Imported feature, its volume and precise box the block's within 0.001 mm³ and 0.001 mm, the import preferences the user's again, no dialog; closed, discarded", () => ClosingImports(async () =>
     {
         await _run.RequireOnlyOwnDocumentsAsync();
         string step = Scratch("block-export.step");
@@ -88,31 +121,33 @@ public sealed partial class ModelIoSuite
         Near(await Box(Block), await Box(result.Document.Title), 0.001);
         await Discard(result.Document.Title);
         return Said(result) + $"; {Made["import_step_ms"]} ms";
-    });
+    }));
 
     [SkippableFact, Step(11)]
-    public Task The_blocks_IGES_comes_back_as_one_solid() => _run.CaseAsync(11, "the block written as IGES through api.call (Extension.SaveAs3, a copy), file.import of it: one solid knitted from the file's surfaces, the block's volume within 0.01 mm³; closed, discarded", async () =>
+    public Task The_blocks_IGES_comes_back_as_one_solid() => _run.CaseAsync(11, "the block written as IGES through api.call (SaveAs4, a copy), file.import of it: one solid knitted from the file's surfaces, the block's volume within 0.01 mm³; closed, discarded", () => ClosingImports(async () =>
     {
         await _run.RequireOnlyOwnDocumentsAsync();
         string iges = Scratch("block-export.igs");
         if (File.Exists(iges)) File.Delete(iges);
-        // swSaveAsCurrentVersion 0; swSaveAsOptions_Silent 1 | swSaveAsOptions_Copy 2; no export data or advanced options.
+        // swSaveAsCurrentVersion 0; swSaveAsOptions_Silent 1 | swSaveAsOptions_Copy 2. IModelDoc2.SaveAs4, not
+        // Extension.SaveAs3: SaveAs3's ExportData and AdvancedSaveAsOptions are typed object, so api.call passes null
+        // as an empty VARIANT, which SOLIDWORKS 2027 SP0 refused with DISP_E_TYPEMISMATCH (10.B live run).
         await Call<ApiCallRequest, ApiCallResult>(new ApiCallRequest
         {
-            Target = "document", Document = Block, Member = "Extension.SaveAs3", Rebuild = false,
-            Args = new List<object?> { iges, 0L, 3L, null, null, 0L, 0L },
+            Target = "document", Document = Block, Member = "SaveAs4", Rebuild = false,
+            Args = new List<object?> { iges, 0L, 3L, 0L, 0L },
         });
-        Assert.True(File.Exists(iges), $"SaveAs3 wrote no {iges}");
+        Assert.True(File.Exists(iges), $"SaveAs4 wrote no {iges}");
         var result = await Import("import_iges", new FileImportRequest { Path = iges });
         Assert.Equal(ImportFormat.Iges, result.Format);
         Assert.Equal(1, result.SolidBodies);
         Assert.Equal(await Volume(Block), result.VolumeMm3, 2);
         await Discard(result.Document.Title);
         return Said(result);
-    });
+    }));
 
     [SkippableFact, Step(12)]
-    public Task An_inch_STEP_comes_in_25_4_times_bigger() => _run.CaseAsync(12, "case 10's STEP with its length unit made INCH (CONVERSION_BASED_UNIT 25.4 mm), file.import of it: unit INCH, the precise box 25.4 times the block's within 0.01 mm; closed, discarded", async () =>
+    public Task An_inch_STEP_comes_in_25_4_times_bigger() => _run.CaseAsync(12, "case 10's STEP with its length unit made INCH (CONVERSION_BASED_UNIT 25.4 mm), file.import of it: unit INCH, the precise box 25.4 times the block's within 0.01 mm; closed, discarded", () => ClosingImports(async () =>
     {
         await _run.RequireOnlyOwnDocumentsAsync();
         string mm = File.ReadAllText(Scratch("block-export.step"));
@@ -132,10 +167,10 @@ public sealed partial class ModelIoSuite
         Near(await Box(Block), await Box(result.Document.Title), 0.01, scale: 25.4);
         await Discard(result.Document.Title);
         return Said(result);
-    });
+    }));
 
     [SkippableFact, Step(13)]
-    public Task The_assemblys_STEP_comes_back_as_an_assembly_of_two() => _run.CaseAsync(13, "export.assembly of the pair to STEP, file.import of it: an assembly of 2 components, each with a body, 2 solids in all; document.save_as of it refused naming its never-saved parts; closed, discarded, its parts unloaded", async () =>
+    public Task The_assemblys_STEP_comes_back_as_an_assembly_of_two() => _run.CaseAsync(13, "export.assembly of the pair to STEP, file.import of it: an assembly of 2 components, each with a body, 2 solids in all; document.save_as of it refused naming its never-saved parts; closed, discarded, its parts unloaded", () => ClosingImports(async () =>
     {
         await _run.RequireOnlyOwnDocumentsAsync();
         string step = Scratch("pair-export.step");
@@ -152,10 +187,10 @@ public sealed partial class ModelIoSuite
         Assert.Null((await _run.AddinStateAsync()).Dialog);
         await Discard(result.Document.Title);
         return Said(result) + $"; save_as refused: {refused.Message}";
-    });
+    }));
 
     [SkippableFact, Step(14)]
-    public Task An_imported_part_is_saved_where_asked() => _run.CaseAsync(14, "file.import of case 10's STEP with save_as: the part saved there with no unsaved changes; closed", async () =>
+    public Task An_imported_part_is_saved_where_asked() => _run.CaseAsync(14, "file.import of case 10's STEP with save_as: the part saved there with no unsaved changes; closed", () => ClosingImports(async () =>
     {
         await _run.RequireOnlyOwnDocumentsAsync();
         string saveAs = New("block-imported", ".SLDPRT");
@@ -165,10 +200,10 @@ public sealed partial class ModelIoSuite
         Assert.True(File.Exists(saveAs));
         await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = saveAs });
         return Said(result);
-    });
+    }));
 
     [SkippableFact, Step(15)]
-    public Task An_imported_assembly_is_saved_with_its_parts() => _run.CaseAsync(15, "file.import of case 13's STEP with save_as and folder: each part saved in the folder before the assembly; a second import into the same folder refused before importing (its parts would be overwritten); closed", async () =>
+    public Task An_imported_assembly_is_saved_with_its_parts() => _run.CaseAsync(15, "file.import of case 13's STEP with save_as and folder: each part saved in the folder before the assembly; a second import into the same folder refused before importing (its parts would be overwritten); closed", () => ClosingImports(async () =>
     {
         await _run.RequireOnlyOwnDocumentsAsync();
         string folder = Scratch("imported-parts");
@@ -184,7 +219,7 @@ public sealed partial class ModelIoSuite
         Assert.Equal(ErrorCode.InvalidArgument, refused.Code);
         Assert.Equal("folder", (string?)refused.Error.Details!["field"]);
         return Said(result) + $"; saved {string.Join(", ", result.Saved.Select(s => Path.GetFileName(s.Path)))}; again: {refused.Message}";
-    });
+    }));
 
     /// <summary>
     /// The plate's DXF: a 100 x 60 rectangle from the origin, a Ø10 hole at (20, 30), and a slot of width 10 from (60, 30)
