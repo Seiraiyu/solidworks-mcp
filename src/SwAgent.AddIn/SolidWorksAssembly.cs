@@ -532,6 +532,12 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
     string? ApplyValues(IFeature made, AdvancedMateSpec spec)
     {
         object data = made.GetDefinition();
+        // 12.B's second diagnostic pass found the mechanical mates' values not taken by setters and ModifyDefinition alone
+        // (ModifyDefinition returned true). The third pass opens the definition first, SOLIDWORKS' usual edit pattern:
+        // AccessSelections, the scalar setters, ModifyDefinition, and ReleaseSelectionAccess if the change is not made.
+        // The interop declares neither method on the mate definitions, so they are called late-bound. No selection or
+        // entity property is set.
+        string? access = spec.Kind == MateKind.ProfileCenter || spec.Kind == MateKind.Symmetric ? null : Late(data, "AccessSelections", _doc, null);
         switch (data)
         {
             case IProfileCenterMateFeatureData p:
@@ -578,8 +584,24 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
         }
         // Whether SOLIDWORKS took the values, for the recipe log (12.B's diagnostic pass found a screw's value not taken).
         bool took = made.ModifyDefinition(data, _doc, null);
+        string? released = access == "accessed" && !took ? Late(data, "ReleaseSelectionAccess") : null;
         _doc.EditRebuild3();
-        return took ? "definition set" : "ModifyDefinition returned false";
+        return (took ? "definition set" : "ModifyDefinition returned false")
+            + (access == null ? "" : $"; AccessSelections {access}") + (released == null ? "" : $"; ReleaseSelectionAccess {released}");
+    }
+
+    /// <summary>Calls a method the interop does not declare on <paramref name="target"/> through IDispatch; "accessed" or why not.</summary>
+    static string Late(object target, string method, params object?[] args)
+    {
+        try
+        {
+            object? r = target.GetType().InvokeMember(method, System.Reflection.BindingFlags.InvokeMethod, null, target, args);
+            return r is bool ok && !ok ? "returned false" : "accessed";
+        }
+        catch (Exception e) when (e is COMException || e is MissingMethodException || e is System.Reflection.TargetInvocationException)
+        {
+            return $"failed: {(e.InnerException ?? e).Message}";
+        }
     }
 
     /// <summary>
