@@ -29,13 +29,9 @@ public class FakeSurfaceTests : FeatureTestBase
     }
 
     [Fact]
-    public void A_capped_fake_extrude_has_no_open_edges_and_a_planar_one_flat_faces()
+    public void A_fake_planar_surface_is_its_region_with_flat_faces()
     {
         var doc = Part();
-        var capped = (FakeEntity)doc.SurfaceExtrude(doc.FeatureByName("Sketch1")!, new SurfaceExtrudeSpec { End = ExtrudeEnd.Blind, DepthMm = 10, CapEnds = true })!;
-        var body = doc.ListBodies().Single(b => b.Name == capped.Info.Name);
-        Assert.Equal(120 * 10 + 2 * 800, body.AreaMm2, 9);
-        Assert.Empty(doc.OpenEdges(body.Body));
         var planar = doc.SurfacePlanar(doc.FeatureByName("Sketch1")!, new List<object>())!;
         Assert.Equal(800, doc.ListBodies().Single(b => b.Name == "Surface-Plane1").AreaMm2, 9);
         Assert.All(doc.FacesOf(planar), f => Assert.Equal(GeometryType.Plane, ((FakeEntity)f).Info.Geometry));

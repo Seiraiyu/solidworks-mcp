@@ -91,18 +91,6 @@ public static class SurfaceFacts
         result.Checks.Add($"{by} {lie} on its open edges, to 1e-6 mm");
     }
 
-    /// <summary>The bodies made have no open edges (a capped surface is closed).</summary>
-    public static void Closed(ISwDocument doc, FeatureResult result, string what, IReadOnlyList<BodyFacts> made)
-    {
-        int open = made.Sum(b => doc.OpenEdges(b.Body).Count);
-        if (open > 0)
-        {
-            throw new SwAgentException(ErrorCode.VerificationFailed, $"the capped {what} {result.Feature.Name} still has {open} open edges",
-                new JsonObject { ["check"] = "closed", ["expected"] = 0, ["measured"] = open });
-        }
-        result.Checks.Add("it is closed: no open edges");
-    }
-
     /// <summary>The up_to entity of an extrude end: a vertex or point for up_to_vertex, a face or plane for up_to_surface.</summary>
     public static object UpTo(ReferenceService references, ISwDocument doc, string text, ExtrudeEnd end, string field) => end == ExtrudeEnd.UpToVertex
         ? references.Resolve(doc, text, field, ReferenceKind.Vertex, ReferenceKind.Point).Entity
@@ -166,7 +154,6 @@ public sealed class SurfaceExtrudeOperation : SurfaceOperation<SurfaceExtrudeReq
     double? _expected;
     string _why = "";
     bool _oneWay;
-    bool _capped;
 
     public SurfaceExtrudeOperation(AddInServices services)
         : base(services)
@@ -188,32 +175,25 @@ public sealed class SurfaceExtrudeOperation : SurfaceOperation<SurfaceExtrudeReq
         if (request.UpTo != null) spec.UpTo = SurfaceFacts.UpTo(references, doc, request.UpTo, spec.End, "up_to");
         if (request.Direction2?.UpTo != null) spec.Direction2!.UpTo = SurfaceFacts.UpTo(references, doc, request.Direction2.UpTo, spec.Direction2.End, "/direction2/up_to");
         _profile = SurfaceFacts.Drawn(doc, contents);
-        if (spec.CapEnds && !SurfaceAreas.Closed(_profile))
-            throw FeatureFacts.Invalid("cap_ends", $"cap_ends closes a closed profile's ends, and {contents.Name}'s profile is open; leave cap_ends out, or close the profile");
-        _capped = spec.CapEnds;
         _oneWay = spec.End != ExtrudeEnd.MidPlane && spec.Direction2 == null;
         _expected = null;
         bool blind = (spec.End == ExtrudeEnd.Blind || spec.End == ExtrudeEnd.MidPlane) && (spec.Direction2 == null || spec.Direction2.End == ExtrudeEnd.Blind);
-        var region = spec.CapEnds ? FeatureFacts.Region(contents) : null;
-        if (blind && (!spec.CapEnds || region != null))
+        if (blind)
         {
             double length = SurfaceAreas.Length(_profile);
             double depth = spec.DepthMm + (spec.Direction2?.DepthMm ?? 0);
-            double caps = region == null ? 0 : 2 * region.AreaMm2;
-            _expected = SurfaceAreas.Extruded(length, depth, caps);
-            _why = FormattableString.Invariant($"the profile's {length:0.######} mm × {depth:0.######} mm")
-                + (region == null ? "" : FormattableString.Invariant($" + 2 caps of {region.AreaMm2:0.######} mm²"));
+            _expected = SurfaceAreas.Extruded(length, depth, 0);
+            _why = FormattableString.Invariant($"the profile's {length:0.######} mm × {depth:0.######} mm");
         }
         return doc.SurfaceExtrude(sketch, spec)
             ?? throw FeatureFacts.NotMade(doc, What, $"from {contents.Name}", "check that the sketch has something drawn and that the end can be reached");
     }
 
-    /// <summary>Blind: the area; capped: closed; one way and uncapped: the profile on the open edges.</summary>
+    /// <summary>Blind: the area; one way: the profile on the open edges.</summary>
     protected override void Measure(ISwDocument doc, SurfaceExtrudeRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made)
     {
         if (_expected is double expected) SurfaceFacts.AreaIs(result, What, expected, made.Sum(b => b.AreaMm2), _why);
-        if (_capped) SurfaceFacts.Closed(doc, result, What, made);
-        else if (_oneWay) SurfaceFacts.Bounded(doc, result, What, made, _profile, "the profile");
+        if (_oneWay) SurfaceFacts.Bounded(doc, result, What, made, _profile, "the profile");
     }
 
     static bool UpToEnd(ExtrudeEnd e) => e == ExtrudeEnd.UpToVertex || e == ExtrudeEnd.UpToSurface;
@@ -231,7 +211,7 @@ public sealed class SurfaceExtrudeOperation : SurfaceOperation<SurfaceExtrudeReq
         if (UpToEnd(e) && r.UpTo == null) throw FeatureFacts.Invalid("up_to", $"a surface extrude that ends {end} needs up_to: the {(e == ExtrudeEnd.UpToVertex ? "vertex or point" : "face or plane")} it ends at");
         if (!UpToEnd(e) && r.UpTo != null) throw FeatureFacts.Invalid("up_to", $"up_to is for up_to_vertex and up_to_surface only, and this surface extrude ends {end}");
         if (e == ExtrudeEnd.MidPlane && r.Reverse == true) throw FeatureFacts.Invalid("reverse", "a mid_plane surface extrude goes both ways, so it cannot be reversed");
-        var spec = new SurfaceExtrudeSpec { End = e, DepthMm = r.DepthMm ?? 0, Reverse = r.Reverse == true, CapEnds = r.CapEnds == true };
+        var spec = new SurfaceExtrudeSpec { End = e, DepthMm = r.DepthMm ?? 0, Reverse = r.Reverse == true };
         if (r.Direction2 == null) return spec;
         if (e == ExtrudeEnd.MidPlane) throw FeatureFacts.Invalid("direction2", "a mid_plane surface extrude already goes both ways, so it takes no direction2");
         var d = r.Direction2;

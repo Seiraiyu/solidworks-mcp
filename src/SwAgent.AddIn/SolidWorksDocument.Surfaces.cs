@@ -48,11 +48,11 @@ internal sealed partial class SolidWorksDocument
 
     /// <summary>
     /// FeatureExtruRefSurface3 with the sketch selected (<see cref="SurfaceSketchMark"/>) and up-to entities after it:
-    /// from the sketch plane, one direction unless a second is given (Sd false), no draft, no offset, not knitted unless
-    /// capped. Measured: Dir false extrudes along the sketch's normal (a front sketch went z 0 to 20, Dir true z -20 to 0),
-    /// as the contract's reverse false does; mid-plane, blind both ways and up to a plane (mark 1) built as asked. Capped
-    /// ends with KnitResult false made one cap only (5 faces, one loop left open), so a capped extrude is knitted
-    /// (coxswain, 2026-12-02); the live suite's case 31 proves it, or cap_ends comes out under Q1596.
+    /// from the sketch plane, one direction unless a second is given (Sd false), no draft, no offset, uncapped, not knitted.
+    /// Measured: Dir false extrudes along the sketch's normal (a front sketch went z 0 to 20, Dir true z -20 to 0), as the
+    /// contract's reverse false does; mid-plane, blind both ways and up to a plane (mark 1) built as asked. CapEnd1 and
+    /// CapEnd2 true capped one end only, knitted (live run 20261202-122611-185, 2000 mm² for 2800) or not (the diagnostic
+    /// pass, 5 faces), so caps are not offered (issue #78).
     /// </summary>
     public object? SurfaceExtrude(object sketch, SurfaceExtrudeSpec s) => MakeSurface(() =>
     {
@@ -65,7 +65,7 @@ internal sealed partial class SolidWorksDocument
         Doc.FeatureManager.FeatureExtruRefSurface3(second == null, s.Reverse, (int)swStartConditions_e.swStartSketchPlane, 0,
             EndCondition(s.End), second == null ? (int)swEndConditions_e.swEndCondBlind : EndCondition(second.End),
             s.DepthMm / Mm, (second?.DepthMm ?? s.DepthMm) / Mm, false, false, false, false, 0, 0,
-            false, false, false, false, s.CapEnds, s.CapEnds, false, s.CapEnds);
+            false, false, false, false, false, false, false, false);
         return null;
     });
 

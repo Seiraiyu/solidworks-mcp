@@ -17,7 +17,7 @@ public sealed class SurfaceExtrudeDirection
 }
 
 [Operation("surface.extrude", typeof(FeatureResult))]
-[Description("Extrudes a sketch's profile, open or closed, into a surface along the sketch's normal, optionally the other way too, and with both ends capped for a closed profile. A surface has area, not volume: the part's solid bodies are left as they are. Lengths in mm. Checked: the feature exists as a surface extrude, rebuilds without error, made a new surface body with faces, and left the solid bodies and their volume unchanged; blind (one way, mid_plane, or blind both ways), its area is the profile's length × the depth, plus both caps when capped (measured for a profile of lines and circles), to 1e-6 relative; one way and uncapped, the profile lies on its open edges, to 1e-6 mm; capped, it has no open edges. Otherwise the feature is deleted and the part is as it was (rolled back); the sketch stays. Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
+[Description("Extrudes a sketch's profile, open or closed, into a surface along the sketch's normal, optionally the other way too. Its ends are left open: capping them is not offered (SOLIDWORKS 2027 caps only one end; close the other with surface.planar). A surface has area, not volume: the part's solid bodies are left as they are. Lengths in mm. Checked: the feature exists as a surface extrude, rebuilds without error, made a new surface body with faces, and left the solid bodies and their volume unchanged; blind (one way, mid_plane, or blind both ways), its area is the profile's length × the depth, to 1e-6 relative; one way, the profile lies on its open edges, to 1e-6 mm. Otherwise the feature is deleted and the part is as it was (rolled back); the sketch stays. Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
 public sealed class SurfaceExtrudeRequest
 {
     [Description("The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
@@ -41,9 +41,6 @@ public sealed class SurfaceExtrudeRequest
 
     [Description("Extrude the other way from the sketch plane as well, with its own end. Not with mid_plane.")]
     public SurfaceExtrudeDirection? Direction2 { get; set; }
-
-    [Description("Close both ends of a closed profile with flat caps, making a closed surface body. Default false. Refused for an open profile.")]
-    public bool? CapEnds { get; set; }
 }
 
 [Operation("surface.revolve", typeof(FeatureResult))]

@@ -29,16 +29,17 @@ public class SurfaceContractTests
     }
 
     [Fact]
-    public void An_extrude_names_its_end_depth_and_caps()
+    public void An_extrude_names_its_end_and_depth_and_has_no_caps()
     {
         string json = JsonCodec.Serialize(new SurfaceExtrudeRequest
         {
-            Sketch = "Sketch2", End = ExtrudeEnd.MidPlane, DepthMm = 20, CapEnds = true,
+            Sketch = "Sketch2", End = ExtrudeEnd.MidPlane, DepthMm = 20,
         });
         Assert.Contains("\"sketch\":\"Sketch2\"", json);
         Assert.Contains("\"end\":\"mid_plane\"", json);
         Assert.Contains("\"depth_mm\":20", json);
-        Assert.Contains("\"cap_ends\":true", json);
+        // cap_ends is out of 11.D: SOLIDWORKS 2027 capped only one end (issue #78).
+        Assert.Null(typeof(SurfaceExtrudeRequest).GetProperty("CapEnds"));
         Assert.DoesNotContain("\"direction2\"", json);
         string second = JsonCodec.Serialize(new SurfaceExtrudeRequest
         {

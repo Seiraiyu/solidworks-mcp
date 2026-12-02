@@ -291,8 +291,6 @@ public sealed class SurfaceExtrudeSpec
 
     /// <summary>The second direction (no draft: DraftDeg stays 0), or null for one direction.</summary>
     public ExtrudeSecond? Direction2 { get; set; }
-
-    public bool CapEnds { get; set; }
 }
 
 /// <summary>A surface revolve as ISwDocument.SurfaceRevolve makes it: degrees, the axis resolved.</summary>

@@ -20,7 +20,7 @@ public sealed class AdvancedModellingSuiteRun : LiveRun
 
 /// <summary>
 /// The advanced-modelling live suite (design 1135, Testing; plan 11.A covers bodies, cases 1 to 12 without 8 (body.split, deferred), and the closing case
-/// 100; plan 11.B 3D sketches, converts and offsets, cases 13 to 19; plan 11.C curves and cosmetic threads, cases 20 to 28 without 25 (curve.split_line, out: #73); plan 11.D surfaces from sketches, cases 29 to 36; plans 11.E and 11.F add theirs between them). Every case drives seiraiyu2's SOLIDWORKS through
+/// 100; plan 11.B 3D sketches, converts and offsets, cases 13 to 19; plan 11.C curves and cosmetic threads, cases 20 to 28 without 25 (curve.split_line, out: #73); plan 11.D surfaces from sketches, cases 29 to 36 without 31 (cap_ends, out: #78); plans 11.E and 11.F add theirs between them). Every case drives seiraiyu2's SOLIDWORKS through
 /// SwAgent.Client exactly as swmcp serve does, in [Step] order, and checks values exactly. Its part has two 20 mm cubes
 /// overlapping by 10 mm: A from x 0 to 20 (the scratch block), B from x 10 to 30. Every change a case makes is deleted
 /// again before the next, so each starts from the two cubes. Skipped unless SWMCP_LIVE=1.
@@ -649,21 +649,6 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
         return string.Join("; ", made.Checks);
     });
 
-    [SkippableFact, Step(31)]
-    public Task A_capped_rectangle_is_closed() => _run.CaseAsync(31, "a 40 × 20 rectangle extruded 10 mm with capped ends: 2800 mm², closed", async () =>
-    {
-        Skip.If(_surfaces == null, "case 29 made no part");
-        var box = await SketchOn("front", "box", new SketchGeometry
-        {
-            Rectangles = new List<SketchRectangle> { new SketchRectangle { Id = "r", Corner1 = new Point2(60, 30), Corner2 = new Point2(100, 50) } },
-        });
-        var made = await Call<SurfaceExtrudeRequest, FeatureResult>(new SurfaceExtrudeRequest { Document = _surfaces, Sketch = box.Sketch.Name, DepthMm = 10, CapEnds = true });
-        Near(2800, OneSurface(made), "the surface's area", AreaTolerance);
-        Assert.Contains("it is closed: no open edges", made.Checks);
-        await Drop(made.Feature.Name!);
-        return string.Join("; ", made.Checks);
-    });
-
     [SkippableFact, Step(32)]
     public Task A_line_revolved_is_Pappus_area() => _run.CaseAsync(32, "a 10 mm line 20 mm from the axis revolved 360°: 400π mm²; a quarter turn: 100π mm², bounded by the line", async () =>
     {
@@ -747,17 +732,17 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
     });
 
     [SkippableFact, Step(36)]
-    public Task Wrong_surface_requests_change_nothing() => _run.CaseAsync(36, "refusals: a through_all surface extrude, cap_ends on an open line, a planar surface in an open sketch; nothing made", async () =>
+    public Task Wrong_surface_requests_change_nothing() => _run.CaseAsync(36, "refusals: a through_all surface extrude, a reversed mid_plane one, a planar surface in an open sketch; nothing made", async () =>
     {
         Skip.If(_surfaces == null, "case 29 made no part");
         var open = await SketchOn("front", "open", OneLine(60, 120, 90, 120));
         int features = await SurfaceFeatures();
         var through = await Refused(() => Call<SurfaceExtrudeRequest, FeatureResult>(new SurfaceExtrudeRequest { Document = _surfaces, Sketch = open.Sketch.Name, End = ExtrudeEnd.ThroughAll }));
-        var capped = await Refused(() => Call<SurfaceExtrudeRequest, FeatureResult>(new SurfaceExtrudeRequest { Document = _surfaces, Sketch = open.Sketch.Name, DepthMm = 10, CapEnds = true }));
+        var reversed = await Refused(() => Call<SurfaceExtrudeRequest, FeatureResult>(new SurfaceExtrudeRequest { Document = _surfaces, Sketch = open.Sketch.Name, End = ExtrudeEnd.MidPlane, DepthMm = 10, Reverse = true }));
         var flat = await Refused(() => Call<SurfacePlanarRequest, FeatureResult>(new SurfacePlanarRequest { Document = _surfaces, Sketch = open.Sketch.Name }));
-        Assert.All(new[] { through, capped, flat }, e => Assert.Equal(ErrorCode.InvalidArgument, e.Code));
+        Assert.All(new[] { through, reversed, flat }, e => Assert.Equal(ErrorCode.InvalidArgument, e.Code));
         Assert.Equal(features, await SurfaceFeatures());
-        return $"refused: {through.Message} | {capped.Message} | {flat.Message}";
+        return $"refused: {through.Message} | {reversed.Message} | {flat.Message}";
     });
 
     [SkippableFact, Step(100)]

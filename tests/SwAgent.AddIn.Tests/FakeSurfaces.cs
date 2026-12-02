@@ -33,9 +33,6 @@ sealed partial class FakeDocument
     /// <summary>The solid volume a surface feature changes the part by, mm³ (none should).</summary>
     public double SurfaceSolidVolumeMm3 { get; set; }
 
-    /// <summary>A capped surface extrude keeps its profile as open edges (SOLIDWORKS not capping it).</summary>
-    public bool CapsLeftOpen { get; set; }
-
     /// <summary>A planar surface's faces read as cylinders.</summary>
     public bool PlanarFacesCurved { get; set; }
 
@@ -73,7 +70,7 @@ sealed partial class FakeDocument
         return feature;
     }
 
-    /// <summary>The profile's length × the depth (ThroughMm for an up_to end), plus both caps (the region, else 100 mm² each).</summary>
+    /// <summary>The profile's length × the depth (ThroughMm for an up_to end), bounded by the profile.</summary>
     public object? SurfaceExtrude(object sketch, SurfaceExtrudeSpec spec)
     {
         SurfaceExtrudes.Add((sketch, spec));
@@ -82,9 +79,7 @@ sealed partial class FakeDocument
         var profile = DrawnCurves(sketch);
         double depth = (spec.End == ExtrudeEnd.Blind || spec.End == ExtrudeEnd.MidPlane ? spec.DepthMm : ThroughMm)
             + (spec.Direction2 == null ? 0 : spec.Direction2.End == ExtrudeEnd.Blind ? spec.Direction2.DepthMm : ThroughMm);
-        double caps = spec.CapEnds ? 2 * (FeatureFacts.Region(ReadSketch(sketch))?.AreaMm2 ?? 100) : 0;
-        var boundary = spec.CapEnds && !CapsLeftOpen ? new List<ModelCurve>() : profile;
-        return Surface("Surface-Extrude", SurfaceFacts.ExtrudeType, SurfaceAreas.Length(profile) * depth + caps, boundary);
+        return Surface("Surface-Extrude", SurfaceFacts.ExtrudeType, SurfaceAreas.Length(profile) * depth, profile);
     }
 
     /// <summary>Pappus' area about the axis line of the sketch, a reference axis (its origin and direction) or an edge with curves; 1000 mm² otherwise.</summary>

@@ -47,7 +47,7 @@ public class SurfaceExtrudeTests : SurfaceTestBase
         Assert.Equal((0, 1), (made.Change.SurfaceBodiesBefore, made.Change.SurfaceBodiesAfter));
         Assert.Equal(600, made.Change.SurfaceAreaAfterMm2, 9);
         var spec = doc.SurfaceExtrudes.Single().Spec;
-        Assert.Equal((ExtrudeEnd.Blind, 20.0, false, false), (spec.End, spec.DepthMm, spec.Reverse, spec.CapEnds));
+        Assert.Equal((ExtrudeEnd.Blind, 20.0, false), (spec.End, spec.DepthMm, spec.Reverse));
     }
 
     [Fact]
@@ -60,14 +60,13 @@ public class SurfaceExtrudeTests : SurfaceTestBase
     }
 
     [Fact]
-    public void A_capped_rectangle_is_its_sides_and_two_caps_and_closed()
+    public void A_closed_rectangle_is_its_sides_alone_open_at_both_ends()
     {
-        var doc = Part();
-        var made = ExtrudeSurface(new SurfaceExtrudeRequest { Sketch = "Sketch1", DepthMm = 10, CapEnds = true });
-        Assert.Contains("its area is 2800 mm²: the profile's 120 mm × 10 mm + 2 caps of 800 mm² = 2800 mm², to 1e-6 relative", made.Checks);
-        Assert.Contains("it is closed: no open edges", made.Checks);
-        Assert.DoesNotContain(made.Checks, c => c.Contains("lies on its open edges"));
-        Assert.True(doc.SurfaceExtrudes.Single().Spec.CapEnds);
+        // cap_ends is out of 11.D: SOLIDWORKS 2027 capped only one end (issue #78).
+        Part();
+        var made = ExtrudeSurface(new SurfaceExtrudeRequest { Sketch = "Sketch1", DepthMm = 10 });
+        Assert.Contains("its area is 1200 mm²: the profile's 120 mm × 10 mm = 1200 mm², to 1e-6 relative", made.Checks);
+        Assert.Contains("the profile lies on its open edges, to 1e-6 mm", made.Checks);
     }
 
     [Fact]
@@ -103,7 +102,7 @@ public class SurfaceExtrudeTests : SurfaceTestBase
     }
 
     [Fact]
-    public void A_surface_off_its_profile_without_a_body_of_another_type_or_left_open_is_rolled_back()
+    public void A_surface_off_its_profile_without_a_body_or_of_another_type_is_rolled_back()
     {
         var doc = Part();
         Line(0, 0, 30, 0);
@@ -116,8 +115,6 @@ public class SurfaceExtrudeTests : SurfaceTestBase
         doc.FeatureTypeOverride = "Extrusion";
         Assert.Equal("feature_type", Check(Fails(() => ExtrudeSurface(Open()))));
         doc.FeatureTypeOverride = null;
-        doc.CapsLeftOpen = true;
-        Assert.Equal("closed", Check(Fails(() => ExtrudeSurface(new SurfaceExtrudeRequest { Sketch = "Sketch1", DepthMm = 10, CapEnds = true }))));
         Assert.Equal((0, 0.0), doc.SurfaceSummary());
         Assert.DoesNotContain(doc.Tree, f => f.Name.StartsWith("Surface-Extrude", StringComparison.Ordinal));
     }
@@ -166,7 +163,6 @@ public class SurfaceExtrudeTests : SurfaceTestBase
         Assert.Equal("/direction2/end", F(R(r => { r.DepthMm = 5; r.Direction2 = new SurfaceExtrudeDirection { End = ExtrudeEnd.MidPlane }; })));
         Assert.Equal("/direction2/depth_mm", F(R(r => { r.DepthMm = 5; r.Direction2 = new SurfaceExtrudeDirection(); })));
         Assert.Equal("/direction2/up_to", F(R(r => { r.DepthMm = 5; r.Direction2 = new SurfaceExtrudeDirection { End = ExtrudeEnd.UpToVertex }; })));
-        Assert.Equal("cap_ends", F(R(r => { r.DepthMm = 5; r.CapEnds = true; })));
         Assert.Empty(doc.SurfaceExtrudes);
     }
 }
