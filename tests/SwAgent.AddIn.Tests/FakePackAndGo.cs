@@ -39,9 +39,13 @@ sealed partial class FakeDocument
         return Path.Combine(spec.Folder, below, renamed);
     }
 
+    /// <summary>When set, the names Pack and Go lists instead of the document and what it uses (a test's way to make SOLIDWORKS misbehave).</summary>
+    public List<PackAndGoName>? PackNamesOverride { get; set; }
+
     public IReadOnlyList<PackAndGoName> PackAndGoNames(PackAndGoSpec spec)
     {
         PackNamesAsked++;
+        if (PackNamesOverride != null) return PackNamesOverride;
         return PackSources().Select(s => new PackAndGoName(s, PackTarget(spec, s))).ToList();
     }
 

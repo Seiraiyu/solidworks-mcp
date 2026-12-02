@@ -46,6 +46,14 @@ public sealed class DocumentPackAndGoOperation : Operation<DocumentPackAndGoRequ
         };
         var dirtyBefore = new HashSet<string>(sw.Documents().Select(d => d.Info()).Where(i => i.Dirty).Select(DocumentKeys.Of), StringComparer.OrdinalIgnoreCase);
         var names = doc.PackAndGoNames(spec);
+        // 12.D live run 20261202-143026-874: SOLIDWORKS listed no documents for a saved assembly; packing then wrote nothing and
+        // every check held. The document's own copy must be among the names, or nothing is written.
+        if (!names.Any(n => string.Equals(Path.GetFullPath(n.Source), Path.GetFullPath(info.Path!), StringComparison.OrdinalIgnoreCase) && PackAndGoCheck.Inside(folder, n.Target)))
+        {
+            throw new SwAgentException(ErrorCode.OperationFailed,
+                $"SOLIDWORKS' Pack and Go did not list {Path.GetFileName(info.Path)} itself among the {names.Count} document(s) it would copy ({string.Join(", ", names.Select(n => Path.GetFileName(n.Source)))}); nothing was written",
+                new JsonObject { ["listed"] = names.Select(n => (object?)n.Source).ToList() });
+        }
         PackAndGoRules.RefuseExisting(names.Select(n => n.Target).Where(t => PackAndGoCheck.Inside(folder, t)), File.Exists);
         // 12.D pass: the names listed first are the files written, so the refusal of existing targets rests on them.
         _originals = names.Select(n => n.Source).Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(p => p, Stamp, StringComparer.OrdinalIgnoreCase);

@@ -173,6 +173,19 @@ public class DocumentPackAndGoTests : IDisposable
     }
 
     [Fact]
+    public void Names_that_leave_out_the_document_itself_fail_before_anything_is_written()
+    {
+        // 12.D live run 20261202-143026-874: SOLIDWORKS listed no documents for a saved assembly, and the call wrote nothing
+        // yet reported success.
+        _asm.PackNamesOverride = new System.Collections.Generic.List<PackAndGoName>();
+        var e = Fails(Request());
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.Contains("did not list gears.SLDASM", e.Message);
+        Assert.Empty(_asm.PackedTo);
+        Assert.False(Directory.Exists(Out));
+    }
+
+    [Fact]
     public void Flatten_false_is_refused_before_SOLIDWORKS_is_asked()
     {
         var e = Fails(new DocumentPackAndGoRequest { Document = "gears.SLDASM", Folder = Out, Flatten = false });
