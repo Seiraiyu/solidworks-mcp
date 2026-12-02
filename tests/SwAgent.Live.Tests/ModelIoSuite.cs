@@ -30,7 +30,7 @@ public sealed class ModelIoSuiteRun : LiveRun
 /// not create is open, and closes everything it made at the end. Skipped unless SWMCP_LIVE=1.
 /// </summary>
 [TestCaseOrderer(StepOrderer.TypeName, StepOrderer.AssemblyName)]
-public sealed class ModelIoSuite : IClassFixture<ModelIoSuiteRun>
+public sealed partial class ModelIoSuite : IClassFixture<ModelIoSuiteRun>
 {
     readonly LiveRun _run;
 
