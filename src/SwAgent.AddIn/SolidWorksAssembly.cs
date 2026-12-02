@@ -429,7 +429,7 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
     static readonly Dictionary<MateKind, (int[] Marks, bool Reversed)[]> AdvancedRecipes = new Dictionary<MateKind, (int[], bool)[]>
     {
         [MateKind.Symmetric] = new[] { (new[] { 1, 2 }, false), (new[] { 0, 0 }, false), (new[] { 0, 0 }, true) },
-        [MateKind.Width] = new[] { (new[] { 1, 2 }, false), (new[] { 0, 0 }, false), (new[] { 2, 1 }, false) },
+        [MateKind.Width] = new[] { (new[] { 1, 2 }, false), (new[] { 0, 0 }, false), (new[] { 2, 1 }, false), (new[] { 1, 2 }, true) },
         [MateKind.ProfileCenter] = new[] { (new[] { 0 }, false), (new[] { 1 }, false) },
     };
 
@@ -437,9 +437,13 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
     {
         error = null;
         var tried = new List<string>();
-        foreach (var (marks, reversed) in AdvancedRecipes[spec.Kind])
+        // A width mate with no alignment asked is also tried aligned: closest may be what SOLIDWORKS refuses for it.
+        var aligns = spec.Kind == MateKind.Width && spec.Alignment == null
+            ? new[] { MateAlignment.Closest, MateAlignment.Aligned }
+            : new[] { spec.Alignment ?? MateAlignment.Closest };
+        foreach (var (marks, reversed, align) in AdvancedRecipes[spec.Kind].SelectMany(r => aligns.Select(a => (r.Marks, r.Reversed, a))))
         {
-            string how = $"marks {string.Join("/", marks)}{(reversed ? ", groups reversed" : "")}";
+            string how = $"marks {string.Join("/", marks)}{(reversed ? ", groups reversed" : "")}{(aligns.Length > 1 ? $", {WireNames.ForEnum(align)}" : "")}";
             int before = Mates().Count, status = (int)swAddMateError_e.swAddMateError_ErrorUknown;
             _doc.ClearSelection2(true);
             try
@@ -455,7 +459,7 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
                     }
                 }
                 double distance = (spec.DistanceMm ?? 0) / Mm;
-                _asm.AddMate5(SolidWorksCodes.MateType(spec.Kind), SolidWorksCodes.Align(spec.Alignment ?? MateAlignment.Closest), spec.Flip,
+                _asm.AddMate5(SolidWorksCodes.MateType(spec.Kind), SolidWorksCodes.Align(align), spec.Flip,
                     distance, distance, distance, 1, 1, 0, 0, 0, false, spec.LockRotation, SolidWorksCodes.WidthOption(spec.Option ?? WidthOption.Centred), out status);
             }
             finally
@@ -491,7 +495,8 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
                     if (spec.Option == WidthOption.Distance) data.DistanceFromEnd = (spec.DistanceMm ?? 0) / Mm;
                     if (spec.Option == WidthOption.Percent) data.PercentDistanceFromEnd = (spec.Percent ?? 0) / 100;
                     data.FlipDimension = spec.Flip;
-                    _asm.CreateMate(data);
+                    object? created = _asm.CreateMate(data);
+                    if (created == null) tried.Add($"{how}: CreateMate returned nothing (width {string.Join(",", spec.Groups[0].Select(e => e.GetType().Name))}, tab {string.Join(",", spec.Groups[1].Select(e => e.GetType().Name))})");
                 }
                 else tried.Add($"{how}: CreateMateData gave no width data");
             }
