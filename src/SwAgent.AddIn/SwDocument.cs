@@ -146,6 +146,16 @@ public interface ISwDocument
     /// <summary>Everything in a sketch: its segments, points, relations and dimensions, solve state, and where its plane is.</summary>
     SketchContents ReadSketch(object sketch);
 
+    /// <summary>A part's bodies, solid and surface, each with the faults IBody2.Check3 finds; empty for an assembly or drawing (file.import).</summary>
+    System.Collections.Generic.IReadOnlyList<BodyCheck> BodyChecks();
+
+    /// <summary>
+    /// Brings the ASCII DXF at <paramref name="path"/> into a new sketch on <paramref name="planeOrFace"/>, read in
+    /// <paramref name="units"/> with its origin at <paramref name="origin"/> (sketch mm): IFeatureManager.InsertDwgOrDxfFile2
+    /// with IImportDxfDwgData set to import to this part (sketch.import_dxf). The new sketch feature, or null when SOLIDWORKS made none.
+    /// </summary>
+    object? InsertDxf(object planeOrFace, string path, DxfUnits units, Point2 origin);
+
     /// <summary>Every dimension of <paramref name="feature"/> (a feature or sketch), or of every feature in tree order when null.</summary>
     System.Collections.Generic.IReadOnlyList<DimensionRecord> Dimensions(object? feature);
 
