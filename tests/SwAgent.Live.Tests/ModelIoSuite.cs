@@ -35,7 +35,7 @@ public sealed class ModelIoSuite : IClassFixture<ModelIoSuiteRun>
     readonly LiveRun _run;
 
     /// <summary>Each picture's content and span shares, by case, for the thresholds (case 9).</summary>
-    static readonly List<(string Case, double Content, double Span, bool Zoomed)> Shares = new List<(string, double, double, bool)>();
+    static readonly List<(string Case, double Content, double Span, bool Zoomed, bool Drawing, string Moved)> Shares = new List<(string, double, double, bool, bool, string)>();
 
     static readonly Dictionary<string, string> Made = new Dictionary<string, string>(StringComparer.Ordinal);
 
@@ -86,7 +86,7 @@ public sealed class ModelIoSuite : IClassFixture<ModelIoSuiteRun>
         Assert.True(File.Exists(result.Path), $"{result.Path} is not there");
         Assert.Equal((result.WidthPx, result.HeightPx), PngSize(result.Path));
         Assert.Equal(new FileInfo(result.Path).Length, result.Bytes);
-        Shares.Add((@case, result.ContentShare, result.SpanShare, result.ZoomedToFit));
+        Shares.Add((@case, result.ContentShare, result.SpanShare, result.ZoomedToFit, result.Sheet != null, result.Checks.FirstOrDefault(c => c.StartsWith("re-centred", StringComparison.Ordinal)) ?? ""));
         Assert.Null((await _run.AddinStateAsync()).Dialog);
         return result;
     }
@@ -233,14 +233,19 @@ public sealed class ModelIoSuite : IClassFixture<ModelIoSuiteRun>
     });
 
     [SkippableFact, Step(9)]
-    public Task The_shares_measured_set_the_blank_thresholds() => _run.CaseAsync(9, "every picture's content and span shares against PictureFile's thresholds: the smallest content share and the smallest zoomed span share are reported for setting MinContentShare and MinSpanShare below them", () =>
+    public Task The_shares_measured_set_the_blank_thresholds() => _run.CaseAsync(9, "every picture's content and span shares against PictureFile's thresholds: the smallest content share and the smallest zoomed span share of the models (MinContentShare, MinSpanShare) and of the drawing sheet (MinDrawingContentShare, MinDrawingSpanShare) are reported for setting the thresholds below them, with each re-centring", () =>
     {
-        Assert.NotEmpty(Shares);
-        var content = Shares.OrderBy(s => s.Content).First();
-        var span = Shares.Where(s => s.Zoomed).OrderBy(s => s.Span).First();
+        Assert.Contains(Shares, s => !s.Drawing);
+        Assert.Contains(Shares, s => s.Drawing);
+        string Smallest(bool drawing, string what)
+        {
+            var content = Shares.Where(s => s.Drawing == drawing).OrderBy(s => s.Content).First();
+            var span = Shares.Where(s => s.Drawing == drawing && s.Zoomed).OrderBy(s => s.Span).First();
+            return $"{what}: smallest content share {content.Content:0.000000} ({content.Case}), smallest zoomed span share {span.Span:0.000000} ({span.Case})";
+        }
         return Task.FromResult(
-            $"smallest content share {content.Content:0.0000} ({content.Case}), smallest zoomed span share {span.Span:0.0000} ({span.Case}); " +
-            string.Join("; ", Shares.Select(s => $"{s.Case} {s.Content:0.0000}/{s.Span:0.0000}{(s.Zoomed ? "" : " (not zoomed)")}")) +
+            Smallest(false, "models") + "; " + Smallest(true, "drawing sheet") + "; " +
+            string.Join("; ", Shares.Select(s => $"{s.Case} {s.Content:0.0000}/{s.Span:0.0000}{(s.Zoomed ? "" : " (not zoomed)")}{(s.Moved.Length > 0 ? " " + s.Moved : "")}")) +
             "; times " + string.Join(", ", Made.Where(m => m.Key.EndsWith("_ms", StringComparison.Ordinal)).Select(m => $"{m.Key.Substring(0, m.Key.Length - 3)} {m.Value} ms")));
     });
 }

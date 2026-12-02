@@ -17,6 +17,9 @@ enum FakePictureContent
 
     /// <summary>A model drawn as a speck, a tenth of the picture across.</summary>
     Speck,
+
+    /// <summary>A drawing view's outline in thin black lines, three tenths of the picture across, as on a sheet.</summary>
+    LineArt,
 }
 
 /// <summary>One picture SaveBitmap took, and the state the document was in at that moment.</summary>
@@ -73,6 +76,9 @@ sealed partial class FakeDocument : ISwGraphics
 
     /// <summary>When set, SaveBitmap writes a picture of this size whatever it was asked for.</summary>
     public (int Width, int Height)? BitmapSize { get; set; }
+
+    /// <summary>How many pixels right of the middle SaveBitmap draws the content, as SaveBMP does when the FeatureManager pane is shown.</summary>
+    public int OffsetRight { get; set; }
 
     /// <summary>When true, SaveBitmap answers false and writes nothing.</summary>
     public bool BitmapFails { get; set; }
@@ -135,12 +141,18 @@ sealed partial class FakeDocument : ISwGraphics
         {
             using var background = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, 0, w, h), Color.FromArgb(240, 244, 250), Color.FromArgb(150, 160, 190), 90f);
             g.FillRectangle(background, 0, 0, w, h);
-            if (Content != FakePictureContent.Blank)
+            if (Content == FakePictureContent.LineArt)
+            {
+                int bw = (int)(w * 0.3), bh = (int)(h * 0.3);
+                using var pen = new Pen(Color.Black, 2) { Alignment = System.Drawing.Drawing2D.PenAlignment.Inset };
+                g.DrawRectangle(pen, (w - bw) / 2 + OffsetRight, (h - bh) / 2, bw, bh);
+            }
+            else if (Content != FakePictureContent.Blank)
             {
                 double share = Content == FakePictureContent.Model ? 0.5 : 0.1;
                 int bw = Math.Max(1, (int)(w * share)), bh = Math.Max(1, (int)(h * share));
                 using var model = new SolidBrush(Color.FromArgb(70, 110, 160));
-                g.FillRectangle(model, (w - bw) / 2, (h - bh) / 2, bw, bh);
+                g.FillRectangle(model, (w - bw) / 2 + OffsetRight, (h - bh) / 2, bw, bh);
             }
         }
         bitmap.Save(path, ImageFormat.Bmp);
