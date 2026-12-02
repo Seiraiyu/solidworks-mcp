@@ -132,6 +132,7 @@ A suppressed, lightweight or missing component's entity answers `reference_unres
 - `sw_mate_gear`, `sw_mate_screw` and `sw_mate_slot`: mechanical mates. Each is made by selection, has its values read back (a value SOLIDWORKS does not hold fails the check, and the mate is deleted with the components put back) and has its conditions measured. A screw is also driven: a temporary angle mate turns the driving component 10° and then 5° back, solved by rebuilding; the nut's advance is measured at each step to 0.001 mm; then the temporary mate is deleted and both components are put back. SOLIDWORKS 2027's `IDragOperator` ignores mates (#60), so dragging cannot do it. The result's `drive` says how the mate was checked. `sw_mate_rack_pinion`, `sw_mate_cam` and `sw_mate_hinge` exist but refuse on SOLIDWORKS 2027 SP0 (see Known gaps).
 - Limit mates: `sw_mate_add` and `sw_mate_edit` take `min_mm`/`max_mm` or `min_deg`/`max_deg`; limit mates are checked by their limits and value (the limits read back, the value within them), and the result's `drive` says why nothing is driven: SOLIDWORKS 2027 did not move a mated component through IDragOperator while respecting its mates (12.A's live run). A failed `sw_mate_edit` that gave a plain mate limits leaves it plain again.
 - `sw_mate_list` reads every mate in full: its kind (including advanced and mechanical ones), its limits and its values. `sw_mate_edit` suppresses and unsuppresses any mate, including one swmcp cannot otherwise edit.
+- `sw_component_replace` replaces components' file with another part or assembly, with mates re-attached. Each mate that used them is listed `kept` or `broken`. A broken mate puts the old file back unless `allow_broken_mates` is true, so broken mates are never left silently. **On SOLIDWORKS 2027 SP0 a replace usually breaks mates**, even with a part of the same shape. In 12.C's live measurement, a concentric and a coincident mate both broke when a pin was replaced by a pin of the same diameter, with mates re-attached. Expect `verification_failed`, and pass `allow_broken_mates` only when you will fix or re-add the mates yourself. SOLIDWORKS renames a replaced component after its new file, and one replaced back gets a new instance number (`pin-1` comes back as `pin-2`). The result says which old component became which.
 
 Every change puts back what the user had selected (SOLIDWORKS 2027 clears the selection on rebuild); anything the change deleted is listed as `selection_lost`. `sw_document_rebuild` does the same.
 
@@ -154,7 +155,10 @@ Every change puts back what the user had selected (SOLIDWORKS 2027 clears the se
   - A slot's percentage is held at 0 whatever is set, so `option: percent` is refused (#72); free, centred and distance work.
   - Rack and pinion (#69) and hinge (#68): SOLIDWORKS refused `AddMate5` for every selection tried. Cam (#67): SOLIDWORKS crashed making one, twice. All three operations refuse before anything is selected.
   - The sense of a screw's coupled motion is not checked, only its size and, when both steps turn the driver, that they agree; `reverse` is read back. Where along a slot a pin sits is not measured from one face.
-- Mirroring components, forming or dissolving subassemblies, replacing a component's file and Pack and Go are not offered; `sw_api_call` reaches them.
+- Mirror and replace, measured by 12.C's diagnostic pass and probe (2026-12-02):
+  - Mirroring components is not offered (`sw_component_mirror` does not exist). SOLIDWORKS 2027 SP0's `MirrorComponents3` made nothing, neither copies (#76) nor opposite-hand parts (#77), for every selection tried: the plane and the components marked 1/2 or 2/1, or the plane passed as its argument with the components marked 0 or 1. Each call returned null in under 0.1 s. The object-array probe (Q1564), with the components passed as the call's argument, made nothing at its first copy, so the opposite-hand probe was not run. Mirror by hand in SOLIDWORKS.
+  - Replace takes the components marked 0 (`ReplaceComponents2`, mates re-attached). The replaced component keeps its identity (the same `IComponent2`), and SOLIDWORKS renames it after its new file. Its mates usually break, even with a part of the same shape (see `sw_component_replace` above).
+- Forming or dissolving subassemblies and Pack and Go are not offered; `sw_api_call` reaches them (except `ReplaceComponents`, which it refuses: use `sw_component_replace`).
 
 ### Drawings
 
@@ -502,7 +506,7 @@ claude mcp remove --scope user solidworks
 
 In your running SOLIDWORKS, an agent can:
 
-- create, open, save and close parts and assemblies, and insert, place, mate, pattern and explode components;
+- create, open, save and close parts and assemblies, and insert, place, mate, pattern, replace and explode components;
 - draw fully specified sketches in one call;
 - add and edit the features listed above, each checked against the geometry it made and taken back when it is wrong;
 - name faces, edges and features by references that survive rebuilds and reopening;
@@ -519,7 +523,7 @@ In your running SOLIDWORKS, an agent can:
 
 In this release it cannot:
 
-- use advanced or mechanical mates, mirror components, or edit a component in the assembly's context (see **Assemblies**);
+- mirror components (SOLIDWORKS 2027 SP0 makes no mirror through its API, #76 and #77), edit a component in the assembly's context, or use the mates listed under Known gaps (see **Assemblies**);
 - make teardrop or rolled hems: `sw_sheetmetal_hem` makes closed and open hems and refuses the other two kinds (SOLIDWORKS 2027 makes a rolled hem through its API, and a later release adds it, #42);
 - make sheet-metal corners, jogs, lofted bends, cross breaks, rips, gussets, tabs and slots, vents or forming tools, use bend or gauge tables, or put more than one sheet-metal body in a part;
 - edit sheet formats or title blocks' geometry, dimension a drawing automatically, or make broken-out, half or aligned sections, auxiliary, crop or break views, or hole, revision or weldment tables (see **Drawings**); a DWG's contents are not checked;
@@ -656,7 +660,7 @@ Its case 32 is the build-an-assembly scenario. It plays `tests/SwAgent.Live.Test
 
 #### Assembly and drawing extras suite
 
-`AssemblyDrawingExtrasSuite` builds its own blocks and one assembly of them, checks that a rebuild, a part change and a mate put the user's selection back, makes a limit, a symmetric and a profile-centre mate and measures each, reads every mate back with `sw_mate_list`, and records the `AddMate5` selection each advanced mate took from the add-in log. For 12.B it also builds a set of mechanisms and makes each mechanical mate, driven where SOLIDWORKS allows, and checks that the kinds SOLIDWORKS 2027 cannot make are refused with their issue:
+`AssemblyDrawingExtrasSuite` builds its own blocks and one assembly of them, checks that a rebuild, a part change and a mate put the user's selection back, makes a limit, a symmetric and a profile-centre mate and measures each, reads every mate back with `sw_mate_list`, and records the `AddMate5` selection each advanced mate took from the add-in log. For 12.B it also builds a set of mechanisms and makes each mechanical mate, driven where SOLIDWORKS allows, and checks that the kinds SOLIDWORKS 2027 cannot make are refused with their issue. For 12.C it checks that `sw_component_mirror` is not offered, and replaces a pin with a pin of the same diameter (mates kept, or refused and put back) and with a block (refused and put back; then kept with `allow_broken_mates`, and replaced back):
 
 ```powershell
 $env:SWMCP_LIVE = "1"
@@ -671,6 +675,14 @@ Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-assembly-drawing
 ```powershell
 $env:SWMCP_LIVE = "1"
 dotnet test tests/SwAgent.Live.Tests -c Release --filter "FullyQualifiedName~SwAgent.Live.Tests.MechanicalMateDiagnostics"
+Remove-Item env:SWMCP_LIVE
+```
+
+`ComponentDiagnostics` (needs diagnostics on) asks `ReplaceComponents2` and `MirrorComponents3` one selection recipe at a time and reads back what each made. `MirrorArrayProbe` is Q1564's object-array probe: it runs only for a kind every selection failed for, and never once that kind is a gap. They are how 12.C's selections and gaps were found:
+
+```powershell
+$env:SWMCP_LIVE = "1"
+dotnet test tests/SwAgent.Live.Tests -c Release --filter "FullyQualifiedName~SwAgent.Live.Tests.ComponentDiagnostics"
 Remove-Item env:SWMCP_LIVE
 ```
 
