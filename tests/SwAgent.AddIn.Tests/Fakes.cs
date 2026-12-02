@@ -332,12 +332,12 @@ sealed partial class FakeDocument : ISwDocument
 
     public int Bodies { get; set; }
 
-    public int SolidBodyCount() => Bodies;
+    public int SolidBodyCount() => SolidBodyList.Count > 0 ? SolidBodyList.Count : Bodies;
 
     /// <summary>What Mass returns.</summary>
     public ModelMassResult? MassProperties { get; set; }
 
-    public ModelMassResult? Mass() => MassProperties == null ? null : SwAgent.Contracts.Serialization.JsonCodec.Deserialize<ModelMassResult>(SwAgent.Contracts.Serialization.JsonCodec.Serialize(MassProperties));
+    public ModelMassResult? Mass() => MaterialMass() ?? (MassProperties == null ? null : SwAgent.Contracts.Serialization.JsonCodec.Deserialize<ModelMassResult>(SwAgent.Contracts.Serialization.JsonCodec.Serialize(MassProperties)));
 
     public string? MaterialName { get; set; }
 

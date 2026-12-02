@@ -68,6 +68,12 @@ public interface ISolidWorksApplication
     /// </summary>
     IReadOnlyList<string> StoredReferences(string path);
 
+    /// <summary>
+    /// The full paths of the material databases SOLIDWORKS uses, in its order: the install's, then those of Tools >
+    /// Options > File Locations > Material Databases (ISldWorks.GetMaterialDatabases). Design 1123, Material.
+    /// </summary>
+    IReadOnlyList<string> MaterialDatabases();
+
     /// <summary>SOLIDWORKS' own ISldWorks, for api.call's app target only (the escape hatch calls it by late binding).</summary>
     object ApiObject();
 }
@@ -171,6 +177,9 @@ internal sealed class SolidWorksApplication : ISolidWorksApplication
     }
 
     public void Close(ISwDocument document) => _sw.CloseDoc(((SolidWorksDocument)document).Doc.GetTitle());
+
+    public IReadOnlyList<string> MaterialDatabases() =>
+        _sw.GetMaterialDatabases() is object[] paths ? paths.OfType<string>().Where(p => p.Length > 0).ToList() : new List<string>();
 
     public IReadOnlyList<string> StoredReferences(string path)
     {
