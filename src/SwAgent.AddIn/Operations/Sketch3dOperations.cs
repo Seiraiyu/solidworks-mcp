@@ -64,5 +64,8 @@ public sealed class SketchCreate3dOperation : ModelChangeOperation<SketchCreate3
         Sketches.CheckPlaced(Services.References, doc, contents, draft, _built!);
         Sketches.CheckDimensions(contents, draft.Dimensions, result.Dimensions);
         Sketches.CheckSolved(contents);
+        var checks = new List<string>();
+        Sketches.CheckDerived(doc, contents, draft, _built!, t => _external![t.Field], checks);
+        if (checks.Count > 0) result.Checks = checks;
     }
 }

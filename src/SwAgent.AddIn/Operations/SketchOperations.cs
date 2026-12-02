@@ -9,6 +9,9 @@ namespace SwAgent.AddIn.Operations;
 
 public sealed class SketchCreateOperation : ModelChangeOperation<SketchCreateRequest, SketchCreateResult>
 {
+    BuiltSketch? _built;
+    Dictionary<string, object>? _external;
+
     public SketchCreateOperation(AddInServices services)
         : base(services)
     {
@@ -26,7 +29,7 @@ public sealed class SketchCreateOperation : ModelChangeOperation<SketchCreateReq
             throw new SwAgentException(ErrorCode.InvalidArgument, $"on: a sketch needs a plane or a planar face, and this is a {WireNames.ForEnum(doc.Describe(on).Geometry)} face",
                 new JsonObject { ["field"] = "on" });
         }
-        var external = Sketches.ResolveExternal(Services.References, doc, draft);
+        var external = _external = Sketches.ResolveExternal(Services.References, doc, draft);
 
         var editor = doc.NewSketch(on);
         var made = new CreatedItem { Name = editor.Name, Kind = ReferenceKind.Sketch };
@@ -35,7 +38,7 @@ public sealed class SketchCreateOperation : ModelChangeOperation<SketchCreateReq
             doc.DeleteFeature(editor.Sketch);
             doc.Rebuild(false);
         });
-        var built = new BuiltSketch();
+        var built = _built = new BuiltSketch();
         try
         {
             if (request.Name != null) editor.Rename(request.Name);
@@ -52,16 +55,19 @@ public sealed class SketchCreateOperation : ModelChangeOperation<SketchCreateReq
         return result;
     }
 
-    /// <summary>The sketch holds what was asked, each dimension reads back at its value, and it is not over defined.</summary>
+    /// <summary>The sketch holds what was asked, each dimension reads back at its value, it is not over defined, and its converts and offsets measure right.</summary>
     protected override void Check(ISwDocument doc, SketchCreateRequest request, SketchCreateResult result)
     {
         var draft = SketchDraft.Check(request.Geometry(), "");
         var sketch = doc.FeatureByName(result.Sketch.Name)
             ?? throw new SwAgentException(ErrorCode.VerificationFailed, $"the sketch {result.Sketch.Name} is not in the part after it was closed");
         var contents = doc.ReadSketch(sketch);
-        Sketches.CheckCounts(contents, null, draft.Expected);
+        Sketches.CheckCounts(contents, null, draft.Expected.Plus(_built!.DerivedCounts()));
         Sketches.CheckDimensions(contents, draft.Dimensions, result.Dimensions);
         Sketches.CheckSolved(contents);
+        var checks = new List<string>();
+        Sketches.CheckDerived(doc, contents, draft, _built!, t => _external![t.Field], checks);
+        if (checks.Count > 0) result.Checks = checks;
     }
 }
 
@@ -92,10 +98,12 @@ public sealed class SketchModifyOperation : ModelChangeOperation<SketchModifyReq
             return (Entity: entity, Name: info.Name ?? "a sketch point");
         }).ToList();
         var external = draft == null ? new Dictionary<string, object>() : Sketches.ResolveExternal(references, doc, draft);
+        if (draft != null) Sketches.CheckSources(doc, draft, external, before.Name);
 
         var summary = new ChangedItem { Name = before.Name, Property = "entities", Before = Count(before) };
         var built = new BuiltSketch();
         tx.Edited(summary, () => TakeBack(doc, sketch, built));
+        var checks = new List<string>();
         if (draft != null)
         {
             var editor = doc.EditSketch(sketch);
@@ -108,9 +116,10 @@ public sealed class SketchModifyOperation : ModelChangeOperation<SketchModifyReq
                 editor.Close();
             }
             var added = doc.ReadSketch(sketch);
-            Sketches.CheckCounts(added, Sketches.Count(before), draft.Expected);
+            Sketches.CheckCounts(added, Sketches.Count(before), draft.Expected.Plus(built.DerivedCounts()));
             Sketches.CheckDimensions(added, draft.Dimensions, built.Dimensions.Select(n => new DimensionInfo { Name = n }).ToList());
             Sketches.CheckSolved(added);
+            Sketches.CheckDerived(doc, added, draft, built, t => external[t.Field], checks);
         }
         if (removals.Count > 0)
         {
@@ -131,6 +140,7 @@ public sealed class SketchModifyOperation : ModelChangeOperation<SketchModifyReq
         }
         var result = new SketchCreateResult();
         Sketches.Fill(references, doc, sketch, built, result);
+        if (checks.Count > 0) result.Checks = checks;
         summary.After = Count(doc.ReadSketch(sketch));
         return result;
     }
@@ -395,6 +405,99 @@ public static class Sketches
     }
 
     static string Format(Point3 p) => System.FormattableString.Invariant($"({p.X:0.######}, {p.Y:0.######}, {p.Z:0.######})");
+
+    /// <summary>A convert brings in other sketches' entities, never this sketch's own (offset those instead).</summary>
+    public static void CheckSources(ISwDocument doc, SketchDraft draft, Dictionary<string, object> external, string? sketchName)
+    {
+        if (sketchName == null) return;
+        foreach (var source in draft.Entities.Where(e => e.Kind == SketchItemKind.Convert).SelectMany(e => e.Sources))
+        {
+            var info = doc.Describe(external[source.Field]);
+            if (info.Kind == ReferenceKind.SketchEntity && string.Equals(info.Feature, sketchName, StringComparison.Ordinal))
+                throw new SwAgentException(ErrorCode.InvalidArgument, $"{source.Field}: that is {sketchName}'s own entity; a convert brings in other sketches' entities, so offset it instead", new JsonObject { ["field"] = source.Field });
+        }
+    }
+
+    /// <summary>
+    /// Each convert's segments are as long as its sources (projected onto a 2D sketch's plane) and each offset's lie at
+    /// its distance from its sources (design 1135, Convert and offset entities; plan 11.B: middles at the distance, ends
+    /// no nearer), measured from the sketch as read back. What was measured is added to <paramref name="checks"/>.
+    /// </summary>
+    public static void CheckDerived(ISwDocument doc, SketchContents c, SketchDraft draft, BuiltSketch built, Func<DraftTarget, object> external, List<string> checks)
+    {
+        var frame = c.ThreeD ? null : new SketchFrame(c.Origin, c.XAxis, c.YAxis, c.Normal);
+        foreach (var e in draft.Entities.Where(x => x.Kind == SketchItemKind.Convert || x.Kind == SketchItemKind.Offset))
+        {
+            var made = built.Derived[e.Id].Select(r => c.Segments.FirstOrDefault(s => s.Name == r.Name)
+                ?? throw new SwAgentException(ErrorCode.VerificationFailed, $"{e.Field}: {r.Name}, which the {WireNames.ForEnum(e.Kind)} made, is not in {c.Name}",
+                    new JsonObject { ["field"] = e.Field, ["check"] = "derived" })).ToList();
+            var sources = e.Sources.SelectMany(t => t.IsReference ? new[] { external(t) } : built.Drawn[t.Id!]).SelectMany(doc.CurvesOf).ToList();
+            if (e.Item is SketchOffset o) CheckOffset(e, o, made, sources, frame!, checks);
+            else CheckConvert(e, made, sources, frame, checks);
+        }
+    }
+
+    static void CheckConvert(DraftEntity e, List<SketchSegmentRecord> made, List<ModelCurve> sources, SketchFrame? frame, List<string> checks)
+    {
+        var expected = sources.Select(s => SketchCurves.ProjectedLength(s, frame)).ToList();
+        double want = expected.Sum(x => x.LengthMm), got = made.Sum(s => s.LengthMm);
+        bool exact = expected.All(x => x.Exact);
+        double tolerance = (exact ? 1e-6 : 1e-3) * Math.Max(1, want);
+        string onto = frame == null ? "" : " projected onto the sketch's plane";
+        if (Math.Abs(got - want) > tolerance)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                FormattableString.Invariant($"{e.Field}: the convert made {got:0.######} mm of segments, not the {want:0.######} mm its sources measure{onto}"),
+                new JsonObject { ["field"] = e.Field, ["check"] = "convert_length", ["expected"] = want, ["measured"] = got });
+        }
+        checks.Add(FormattableString.Invariant($"{e.Id}: {made.Count} segments, {got:0.######} mm, the length of its sources{onto}")
+            + (exact ? "" : " (to 0.1 %: a curve that is not a line, arc or circle is measured along SOLIDWORKS' samples)"));
+    }
+
+    static void CheckOffset(DraftEntity e, SketchOffset o, List<SketchSegmentRecord> made, List<ModelCurve> sources, SketchFrame frame, List<string> checks)
+    {
+        var chain = sources.SelectMany(s => SketchCurves.InSketch(s, frame)).ToList();
+        bool exact = SketchCurves.Exact(chain);
+        double tolerance = exact ? 1e-6 : 1e-2, d = o.DistanceMm;
+        foreach (var s in made)
+        {
+            var on = new List<(string What, Point2 At)>();
+            var beyond = new List<(string What, Point2 At)>();
+            switch (s.Kind)
+            {
+                case SketchSegmentKind.Line:
+                case SketchSegmentKind.Arc:
+                    if (s.Mid != null) on.Add(("middle", s.Mid));
+                    if (s.Start != null) beyond.Add(("start", s.Start));
+                    if (s.End != null) beyond.Add(("end", s.End));
+                    break;
+                case SketchSegmentKind.Circle:
+                    on.Add(("rim", new Point2(s.Center!.X + s.RadiusMm!.Value, s.Center.Y)));
+                    break;
+                default:
+                    if (s.Start != null) beyond.Add(("start", s.Start));
+                    if (s.End != null) beyond.Add(("end", s.End));
+                    break;
+            }
+            foreach (var (what, at) in on)
+            {
+                double m = SketchCurves.Distance(at, chain);
+                if (Math.Abs(m - d) > tolerance) throw OffsetFailed(e, s, what, m, $"at {d} mm");
+            }
+            foreach (var (what, at) in beyond)
+            {
+                double m = SketchCurves.Distance(at, chain);
+                if (m < d - tolerance) throw OffsetFailed(e, s, what, m, $"at least {d} mm");
+            }
+        }
+        checks.Add(FormattableString.Invariant($"{e.Id}: {made.Count} segments, each middle {d} mm from what it offset and no end nearer")
+            + (exact ? "" : " (to 0.01 mm: a curve that is not a line, arc or circle in the sketch's plane is measured along SOLIDWORKS' samples)"));
+    }
+
+    static SwAgentException OffsetFailed(DraftEntity e, SketchSegmentRecord s, string what, double measured, string wanted) =>
+        new SwAgentException(ErrorCode.VerificationFailed,
+            FormattableString.Invariant($"{e.Field}: the {what} of {s.Name} is {measured:0.######} mm from what the offset took, not {wanted}"),
+            new JsonObject { ["field"] = e.Field, ["check"] = "offset_distance", ["segment"] = s.Name, ["measured"] = measured });
 
     /// <summary>Over defined, or a sketch with no solution, is a failed change; under defined is allowed.</summary>
     public static void CheckSolved(SketchContents c)
