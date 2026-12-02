@@ -203,6 +203,17 @@ tools and their parameters.
 - The README's upgrade note no longer names a protocol version; each release's entry here does.
 - The add-in and swmcp speak protocol 36.
 
+### Weldments
+
+- `sw_weldment_profiles`: SOLIDWORKS' weldment profiles, with each size's area from its own data file. When none of
+  the profile folders the setting names exists, the running version's own folder is read; the setting is never changed.
+- `sw_weldment_structural_member`, `sw_weldment_trim_extend`, `sw_weldment_end_cap` and `sw_weldment_gusset`:
+  structural members along straight 2D and 3D sketch lines, checked against the profile's area, trimmed and extended,
+  capped and gusseted, each checked by measuring what SOLIDWORKS built and rolled back on failure.
+- `sw_weldment_cut_list` reads a part's cut list; `sw_property_list`, `sw_property_set` and `sw_property_delete` take
+  `cut_list_item` for an item's properties.
+- The add-in and swmcp speak protocol 37.
+
 ## 0.5.0 (2026-11-28)
 
 The SOLIDWORKS 2027 release: solidworks-mcp now runs on SOLIDWORKS 2027, on any service pack, and no longer on
