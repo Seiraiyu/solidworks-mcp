@@ -27,3 +27,19 @@ public enum BreakStyle
     [Description("Small zigzag lines.")]
     SmallZigzag,
 }
+
+[Description("What diag.view_extras asks SOLIDWORKS for.")]
+public enum ViewExtraKind
+{
+    [Description("An auxiliary view.")]
+    Auxiliary,
+
+    [Description("A break in a view.")]
+    Break,
+
+    [Description("A crop of a view.")]
+    Crop,
+
+    [Description("A crop taken off a view.")]
+    Uncrop,
+}
