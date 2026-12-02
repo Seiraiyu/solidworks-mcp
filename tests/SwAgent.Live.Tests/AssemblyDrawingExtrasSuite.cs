@@ -27,7 +27,10 @@ public sealed class AssemblyDrawingExtrasSuiteRun : LiveRun
 /// rebuild put the user's selection back (issue #52), and makes a limit, a symmetric and a profile-centre mate,
 /// each measured. For 12.C, it checks that component.mirror is not offered (a stated gap, #76 and #77), and it replaces a
 /// pin, keeping its mates or putting it back. For 12.D, it packs the mechanisms with their drawing into a new folder, refuses
-/// unsaved changes, an existing target and flatten false, and opens the copies with the originals closed. It never ends SOLIDWORKS, stops the run if a document it did not create is open, and closes everything
+/// unsaved changes, an existing target and flatten false, and opens the copies with the originals closed. For 12.E, it
+/// makes an auxiliary view of a chamfered block's inclined face and measures the face at true size, breaks a bar's view with
+/// a dimension across the break and takes the break out again, and checks that crops, label, flip and gap_mm are refused
+/// as stated gaps (#91 to #94). It never ends SOLIDWORKS, stops the run if a document it did not create is open, and closes everything
 /// it made at the end. Skipped unless SWMCP_LIVE=1.
 /// </summary>
 [TestCaseOrderer(StepOrderer.TypeName, StepOrderer.AssemblyName)]
@@ -50,6 +53,10 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
     static Mechanisms? _mech;
 
     Mechanisms Mech => _mech ??= new Mechanisms(_run);
+
+    static ViewExtrasModels? _ve;
+
+    ViewExtrasModels Ve => _ve ??= new ViewExtrasModels(_run);
 
     Task<TResult> Call<TRequest, TResult>(TRequest request)
         where TRequest : class
@@ -523,13 +530,112 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
         return string.Join("; ", said);
     });
 
+    /// <summary>How far apart two parallel drawn lines are, sheet mm.</summary>
+    static double Apart(ViewEntityInfo a, ViewEntityInfo b)
+    {
+        double dx = b.End!.X - b.Start!.X, dy = b.End.Y - b.Start.Y, length = Math.Sqrt(dx * dx + dy * dy);
+        return Math.Abs((a.Start!.X - b.Start.X) * dy - (a.Start.Y - b.Start.Y) * dx) / length;
+    }
+
+    static double Length(ViewEntityInfo e) => Math.Sqrt(Math.Pow(e.End!.X - e.Start!.X, 2) + Math.Pow(e.End.Y - e.Start.Y, 2));
+
+    async Task<List<ViewEntityInfo>> Lines(string view) =>
+        (await Call<ViewEntitiesRequest, ViewEntitiesResult>(new ViewEntitiesRequest { Document = Ve.Drawing, View = view, Kinds = new List<ViewEntityKind> { ViewEntityKind.Edge } }))
+            .Entities.Where(e => e.Shape == DrawnShape.Line && e.Start != null && e.End != null).ToList();
+
     [SkippableFact, Step(26)]
-    public Task Everything_the_suite_made_is_closed() => _run.CaseAsync(26, "the suite's documents closed", async () =>
+    public Task The_view_models_are_built() => _run.CaseAsync(26, "ve-incline (60 x 40 x 20, its edge at (60, 40) chamfered 10 mm at 30°), ve-bar (200 x 20 x 20) and ve-views.SLDDRW (Letter): the incline's front at (60, 70), the bar's front at (210, 40) at 1:2, the incline's front at (220, 170)", async () =>
+    {
+        await Ve.BuildAsync();
+        return $"{Ve.Parent}, {Ve.BarView}, {Ve.CropView}; the chamfer's edge drawn {Ve.EdgeStart}..{Ve.EdgeEnd}, {Ve.EdgeLengthMm:0.####} mm long";
+    });
+
+    [SkippableFact, Step(27)]
+    public Task An_auxiliary_view_shows_the_inclined_face_at_true_size() => _run.CaseAsync(27, "view.auxiliary of the incline's front square to the chamfer's front edge: an auxiliary view facing square to the edge in the front's plane (its facing's z 0); the inclined face's two long edges drawn at the chamfer's true length and 20 mm apart at 1:1; label and flip are refused (#91, #92)", async () =>
+    {
+        var r = await Call<ViewAuxiliaryRequest, ViewAuxiliaryResult>(new ViewAuxiliaryRequest { Document = Ve.Drawing, Parent = Ve.Parent, Edge = new ViewEntity { View = Ve.Parent, Reference = Ve.Edge } });
+        Assert.Equal(ViewType.Auxiliary, r.View.Type);
+        Assert.Equal(Ve.Parent, r.View.Parent);
+        Assert.True(Math.Abs(r.Facing.Z) < 1e-6, $"facing {r.Facing}");
+        var lines = await Lines(r.View.Name);
+        var full = lines.Where(l => Math.Abs(Length(l) - Ve.EdgeLengthMm) <= 0.01).ToList();
+        Assert.True(full.Count >= 2, $"lines of the chamfer's length {Ve.EdgeLengthMm:0.###} mm: {full.Count} of {lines.Count}");
+        double apart = full.SelectMany(a => full.Select(b => Apart(a, b))).Max();
+        Assert.True(Math.Abs(apart - 20) <= 0.01, $"the face's long edges are drawn {apart:0.###} mm apart");
+        var label = await Assert.ThrowsAsync<SwAgentException>(() => Call<ViewAuxiliaryRequest, ViewAuxiliaryResult>(new ViewAuxiliaryRequest { Document = Ve.Drawing, Parent = Ve.Parent, Edge = new ViewEntity { View = Ve.Parent, Reference = Ve.Edge }, Label = "C" }));
+        Assert.Equal(ErrorCode.InvalidArgument, label.Code);
+        Assert.Contains("#91", label.Message);
+        var flip = await Assert.ThrowsAsync<SwAgentException>(() => Call<ViewAuxiliaryRequest, ViewAuxiliaryResult>(new ViewAuxiliaryRequest { Document = Ve.Drawing, Parent = Ve.Parent, Edge = new ViewEntity { View = Ve.Parent, Reference = Ve.Edge }, Flip = true }));
+        Assert.Equal(ErrorCode.InvalidArgument, flip.Code);
+        Assert.Contains("#92", flip.Message);
+        return $"{r.View.Name} facing {r.Facing}, label {r.Label ?? "not read"}, at {r.View.Position}; {full.Count} lines {Ve.EdgeLengthMm:0.###} mm long, {apart:0.###} mm apart; label and flip refused";
+    });
+
+    [SkippableFact, Step(28)]
+    public Task A_bar_broken_from_50_to_150_keeps_its_200_dimension() => _run.CaseAsync(28, "annotation.dimension of the bar's ends (200) in its 1:2 view; view.break horizontally from 50 to 150 mm, zigzag: broken, its line read back as 50..150 mm, zigzag; the dimension still reads 200; gap_mm is refused (#93)", async () =>
+    {
+        var upright = (await Lines(Ve.BarView)).Where(l => Math.Abs(l.Start!.X - l.End!.X) < 0.01 && l.Reference != null).OrderBy(l => l.Start!.X).ToList();
+        var dim = await Call<AnnotationDimensionRequest, AnnotationDimensionResult>(new AnnotationDimensionRequest
+        {
+            Document = Ve.Drawing, Kind = DimensionKind.Horizontal, At = new SheetPoint(210, 60),
+            Entities = { new ViewEntity { View = Ve.BarView, Reference = upright.First().Reference }, new ViewEntity { View = Ve.BarView, Reference = upright.Last().Reference } },
+        });
+        Assert.True(Math.Abs(dim.Value - 200) <= 0.001, $"the bar's dimension reads {dim.Value}");
+        var gap = await Assert.ThrowsAsync<SwAgentException>(() => Call<ViewBreakRequest, ViewBreakResult>(new ViewBreakRequest { Document = Ve.Drawing, View = Ve.BarView, Orientation = BreakOrientation.Horizontal, FromMm = 50, ToMm = 150, GapMm = 10 }));
+        Assert.Equal(ErrorCode.InvalidArgument, gap.Code);
+        Assert.Contains("#93", gap.Message);
+        var r = await Call<ViewBreakRequest, ViewBreakResult>(new ViewBreakRequest { Document = Ve.Drawing, View = Ve.BarView, Orientation = BreakOrientation.Horizontal, FromMm = 50, ToMm = 150, Style = BreakStyle.Zigzag });
+        Assert.True(r.View.Broken);
+        Assert.True(Math.Abs(r.FromMm - 50) <= 0.01 && Math.Abs(r.ToMm - 150) <= 0.01, $"read back {r.FromMm}..{r.ToMm}");
+        Assert.Equal(BreakStyle.Zigzag, r.Style);
+        var listed = await Call<AnnotationListRequest, AnnotationListResult>(new AnnotationListRequest { Document = Ve.Drawing, View = Ve.BarView });
+        double still = listed.Annotations.Single(a => a.Name == dim.Annotation.Name).Value!.Value;
+        Assert.True(Math.Abs(still - 200) <= 0.001, $"after the break it reads {still}");
+        return FormattableString.Invariant($"{dim.Annotation.Name} {dim.Value:0.###}; broken {r.FromMm:0.###}..{r.ToMm:0.###} mm, {WireNames.ForEnum(r.Style)}, gap {r.GapMm:0.###} (its own); {r.LengthBeforeMm:0.###} mm long before, should draw {r.LengthAfterMm:0.###}; still {still:0.###}; gap_mm refused");
+    });
+
+    [SkippableFact, Step(29)]
+    public Task The_break_is_taken_out() => _run.CaseAsync(29, "view.set broken false on the bar's view: not broken, drawn 100 x 10 again", async () =>
+    {
+        var r = await Call<ViewSetRequest, ViewResult>(new ViewSetRequest { Document = Ve.Drawing, View = Ve.BarView, Broken = false });
+        Assert.False(r.View.Broken);
+        var e = r.View.Extents!;
+        Assert.True(Math.Abs(e.Max.X - e.Min.X - 100) <= 0.01 && Math.Abs(e.Max.Y - e.Min.Y - 10) <= 0.01, $"draws {e}");
+        return $"draws {e}";
+    });
+
+    [SkippableFact, Step(30)]
+    public Task A_crop_is_refused_as_a_stated_gap() => _run.CaseAsync(30, "view.crop of the incline's second front to a 10 mm radius circle about (30, 20, 20): operation_failed naming #94 (no call takes a crop off on 2027, so a failed crop could not be rolled back); the view is not cropped", async () =>
+    {
+        var e = await Assert.ThrowsAsync<SwAgentException>(() => Call<ViewCropRequest, ViewCropResult>(new ViewCropRequest { Document = Ve.Drawing, View = Ve.CropView, Circle = new CropCircle { Centre = new ModelPlace { Point = new Point3(30, 20, 20) }, RadiusMm = 10 } }));
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.Contains("#94", e.Message);
+        var read = await Call<DrawingReadRequest, DrawingReadResult>(new DrawingReadRequest { Document = Ve.Drawing });
+        var view = read.Sheets.SelectMany(s => s.Views).Single(v => v.Name == Ve.CropView);
+        Assert.False(view.Cropped);
+        return $"{e.Code}: {e.Message}";
+    });
+
+    [SkippableFact, Step(31)]
+    public Task A_rectangle_crop_is_refused_too() => _run.CaseAsync(31, "view.crop of the same view to the rectangle (10, 10, 20)..(50, 30, 20): operation_failed naming #94; nothing drawn on the sheet", async () =>
+    {
+        var e = await Assert.ThrowsAsync<SwAgentException>(() => Call<ViewCropRequest, ViewCropResult>(new ViewCropRequest
+        {
+            Document = Ve.Drawing, View = Ve.CropView,
+            Rectangle = new CropRectangle { CornerA = new ModelPlace { Point = new Point3(10, 10, 20) }, CornerB = new ModelPlace { Point = new Point3(50, 30, 20) } },
+        }));
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.Contains("#94", e.Message);
+        return $"{e.Code}: {e.Message}";
+    });
+
+    [SkippableFact, Step(32)]
+    public Task Everything_the_suite_made_is_closed() => _run.CaseAsync(32, "the suite's documents closed", async () =>
     {
         var state = await _run.RequireOnlyOwnDocumentsAsync();
         int closed = 0;
-        // Assemblies first: they unload their hidden components; then whatever still has a window.
-        foreach (var d in state.Documents.Where(d => d.Path != null && d.Visible).OrderBy(d => d.Type == DocumentType.Assembly ? 0 : 1))
+        // Assemblies first: they unload their hidden components; then drawings; then whatever still has a window.
+        foreach (var d in state.Documents.Where(d => d.Path != null && d.Visible).OrderBy(d => d.Type == DocumentType.Assembly ? 0 : d.Type == DocumentType.Drawing ? 1 : 2))
         {
             if (!(await _run.AddinStateAsync()).Documents.Any(o => o.Path == d.Path)) continue;
             await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = d.Path, Discard = true, UsersDocument = true });
