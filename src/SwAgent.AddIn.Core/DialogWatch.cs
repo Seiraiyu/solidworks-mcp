@@ -291,6 +291,11 @@ public sealed class DialogWatch : IDisposable
             // The dialog stays up: treat it as any other, so the request waiting on it is answered, not left to time out.
             _log.Warn($"dialogs: {info.Id} matched the allow-list rule '{rule.Name}' but pressing {DialogButtons.Clean(button.Text)} could not be posted");
         }
+        if (DialogGuards.IsProgress(native))
+        {
+            if (running != null) _log.Info($"dialogs: {info.Id} \"{info.Title}\" is a progress window; request {running.Request.Id} {running.Request.Method} goes on to its own deadline");
+            return;
+        }
         if (running != null && !running.IsAnswered)
         {
             var error = DeadlineErrors.DialogOpen(running, info, started: true);

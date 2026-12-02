@@ -168,6 +168,24 @@ public interface ISwDocument
     /// </summary>
     System.Collections.Generic.IReadOnlyList<SwAgent.AddIn.Core.ModelCurve> CurvesOf(object entity);
 
+    /// <summary>A part's bodies, solid and surface, each with the faults IBody2.Check3 finds; empty for an assembly or drawing (file.import).</summary>
+    System.Collections.Generic.IReadOnlyList<BodyCheck> BodyChecks();
+
+    /// <summary>
+    /// Brings the ASCII DXF at <paramref name="path"/> into a new sketch on <paramref name="planeOrFace"/>, read in
+    /// <paramref name="units"/> with the DXF's origin at the sketch origin: IFeatureManager.InsertDwgOrDxfFile2 with
+    /// IImportDxfDwgData set to import to this part (sketch.import_dxf). SOLIDWORKS 2027 SP0 ignored any other position
+    /// (10.B live run), so an origin is applied by moving the DXF first (<see cref="SwAgent.AddIn.Core.DxfShift"/>). The new
+    /// sketch feature, or null when SOLIDWORKS made none.
+    /// </summary>
+    object? InsertDxf(object planeOrFace, string path, DxfUnits units);
+
+    /// <summary>
+    /// Renames a sketch feature without opening it (sketch.import_dxf): IFeature.Name, read back. On SOLIDWORKS 2027 SP0
+    /// EditSketch did not open the sketch InsertDwgOrDxfFile2 made (10.B live run). api_error when the name did not take.
+    /// </summary>
+    void RenameSketch(object sketch, string name);
+
     /// <summary>Every dimension of <paramref name="feature"/> (a feature or sketch), or of every feature in tree order when null.</summary>
     System.Collections.Generic.IReadOnlyList<DimensionRecord> Dimensions(object? feature);
 

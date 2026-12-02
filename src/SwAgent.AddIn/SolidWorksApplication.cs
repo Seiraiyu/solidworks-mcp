@@ -64,6 +64,13 @@ public interface ISolidWorksApplication
     void Close(ISwDocument document);
 
     /// <summary>
+    /// Imports the STEP or IGES file at <paramref name="path"/> as a new document, made active: ISldWorks.GetImportFileData
+    /// and LoadFile4 (file.import; the caller has set the import preferences). The document, or none with SOLIDWORKS'
+    /// swFileLoadError_e flags.
+    /// </summary>
+    OpenOutcome Import(string path);
+
+    /// <summary>
     /// The full paths the file at <paramref name="path"/> stores for the documents it uses, nested ones included, read
     /// from the file without opening it or searching for them (ISldWorks.GetDocumentDependencies2, no search). Empty for
     /// a file that uses nothing.
@@ -204,6 +211,14 @@ internal sealed class SolidWorksApplication : ISolidWorksApplication
     }
 
     public void Close(ISwDocument document) => _sw.CloseDoc(((SolidWorksDocument)document).Doc.GetTitle());
+
+    public OpenOutcome Import(string path)
+    {
+        object data = _sw.GetImportFileData(path);
+        int errors = 0;
+        var doc = _sw.LoadFile4(path, "", data, ref errors);
+        return new OpenOutcome(doc == null ? null : new SolidWorksDocument(_sw, doc), errors, 0);
+    }
 
     public IReadOnlyList<string> MaterialDatabases() =>
         _sw.GetMaterialDatabases() is object[] paths ? paths.OfType<string>().Where(p => p.Length > 0).ToList() : new List<string>();

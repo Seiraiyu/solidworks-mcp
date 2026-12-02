@@ -516,6 +516,7 @@ public sealed class DocumentSaveAsOperation : Operation<DocumentSaveAsRequest, D
         var doc = DocumentLocator.Find(_services.SolidWorks, request.Document);
         var info = doc.Info();
         PlatformGuard.RefuseSave(info, "document.save_as of a platform document is not known to stay local, so it is refused");
+        RefuseNeverSavedParts(doc, info, _services.Runtime.ImportedParts);
         string extension = info.Type switch
         {
             DocumentType.Assembly => ".SLDASM",
@@ -540,11 +541,29 @@ public sealed class DocumentSaveAsOperation : Operation<DocumentSaveAsRequest, D
                 new JsonObject { ["path"] = path });
         }
         _services.Runtime.DocumentRenamed(oldKey, path);
+        _services.Runtime.ImportedParts.Remove(info.Title);
         return result;
     }
 
     protected override void Verify(DocumentSaveAsRequest request, DocumentSaveResult result, IOperationContext context) =>
         Saving.Verify(_services.SolidWorks, result.Path);
+
+    /// <summary>
+    /// Design 1125, Import: an imported assembly's parts are new documents that have never been saved, and saving the
+    /// assembly first would have SOLIDWORKS ask where to put them. Refused, naming them, before anything is saved. A part
+    /// file.import made counts as never saved until the agent saves it, whatever path SOLIDWORKS gives it (10.B live run).
+    /// </summary>
+    static void RefuseNeverSavedParts(ISwDocument doc, DocumentInfo info, ImportedParts imported)
+    {
+        if (info.Type != DocumentType.Assembly || !(doc.Assembly() is ISwAssembly asm)) return;
+        var never = asm.Components(false).Select(asm.ModelOf).OfType<ISwDocument>().Select(m => m.Info())
+            .Where(m => m.Path == null || imported.Contains(m.Title)).Select(m => m.Title).Distinct(StringComparer.Ordinal).ToList();
+        if (never.Count == 0) return;
+        throw new SwAgentException(ErrorCode.InvalidArgument,
+            $"{info.Title} uses {never.Count} part(s) that have never been saved ({string.Join(", ", never)}), which SOLIDWORKS would ask where to save. " +
+            "Save each with document.save_as first (document: its title), then the assembly",
+            new JsonObject { ["field"] = "document", ["never_saved"] = never.Select(n => (object?)n).ToList() });
+    }
 }
 
 public sealed class DocumentCloseOperation : Operation<DocumentCloseRequest, DocumentCloseResult>
@@ -595,6 +614,8 @@ public sealed class DocumentCloseOperation : Operation<DocumentCloseRequest, Doc
         if (usedBy.Count > 0 && info.Dirty) doc.MarkDirty();
         _services.Runtime.Owned.Remove(key);
         foreach (var gone in unloaded) _services.Runtime.Owned.Remove(DocumentKeys.Of(gone));
+        // An imported part closed with its assembly is gone: its title must not mark a later part of that name never saved.
+        _services.Runtime.ImportedParts.KeepOnly(sw.Documents().Select(d => d.Info().Title));
         context.Log.Info($"document.close: {key}{(lost.Count > 0 ? $", unsaved changes discarded ({string.Join(", ", lost.Select(l => l.Title))})" : "")}"
             + $"{(unloaded.Count > 0 ? $", unloaded {string.Join(", ", unloaded.Select(u => u.Title))}" : "")}{(usedBy.Count > 0 ? $", still used by {string.Join(", ", usedBy)}" : "")}{(owned ? "" : ", the user's document, as asked")}");
         return new DocumentCloseResult { Closed = info, Discarded = lost.Count > 0, Unloaded = unloaded, StillUsedBy = usedBy };

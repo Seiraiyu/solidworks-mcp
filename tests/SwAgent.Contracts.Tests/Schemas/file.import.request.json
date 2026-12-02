@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "description": "Imports a STEP or IGES file as a new SOLIDWORKS part or assembly, made active; the agent owns it, so document.close may close it. The file is read first: a STEP file with assembly structure (NEXT_ASSEMBLY_USAGE_OCCURRENCE) becomes an assembly whose components are new parts, anything else a part (multi-body when the file has several bodies). For the call, 3D Interconnect is off (the result is a native document with Imported features, not a link to the file), the default templates are used without asking, import diagnostics are not run or offered, and surfaces are knitted into solids where they close; those preferences are put back afterwards. save_as saves the new document at once (an assembly's components first, each as <component>.SLDPRT in folder, default save_as's folder; refused before anything is imported if one of those files exists). Without save_as nothing is saved: save an imported assembly's components with document.save_as before the assembly. Checked against the file: the document is of the type the file implies with no rebuild errors; its solid bodies equal the file's (STEP MANIFOLD_SOLID_BREP and BREP_WITH_VOIDS, IGES type 186; an IGES of surfaces only must give at least one body); an assembly's components, nested ones included, equal the file's occurrences, each part with a body. Surface bodies, body faults (IBody2.Check3) and bodies left as surfaces are warnings, since the geometry is the file's. The result gives the bounding box (mm) and volume (mm³), and the file's own units. A count that does not match is verification_failed, and the new document is closed without saving. The file is never written. A file that is not the format its extension says is invalid_argument before SOLIDWORKS is called.",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "Full path of the .step, .stp, .igs or .iges file to import."
+    },
+    "format": {
+      "type": "string",
+      "enum": [
+        "step",
+        "iges"
+      ],
+      "description": "step or iges. Default: what the extension says."
+    },
+    "save_as": {
+      "type": "string",
+      "description": "Full path of the .SLDPRT (a part) or .SLDASM (an assembly) to save the new document to, in an existing folder; refused if the file exists. Not saved when absent."
+    },
+    "folder": {
+      "type": "string",
+      "description": "An assembly with save_as: the existing folder each component is saved to as <component>.SLDPRT. Default: save_as's folder."
+    }
+  },
+  "required": [
+    "path"
+  ],
+  "additionalProperties": false
+}
