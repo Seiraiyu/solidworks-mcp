@@ -20,7 +20,7 @@ public sealed class AdvancedModellingSuiteRun : LiveRun
 
 /// <summary>
 /// The advanced-modelling live suite (design 1135, Testing; plan 11.A covers bodies, cases 1 to 12 without 8 (body.split, deferred), and the closing case
-/// 100; plans 11.B to 11.F add their cases between them). Every case drives seiraiyu2's SOLIDWORKS through
+/// 100; plan 11.B 3D sketches, converts and offsets, cases 13 to 18; plans 11.C to 11.F add their cases between them). Every case drives seiraiyu2's SOLIDWORKS through
 /// SwAgent.Client exactly as swmcp serve does, in [Step] order, and checks values exactly. Its part has two 20 mm cubes
 /// overlapping by 10 mm: A from x 0 to 20 (the scratch block), B from x 10 to 30. Every change a case makes is deleted
 /// again before the next, so each starts from the two cubes. Skipped unless SWMCP_LIVE=1.
@@ -263,6 +263,165 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
         var after = await Bodies();
         Assert.Equal(list.Select(b => b.Name), after.Bodies.Select(b => b.Name));
         return $"refused: {same.Message} | {unknown.Message} | {main.Message}";
+    });
+
+    /// <summary>The part with the 40 x 20 x 10 block the sketch cases use, made by case 13.</summary>
+    static string? _block;
+
+    static Point3 Q(double x, double y, double z) => new Point3(x, y, z);
+
+    /// <summary>The twelve edges of a 100 x 60 x 40 box from the origin: x1 … x4, y1 … y4, z1 … z4.</summary>
+    static SketchCreate3dRequest Box(string document)
+    {
+        var lines = new List<Sketch3dLine>();
+        void Line(string id, Point3 a, Point3 b) => lines.Add(new Sketch3dLine { Id = id, Start = a, End = b });
+        Line("x1", Q(0, 0, 0), Q(100, 0, 0)); Line("x2", Q(0, 60, 0), Q(100, 60, 0)); Line("x3", Q(0, 0, 40), Q(100, 0, 40)); Line("x4", Q(0, 60, 40), Q(100, 60, 40));
+        Line("y1", Q(0, 0, 0), Q(0, 60, 0)); Line("y2", Q(100, 0, 0), Q(100, 60, 0)); Line("y3", Q(0, 0, 40), Q(0, 60, 40)); Line("y4", Q(100, 0, 40), Q(100, 60, 40));
+        Line("z1", Q(0, 0, 0), Q(0, 0, 40)); Line("z2", Q(100, 0, 0), Q(100, 0, 40)); Line("z3", Q(0, 60, 0), Q(0, 60, 40)); Line("z4", Q(100, 60, 0), Q(100, 60, 40));
+        var relations = new List<SketchRelationItem>();
+        void Relate(SketchRelationType type, params string[] entities) => relations.Add(new SketchRelationItem { Type = type, Entities = entities.ToList() });
+        foreach (var x in new[] { "x1", "x2", "x3", "x4" }) Relate(SketchRelationType.AlongX, x);
+        foreach (var y in new[] { "y1", "y2", "y3", "y4" }) Relate(SketchRelationType.AlongY, y);
+        foreach (var z in new[] { "z1", "z2", "z3", "z4" }) Relate(SketchRelationType.AlongZ, z);
+        Relate(SketchRelationType.Coincident, "x1.start", "origin");
+        // Each corner's other line ends on its first one.
+        foreach (var (a, b) in new[]
+        {
+            ("x1.start", "y1.start"), ("x1.start", "z1.start"), ("x1.end", "y2.start"), ("x1.end", "z2.start"),
+            ("y1.end", "x2.start"), ("y1.end", "z3.start"), ("x2.end", "y2.end"), ("x2.end", "z4.start"),
+            ("z1.end", "x3.start"), ("z1.end", "y3.start"), ("z2.end", "x3.end"), ("z2.end", "y4.start"),
+            ("z3.end", "y3.end"), ("z3.end", "x4.start"), ("z4.end", "x4.end"), ("z4.end", "y4.end"),
+        })
+        {
+            Relate(SketchRelationType.Coincident, a, b);
+        }
+        return new SketchCreate3dRequest
+        {
+            Document = document,
+            Name = "box_edges",
+            Lines = lines,
+            Relations = relations,
+            Dimensions = new List<SketchDimensionItem>
+            {
+                new SketchDimensionItem { Name = "length", Entities = new List<string> { "x1" }, Value = 100 },
+                new SketchDimensionItem { Name = "width", Entities = new List<string> { "y1" }, Value = 60 },
+                new SketchDimensionItem { Name = "height", Entities = new List<string> { "z1" }, Value = 40 },
+            },
+        };
+    }
+
+    [SkippableFact, Step(13)]
+    public Task A_3d_sketch_of_a_boxs_edges_is_fully_defined() => _run.CaseAsync(13, "a 3D sketch of a 100 × 60 × 40 box's twelve edges, fully defined by along-x/y/z relations and three dimensions", async () =>
+    {
+        await _run.RequireOnlyOwnDocumentsAsync();
+        var block = await Call<DiagScratchBlockRequest, DocumentInfo>(new DiagScratchBlockRequest { Path = New("sketch-extras", ".SLDPRT"), XMm = 40, YMm = 20, ZMm = 10 });
+        _block = block.Path!;
+        var box = await Call<SketchCreate3dRequest, SketchCreateResult>(Box(_block));
+        Assert.True(box.Sketch.ThreeD);
+        Assert.Equal(SolveState.FullyDefined, box.Sketch.Solve);
+        Assert.Equal(new[] { 100.0, 60, 40 }, box.Dimensions.Select(d => Math.Round(d.Value, 9)));
+        return $"{box.Sketch.Name}: {box.Ids.Count} lines, {box.Sketch.Solve}, dimensions {string.Join(", ", box.Dimensions.Select(d => $"{d.Name} {d.Value}"))}";
+    });
+
+    [SkippableFact, Step(14)]
+    public Task The_box_reads_back_in_the_parts_coordinates() => _run.CaseAsync(14, "sketch.read of the box: three_d, every end in the part, 800 mm of edges", async () =>
+    {
+        Skip.If(_block == null, "case 13 made no part");
+        var read = await Call<SketchReadRequest, SketchReadResult>(new SketchReadRequest { Document = _block, Sketch = "box_edges" });
+        Assert.True(read.Sketch.ThreeD);
+        Assert.Equal(12, read.Segments.Count);
+        Assert.All(read.Segments, s => Assert.NotNull(s.Start3));
+        Assert.All(read.Segments, s => Assert.Null(s.Start));
+        Near(800, read.Segments.Sum(s => s.LengthMm), "the edges' total length");
+        Assert.Contains(read.Segments, s => Math.Abs(s.End3!.X - 100) < 1e-6 && Math.Abs(s.End3.Y - 60) < 1e-6 && Math.Abs(s.End3.Z - 40) < 1e-6);
+        return $"{read.Segments.Count} segments, {read.Segments.Sum(s => s.LengthMm):0.###} mm; relations {string.Join(", ", read.Relations.Select(r => r.Type).Distinct())}";
+    });
+
+    async Task<string> TopFace()
+    {
+        var faces = await Call<ModelFindRequest, ModelFindResult>(new ModelFindRequest { Document = _block, Kind = TopologyKind.Face, Direction = new Vector3(0, 0, 1) });
+        // The 40 x 20 x 10 block has one face facing +z: its top, at z 10.
+        return faces.Entities.Single().Reference!;
+    }
+
+    [SkippableFact, Step(15)]
+    public Task The_blocks_top_face_converted_is_120_mm() => _run.CaseAsync(15, "a convert of the 40 × 20 block's top face into a sketch on front: 120 mm of segments", async () =>
+    {
+        Skip.If(_block == null, "case 13 made no part");
+        var made = await Call<SketchCreateRequest, SketchCreateResult>(new SketchCreateRequest
+        {
+            Document = _block, On = "front", Name = "outline",
+            Converts = new List<SketchConvert> { new SketchConvert { Id = "c", Entities = new List<string> { await TopFace() } } },
+        });
+        Assert.Equal(4, made.Ids.Single().References.Count);
+        Assert.Contains(made.Checks!, c => c.StartsWith("c: 4 segments, 120 mm"));
+        return string.Join("; ", made.Checks!);
+    });
+
+    [SkippableFact, Step(16)]
+    public Task The_loop_offset_5_mm_out_is_50_by_30() => _run.CaseAsync(16, "an offset of that loop by 5 mm outward: a 50 × 30 mm loop, each middle 5 mm out", async () =>
+    {
+        Skip.If(_block == null, "case 13 made no part");
+        var before = await Call<SketchReadRequest, SketchReadResult>(new SketchReadRequest { Document = _block, Sketch = "outline" });
+        var changed = await Call<SketchModifyRequest, SketchCreateResult>(new SketchModifyRequest
+        {
+            Document = _block, Sketch = "outline",
+            Add = new SketchGeometry { Offsets = new List<SketchOffset> { new SketchOffset { Id = "o", Entities = before.Segments.Select(s => s.Reference!).ToList(), DistanceMm = 5 } } },
+        });
+        var after = await Call<SketchReadRequest, SketchReadResult>(new SketchReadRequest { Document = _block, Sketch = "outline" });
+        var loop = after.Segments.Where(s => changed.Ids.Single().References.Contains(s.Reference!)).ToList();
+        Assert.Equal(4, loop.Count);
+        Near(160, loop.Sum(s => s.LengthMm), "the offset loop's length");
+        Near(-5, loop.Min(s => Math.Min(s.Start!.X, s.End!.X)), "the loop's left side");
+        Near(25, loop.Max(s => Math.Max(s.Start!.Y, s.End!.Y)), "the loop's top side");
+        return string.Join("; ", changed.Checks!);
+    });
+
+    [SkippableFact, Step(17)]
+    public Task A_circle_swept_along_a_3d_line_is_its_area_times_the_length() => _run.CaseAsync(17, "a 2 mm circle swept along a 50 mm 3D-sketch line: π × 50 mm³", async () =>
+    {
+        Skip.If(_block == null, "case 13 made no part");
+        // The path starts 20 mm below the block (z -20) and runs along -x, away from it; the profile is on the right plane there.
+        var path = await Call<SketchCreate3dRequest, SketchCreateResult>(new SketchCreate3dRequest
+        {
+            Document = _block, Name = "rod_path",
+            Lines = new List<Sketch3dLine> { new Sketch3dLine { Id = "p", Start = Q(0, 0, -20), End = Q(-50, 0, -20) } },
+        });
+        // On the right plane the sketch's x runs along -z: (20, 0) in the sketch is z -20 in the part.
+        var profile = await Call<SketchCreateRequest, SketchCreateResult>(new SketchCreateRequest
+        {
+            Document = _block, On = "right", Circles = new List<SketchCircle> { new SketchCircle { Id = "c", Center = new Point2(20, 0), RadiusMm = 1 } },
+        });
+        var rod = await Call<FeatureSweepRequest, FeatureResult>(new FeatureSweepRequest { Document = _block, Profile = profile.Sketch.Name, Path = path.Sketch.Name, Merge = false });
+        Near(Math.PI * 50, rod.Change.VolumeAfterMm3 - rod.Change.VolumeBeforeMm3, "the rod's volume");
+        await Call<FeatureDeleteRequest, FeatureDeleteResult>(new FeatureDeleteRequest { Document = _block, Features = new List<string> { rod.Feature.Name! } });
+        return string.Join("; ", rod.Checks);
+    });
+
+    [SkippableFact, Step(18)]
+    public Task Wrong_sketch_requests_change_nothing() => _run.CaseAsync(18, "refusals: a 2D line in the 3D sketch, an offset in it, horizontal in it; the box untouched", async () =>
+    {
+        Skip.If(_block == null, "case 13 made no part");
+        var flat = await Refused(() => Call<SketchModifyRequest, SketchCreateResult>(new SketchModifyRequest
+        {
+            Document = _block, Sketch = "box_edges",
+            Add = new SketchGeometry { Lines = new List<SketchLine> { new SketchLine { Id = "l", Start = new Point2(0, 0), End = new Point2(1, 0) } } },
+        }));
+        var offset = await Refused(() => Call<SketchModifyRequest, SketchCreateResult>(new SketchModifyRequest
+        {
+            Document = _block, Sketch = "box_edges",
+            Add = new SketchGeometry { Offsets = new List<SketchOffset> { new SketchOffset { Id = "o", Entities = new List<string> { "r1.edge.AQ" }, DistanceMm = 1 } } },
+        }));
+        var horizontal = await Refused(() => Call<SketchCreate3dRequest, SketchCreateResult>(new SketchCreate3dRequest
+        {
+            Document = _block,
+            Lines = new List<Sketch3dLine> { new Sketch3dLine { Id = "l", Start = Q(0, 0, 0), End = Q(1, 0, 0) } },
+            Relations = new List<SketchRelationItem> { new SketchRelationItem { Type = SketchRelationType.Horizontal, Entities = new List<string> { "l" } } },
+        }));
+        Assert.All(new[] { flat, offset, horizontal }, e => Assert.Equal(ErrorCode.InvalidArgument, e.Code));
+        var read = await Call<SketchReadRequest, SketchReadResult>(new SketchReadRequest { Document = _block, Sketch = "box_edges" });
+        Assert.Equal(12, read.Segments.Count);
+        return $"refused: {flat.Message} | {offset.Message} | {horizontal.Message}";
     });
 
     [SkippableFact, Step(100)]
