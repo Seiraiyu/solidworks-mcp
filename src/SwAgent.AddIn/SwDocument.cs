@@ -250,6 +250,9 @@ public interface ISwDocument
 
     /// <summary>The part's sheet metal (design 454).</summary>
     ISwSheetMetal SheetMetal { get; }
+
+    /// <summary>The document's window: its view's camera and display, and SOLIDWORKS' picture of it (design 1125, Screenshots).</summary>
+    ISwGraphics Graphics { get; }
 }
 
 /// <summary>One selected object as SOLIDWORKS reports it.</summary>
