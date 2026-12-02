@@ -116,6 +116,15 @@ tools and their parameters.
   material's colour as their own (README, **Appearances**).
 - The add-in and swmcp speak protocol 29.
 
+### Curves and cosmetic threads
+
+- `sw_curve_helix`, `sw_curve_through_points`, `sw_curve_projected`, `sw_curve_composite` and `sw_curve_split_line`:
+  helices and spirals, curves through points, projected and composite curves and split lines, each checked by
+  measuring what SOLIDWORKS built and rolled back on failure. Sweeps take curves as paths and guides, lofts as guides.
+- `sw_feature_cosmetic_thread`: cosmetic threads on holes and shafts by ISO or ANSI metric size, the cylinder checked
+  against the size before anything is made, and the thread read back after.
+- The add-in and swmcp speak protocol 30.
+
 ## 0.5.0 (2026-11-28)
 
 The SOLIDWORKS 2027 release: solidworks-mcp now runs on SOLIDWORKS 2027, on any service pack, and no longer on

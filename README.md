@@ -19,6 +19,7 @@ It offers these tools:
 - Equations: `sw_equation_list` lists a part's or an assembly's equations and global variables with what they evaluate to, `sw_equation_set` adds or changes them in every configuration or in those named, and `sw_equation_delete` deletes them. Each change is checked by the dimensions it drives. See **Equations**.
 - Appearances: `sw_appearance_list` reads the colour and transparency of a part or assembly and of each body, feature, face or component with its own, `sw_appearance_set` sets them per configuration, and `sw_appearance_clear` removes them. See **Appearances**.
 - Bodies: `sw_body_list` lists a part's solid and surface bodies with references, volumes and centres; `sw_body_combine` (add, subtract, common), `sw_body_move_copy` and `sw_body_delete` change them, each checked by the bodies' measured volumes and centres. Extrudes, revolves, sweeps and lofts take `bodies`, the bodies they act on. See **Bodies**.
+- Curves: `sw_curve_helix` (helices and spirals), `sw_curve_through_points`, `sw_curve_projected`, `sw_curve_composite` and `sw_curve_split_line`, each checked by measuring the curve; sweeps take curves as paths and guides, lofts as guides. `sw_feature_cosmetic_thread` threads holes and shafts by ISO or ANSI metric size. See **Curves**.
 - Assemblies: `sw_assembly_insert` puts a part or subassembly in as a component, `sw_assembly_components` lists them with their placement and state, `sw_component_place` moves one, `sw_component_set` fixes, floats, suppresses, resolves, hides it or changes its configuration, and `sw_component_delete` deletes components (and component patterns). `sw_model_find`, `sw_model_measure`, `sw_model_mass`, `sw_model_bounding_box`, `sw_model_rebuild_status`, `sw_selection_get` and the configuration tools take assemblies too. See **Assemblies**.
 - `sw_selection_get` reads what is selected in a part.
 - Sketches: `sw_sketch_create` draws a whole sketch in one call (lines, centerlines, arcs, circles, rectangles, polygons, slots, splines and points, then relations, then named driving dimensions), `sw_sketch_read` reads one back and `sw_sketch_modify` adds to or removes from one.
@@ -92,6 +93,7 @@ Each feature tool checks the geometry it made, as well as the checks every chang
 - Sweeps and lofts: the part has a body and its volume grew (boss) or shrank (cut); a boss swept along one straight line on an empty part must be exactly the profile's area times the line's length along the profile's normal.
 - Ribs grow the part; shells open the faces named (their references no longer resolve) and shrink the part (inward) or grow it (outward); a draft leaves every face it tilted at 90° less the draft angle to the neutral plane's normal.
 - Hole Wizard holes: the add-in sketches a point at each position on the face first; afterwards there must be one hole (a cylinder, or a counterbore's or countersink's coaxial cylinders) on each position's axis, and the part shrank. Sizes are the Hole Wizard's own names (`M5`, `Ø5.0`).
+- Cosmetic threads: `sw_feature_cosmetic_thread` puts a thread on a hole or a shaft at a circular edge, by ISO or ANSI metric size (`M8x1.25`, or `M8` for the coarse pitch), or by its other diameter. A hole must be the size's tap drill and a shaft its major diameter, to 0.01 mm (M8x1.25: a 6.8 mm hole, an 8 mm shaft); otherwise the request is refused naming the size the cylinder fits, or the nearest. The thread must read back with the standard, size, end and depth asked. Sizes are the ISO 261 coarse sizes from M1.6 to M36 and the common fine ones.
 - Patterns and mirrors: a pattern has the instances asked, and the volume changed by the seeds' own volume once for each new instance (a face pattern: only that it changed). The add-in measures the seeds by suppressing them for a moment and putting them back before it makes the pattern; it skips that, and checks only that the volume changed, when another feature is built on a seed. An instance that runs off the part or into another changes the volume by a different amount, and the pattern is taken back. A mirrored body must grow the part and at most double it.
 - Configurations: the configuration added or activated is the active one afterwards; otherwise the one before is active again.
 - `sw_feature_suppress` checks each feature reads as asked after the rebuild, and puts them back otherwise. `sw_feature_delete` refuses a feature that others are built on (at any depth) unless `children: delete`, and a deleted feature cannot be made again, so a check that fails afterwards is `rollback_failed`.
@@ -218,6 +220,18 @@ A part can hold several bodies: a boss extruded with `merge: false`, a copy. `sw
 `sw_feature_extrude`, `sw_feature_revolve`, `sw_feature_sweep` and `sw_feature_loft` take `bodies`: a cut cuts only those bodies, a merging boss merges only into those. Every other body must keep its volume, or the feature is rolled back.
 
 `sw_body_combine` adds bodies into one, subtracts bodies from `main`, or keeps what they share. Its volume is checked against what SOLIDWORKS' modeller gives for the same boolean on temporary copies of the bodies, and against the boolean's bounds. `sw_body_move_copy` moves or copies bodies by a translation, or by a rotation about the part's x, y or z axis through a point, one per call; each body must land where the transform puts it. `sw_body_delete` deletes bodies, or with `keep` every other body. Each makes one feature, which `sw_feature_delete` takes back.
+
+### Curves
+
+Curves are features: `sw_model_tree` lists them, `sw_feature_delete` takes them back, and `sw_feature_sweep` takes one as its path or a guide (`sw_feature_loft` as a guide). A feature that is not a curve is refused there.
+
+- `sw_curve_helix` winds a helix, or a flat spiral, from a sketch holding one circle: by pitch and revolutions, height and revolutions, height and pitch, or a spiral's pitch and revolutions, with a start angle, clockwise, a taper and reverse. <MEASURED: where start angle 0 is and which way clockwise turns.> Its ends must be where the numbers put them, to 1e-6 mm, and a helix without taper must be revolutions × √((2πr)² + pitch²) long, to 1e-6 relative.
+- `sw_curve_through_points` runs a curve through points in the part, open or closed; every point must lie on it, to 1e-6 mm.
+- `sw_curve_projected` projects a sketch onto faces (every point of the curve must lie on one of them) or onto another sketch on a plane at an angle (the curve must lie over both).
+- `sw_curve_composite` joins edges, sketch segments and curves whose ends meet into one curve, as long as they are together. Entities that do not meet are refused before anything is made.
+- `sw_curve_split_line` splits faces along a sketch's shadow: the part must have more faces, the same total face area, and new edges over the sketch.
+
+A curve, split line or cosmetic thread never changes the part's volume; if it does, it is rolled back.
 
 ### Closing documents
 
