@@ -12,6 +12,9 @@ namespace SwAgent.AddIn;
 /// surface-edit-diagnostics; none crashed SOLIDWORKS). UI thread only. Each call selects what it needs, makes the
 /// feature and clears the selection (MakeSurface, 11.D's); millimetres become metres here. A standard trim
 /// (surface.trim) is not offered: SOLIDWORKS 2027 trimmed only a side it picked itself (#81).
+/// The advanced-modelling suite's live run 20261202-134613-365 measured every one at its check: the offset 800 mm²
+/// and its boundary 5 mm off, the copy 1200 mm²; the knit 2000 mm², the knit to a solid 8000 mm³ and 2400 mm²; the
+/// fill 800 mm² bounded by its 120 mm, merged the open edges 240 to 120 mm; the thicken 3200 mm³.
 /// </summary>
 internal sealed partial class SolidWorksDocument
 {
