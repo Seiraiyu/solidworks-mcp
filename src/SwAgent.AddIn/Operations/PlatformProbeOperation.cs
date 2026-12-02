@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using SwAgent.AddIn.Core;
@@ -16,8 +15,6 @@ namespace SwAgent.AddIn.Operations;
 /// </summary>
 public sealed class DiagPlatformProbeOperation : Operation<DiagPlatformProbeRequest, DiagPlatformProbeResult>
 {
-    const int MaxValue = 4000;
-
     readonly AddInServices _services;
 
     public DiagPlatformProbeOperation(AddInServices services)
@@ -27,34 +24,13 @@ public sealed class DiagPlatformProbeOperation : Operation<DiagPlatformProbeRequ
 
     protected override DiagPlatformProbeResult Run(DiagPlatformProbeRequest request, IOperationContext context)
     {
-        if (!_services.Runtime.DiagnosticsEnabled)
-        {
-            throw new SwAgentException(ErrorCode.InvalidArgument,
-                @"diagnostic operations are off; set HKCU\Software\solidworks-mcp\Diagnostics (DWORD) to 1 and reload the add-in to use them");
-        }
+        ProbeSteps.RequireDiagnostics(_services);
         string target = NewScratchFolder(request.Target);
         Directory.CreateDirectory(target);
         var result = new DiagPlatformProbeResult();
         string part = request.PartPlmId;
 
-        void Step(string name, Func<string?> body)
-        {
-            var clock = Stopwatch.StartNew();
-            var step = new PlatformProbeStep { Name = name };
-            try
-            {
-                string? value = body();
-                step.Value = value != null && value.Length > MaxValue ? value.Substring(0, MaxValue) : value;
-                step.Ok = true;
-            }
-            catch (Exception e)
-            {
-                step.Error = (e is SwAgentException known ? WireNames.ForEnum(known.Code) : e.GetType().Name) + ": " + e.Message;
-            }
-            step.Ms = clock.ElapsedMilliseconds;
-            result.Steps.Add(step);
-            context.Log.Info($"diag.platform_probe: {name}: {(step.Ok ? "ok" : "failed")} in {step.Ms} ms: {step.Value ?? step.Error}");
-        }
+        void Step(string name, Func<string?> body) => ProbeSteps.Run(result.Steps, "diag.platform_probe", name, body, context);
 
         Step("state", () => WireNames.ForEnum(_services.SolidWorks.ReadPlatformState()));
         Step("addin_object", () => _services.SolidWorks.PlatformAddInObject() is object o ? PlatformApi.Describe(o) : null);

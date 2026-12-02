@@ -16,6 +16,9 @@ public sealed class AddInServices
         References = new ReferenceService(Runtime.Renames);
         ShowBox = box => DiagBoxes.Show(Runtime.MainWindow, box);
         CancelMissingReferencesPrompt = path => MissingReferencesPrompt.WaitAndCancel(Runtime.Dialogs, path, Runtime.UtcNow);
+        PlatformApiAssembly = () => PlatformApi.FindAssembly(AppDomain.CurrentDomain.GetAssemblies(), PlatformAddInPath(), Assembly.LoadFrom);
+        PlatformRoutes = construct => PlatformEntryRoutes.All(SolidWorks.AddInObject, Microsoft.Win32.Registry.ClassesRoot,
+            () => AppDomain.CurrentDomain.GetAssemblies(), PlatformAddInPath(), Assembly.LoadFrom, construct);
         Platform = () =>
         {
             if (_platform != null) return _platform;
@@ -38,6 +41,12 @@ public sealed class AddInServices
 
     /// <summary>The PLM Services add-in's DLL from its COM registration, or null. Replaced by tests.</summary>
     public Func<string?> PlatformAddInPath { get; set; } = () => PlatformApi.AddInPath(Microsoft.Win32.Registry.ClassesRoot);
+
+    /// <summary>EnoSwApiItf: the loaded copy, or the file beside the PLM add-in; null when there is neither. Replaced by tests.</summary>
+    public Func<Assembly?> PlatformApiAssembly { get; set; }
+
+    /// <summary>Every route to the PLM add-in's entry object (<see cref="PlatformEntryRoutes.All"/>); true adds construction. Replaced by tests.</summary>
+    public Func<bool, System.Collections.Generic.IReadOnlyList<PlatformEntryRoute>> PlatformRoutes { get; set; }
 
     /// <summary>True while SOLIDWORKS' main window is minimised, when it draws nothing (document.screenshot refuses then); replaced by tests.</summary>
     public Func<bool> SolidWorksMinimised { get; set; }

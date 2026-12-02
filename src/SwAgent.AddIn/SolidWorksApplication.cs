@@ -82,6 +82,9 @@ public interface ISolidWorksApplication
     /// <summary>The 3DEXPERIENCE PLM Services add-in's object (ISldWorks.GetAddInObject), or null when it is not loaded.</summary>
     object? PlatformAddInObject();
 
+    /// <summary>The add-in object SOLIDWORKS hands out for <paramref name="id"/>, a CLSID or a ProgID (ISldWorks.GetAddInObject), or null.</summary>
+    object? AddInObject(string id);
+
     /// <summary>
     /// Opens the platform item <paramref name="plmId"/> silently, read-only when asked: OpenDoc7 with
     /// IDocumentSpecification.PLMObjectSpecification.PLMID (design 1124).
@@ -227,6 +230,8 @@ internal sealed class SolidWorksApplication : ISolidWorksApplication
     }
 
     public object? PlatformAddInObject() => _sw.GetAddInObject(PlatformMembers.AddInClsid);
+
+    public object? AddInObject(string id) => _sw.GetAddInObject(id);
 
     public OpenOutcome OpenByPlmId(string plmId, bool readOnly)
     {

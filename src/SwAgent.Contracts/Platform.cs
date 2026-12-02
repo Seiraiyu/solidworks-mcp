@@ -142,3 +142,22 @@ public sealed class PlatformProbeStep
     [Description("How long it took.")]
     public long Ms { get; set; }
 }
+
+[Operation("diag.platform_routes", typeof(DiagPlatformRoutesResult), Internal = true)]
+[Description("Tries each route to the 3DEXPERIENCE PLM Services add-in's API inside SOLIDWORKS (plan 8.B) and records what each gives: the object, a bind, every capability and the connection. Reads only. Diagnostics only.")]
+public sealed class DiagPlatformRoutesRequest
+{
+    [Description("Also construct TaskPaneInfra.EnoSwInterfaceImpl, as Dassault's Batch Save to 3DEXPERIENCE add-in does. False by default.")]
+    public bool Construct { get; set; }
+}
+
+[Description("What each route gave.")]
+public sealed class DiagPlatformRoutesResult
+{
+    [Required]
+    [Description("Each step in the order it ran.")]
+    public List<PlatformProbeStep> Steps { get; set; } = new List<PlatformProbeStep>();
+
+    [Description("The first route over which every capability could be called; absent when none.")]
+    public string? Bound { get; set; }
+}

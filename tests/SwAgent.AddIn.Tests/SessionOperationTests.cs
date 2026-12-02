@@ -196,6 +196,13 @@ sealed class FakeSolidWorks : ISolidWorksApplication
 
     public object? PlatformAddInObject() => PlatformObject;
 
+    /// <summary>What AddInObject answers by id; the add-in's CLSID answers <see cref="PlatformObject"/> unless listed here.</summary>
+    public System.Collections.Generic.Dictionary<string, object> AddInObjects { get; } =
+        new System.Collections.Generic.Dictionary<string, object>(System.StringComparer.OrdinalIgnoreCase);
+
+    public object? AddInObject(string id) =>
+        AddInObjects.TryGetValue(id, out var o) ? o : id == SwAgent.AddIn.Core.PlatformMembers.AddInClsid ? PlatformObject : null;
+
     /// <summary>The platform items OpenByPlmId can open, by PLM id.</summary>
     public System.Collections.Generic.Dictionary<string, FakeDocument> PlatformItems { get; } =
         new System.Collections.Generic.Dictionary<string, FakeDocument>(System.StringComparer.OrdinalIgnoreCase);
