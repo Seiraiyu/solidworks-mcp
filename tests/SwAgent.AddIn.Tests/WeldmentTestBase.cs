@@ -80,4 +80,22 @@ public abstract class WeldmentTestBase : FeatureTestBase
         plane.Info.Normal = new Vector3(1, 0, 0);
         return plane;
     }
+
+    internal WeldmentResult Cap(WeldmentEndCapRequest request) => Run(new WeldmentEndCapOperation(Services), request);
+
+    /// <summary>
+    /// A planar end face at x = <paramref name="x"/> whose outer loop is a <paramref name="side"/> mm square about the x
+    /// axis (a 40 x 40 tube's end, its corners left square); its reference.
+    /// </summary>
+    internal string EndFace(FakeDocument doc, double x, double side = 40, GeometryType geometry = GeometryType.Plane)
+    {
+        var face = doc.Add(ReferenceKind.Face, new EntityInfo { Geometry = geometry, Normal = new Vector3(1, 0, 0), Feature = "Structural Member1" });
+        double h = side / 2;
+        Point3 Q(double y, double z) => new Point3(x, y, z);
+        doc.Curves[face] = new List<ModelCurve>
+        {
+            ModelCurve.Line(Q(-h, -h), Q(h, -h)), ModelCurve.Line(Q(h, -h), Q(h, h)), ModelCurve.Line(Q(h, h), Q(-h, h)), ModelCurve.Line(Q(-h, h), Q(-h, -h)),
+        };
+        return Services.References.Describe(doc, face).Reference!;
+    }
 }

@@ -619,3 +619,120 @@ public sealed class WeldmentTrimExtendOperation : WeldmentOperation<WeldmentTrim
             : $"nothing but the members and their boundary's members changed");
     }
 }
+
+/// <summary>
+/// weldment.end_cap (design 1135, Weldments): a cap body on each planar end face, checked against the face's outer loop
+/// (inset where that is predictable) × the thickness.
+/// </summary>
+public sealed class WeldmentEndCapOperation : WeldmentOperation<WeldmentEndCapRequest>
+{
+    sealed class Site
+    {
+        public Site(Point3 centre, double? outline, double? predicted)
+        {
+            Centre = centre;
+            Outline = outline;
+            Predicted = predicted;
+        }
+
+        public Point3 Centre { get; }
+
+        /// <summary>The outer loop's area, mm², before inset; null when it is not a closed loop of lines, arcs or a circle.</summary>
+        public double? Outline { get; }
+
+        /// <summary>The cap's area, mm², inset; null when not predictable.</summary>
+        public double? Predicted { get; }
+    }
+
+    List<Site> _sites = new List<Site>();
+    EndCapSpec _spec = new EndCapSpec();
+
+    public WeldmentEndCapOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "end cap";
+
+    protected override string Type => WeldmentFacts.EndCapType;
+
+    protected override string? DocumentOf(WeldmentEndCapRequest request) => request.Document;
+
+    protected override object Make(ISwDocument doc, WeldmentEndCapRequest r, ModelTransaction tx)
+    {
+        if (r.Faces == null || r.Faces.Count == 0) throw FeatureFacts.Invalid("faces", "faces: name at least one end face of a structural member (model.find kind face)");
+        var faces = FeatureFacts.Entities(Services.References, doc, r.Faces, "faces", ReferenceKind.Face);
+        double thickness = FeatureFacts.Length(r.ThicknessMm, "thickness_mm", "an end cap");
+        double inset = r.InsetMm ?? 0;
+        if (double.IsNaN(inset) || inset < 0 || inset > SketchDraft.Reach) throw FeatureFacts.Invalid("inset_mm", $"inset_mm must be at least 0 and at most {SketchDraft.Reach} mm, not {inset}");
+        if (r.ChamferMm != null) FeatureFacts.Length(r.ChamferMm, "chamfer_mm", "a chamfered end cap");
+        _sites = new List<Site>();
+        for (int i = 0; i < faces.Count; i++)
+        {
+            var info = doc.Describe(faces[i]);
+            if (info.Geometry != GeometryType.Plane)
+                throw FeatureFacts.Invalid($"/faces/{i}", $"/faces/{i}: an end cap closes a planar end face, and this face is a {WireNames.ForEnum(info.Geometry)}");
+            var loop = doc.CurvesOf(faces[i]);
+            _sites.Add(new Site(Outline.Centre(loop), Outline.Area(loop), Outline.Inset(loop, inset)));
+        }
+        _spec = new EndCapSpec { ThicknessMm = thickness, InsetMm = inset, ChamferMm = r.ChamferMm };
+        return doc.EndCap(faces, _spec)
+            ?? throw FeatureFacts.NotMade(doc, What, $"on {faces.Count} {(faces.Count == 1 ? "face" : "faces")}", "check that each face is the open end of a structural member and the inset leaves an outline");
+    }
+
+    protected override WeldmentDefinition Asked(WeldmentEndCapRequest r)
+    {
+        var d = new WeldmentDefinition();
+        d.Numbers["thickness_mm"] = _spec.ThicknessMm;
+        d.Numbers["inset_mm"] = _spec.InsetMm;
+        if (_spec.ChamferMm is double c) d.Numbers["chamfer_mm"] = c;
+        return d;
+    }
+
+    /// <summary>One new body per face, matched by the nearest outline centre; each the predicted area × the thickness (chamfered: less, reported); the rest as it was.</summary>
+    protected override void Measure(ISwDocument doc, WeldmentEndCapRequest r, WeldmentResult result)
+    {
+        var made = WeldmentFacts.NewSolids(doc, Before);
+        if (made.Count != _sites.Count)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the {What} {result.Feature.Name} made {made.Count} bodies for {_sites.Count} faces",
+                new JsonObject { ["check"] = "caps", ["expected"] = _sites.Count, ["measured"] = made.Count });
+        }
+        var free = made.ToList();
+        double t = _spec.ThicknessMm;
+        foreach (var site in _sites)
+        {
+            var cap = free.OrderBy(b => SketchCurves.Distance(b.Centroid, site.Centre)).First();
+            free.Remove(cap);
+            if (_spec.ChamferMm is double c)
+            {
+                double? whole = site.Predicted * t;
+                if (!(cap.VolumeMm3 > 0) || (whole != null && cap.VolumeMm3 >= whole.Value))
+                {
+                    throw new SwAgentException(ErrorCode.VerificationFailed,
+                        FormattableString.Invariant($"the chamfered cap {cap.Name} is {cap.VolumeMm3:0.###} mm³, not less than unchamfered {whole:0.###} mm³"),
+                        new JsonObject { ["check"] = "cap_volume", ["body"] = cap.Name, ["measured"] = cap.VolumeMm3 });
+                }
+                result.Checks.Add(FormattableString.Invariant($"{cap.Name} is {cap.VolumeMm3:0.###} mm³, less than unchamfered {whole:0.###} mm³; chamfered {c:0.###} mm, not predicted"));
+            }
+            else if (site.Predicted is double area)
+            {
+                double expected = area * t;
+                string outline = _spec.InsetMm == 0 ? "its face's outline" : FormattableString.Invariant($"its face's outline inset {_spec.InsetMm:0.###} mm");
+                if (Math.Abs(cap.VolumeMm3 - expected) > WeldmentFacts.VolumeTolerance * Math.Max(1, expected))
+                {
+                    throw new SwAgentException(ErrorCode.VerificationFailed,
+                        FormattableString.Invariant($"the cap {cap.Name} is {cap.VolumeMm3:0.######} mm³, not {outline}, {area:0.######} mm², × {t:0.###} mm = {expected:0.######} mm³"),
+                        new JsonObject { ["check"] = "cap_volume", ["body"] = cap.Name, ["expected"] = expected, ["measured"] = cap.VolumeMm3 });
+                }
+                result.Checks.Add(FormattableString.Invariant($"{cap.Name} is {cap.VolumeMm3:0.###} mm³: {outline}, {area:0.###} mm², × {t:0.###} mm, to 1e-6 relative"));
+            }
+            else
+            {
+                result.Checks.Add(FormattableString.Invariant($"{cap.Name} is {cap.VolumeMm3:0.###} mm³; not predicted: its face's outline is not a convex loop of lines and arcs at least the inset in radius"));
+            }
+            result.Bodies.Add(WeldmentFacts.Body(Services.References, doc, cap));
+        }
+        WeldmentFacts.Untouched(doc, result, What, Before, Array.Empty<string>());
+    }
+}
