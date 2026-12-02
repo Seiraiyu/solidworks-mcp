@@ -180,6 +180,30 @@ public class FileImportOperationTests : DocumentTestBase
         Assert.Contains(result.Checks, c => c.Contains("1 solid bodies") && c.Contains("each part once"));
     }
 
+    [Theory]
+    [InlineData("block1.SLDPRT")]
+    [InlineData("BLOCK2")]
+    public void An_open_document_named_like_a_product_is_refused_before_importing(string title)
+    {
+        // 10.B live run, SOLIDWORKS 2027 SP0: the pair's STEP names its part "block", and with block.SLDPRT open SOLIDWORKS
+        // bound both components to that document instead of making the file's part.
+        Sw.Track(FakeDocument.Part(title, PathOf(title.EndsWith(".SLDPRT") ? title : title + ".SLDPRT")));
+        var e = Fails(() => Import(new FileImportRequest { Path = Step("pair.step", solids: 2, occurrences: 2) }));
+        Assert.Equal(ErrorCode.InvalidArgument, e.Code);
+        Assert.Equal("path", e.Error.Details!["field"]);
+        Assert.Contains(title, e.Message);
+        Assert.Contains("close it", e.Message);
+        Assert.Empty(Sw.Imported);
+    }
+
+    [Fact]
+    public void An_open_document_with_another_name_does_not_stop_the_import()
+    {
+        Sw.Track(FakeDocument.Part("blocky.SLDPRT", PathOf("blocky.SLDPRT")));
+        Sw.ImportWith = _ => new OpenOutcome(Imports.Assembly("pair", components: 2), 0, 0);
+        Assert.Equal(2, Import(new FileImportRequest { Path = Step("pair.step", solids: 2, occurrences: 2) }).Components);
+    }
+
     [Fact]
     public void A_shared_part_with_fewer_bodies_than_the_file_still_fails()
     {

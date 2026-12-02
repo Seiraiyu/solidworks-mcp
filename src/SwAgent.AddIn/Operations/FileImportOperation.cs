@@ -38,6 +38,7 @@ public sealed class FileImportOperation : Operation<FileImportRequest, FileImpor
         var format = FormatOf(path, request.Format);
         var expected = Read(path, format);
         var (saveAs, folder) = Destination(request, expected);
+        if (expected.Type == DocumentType.Assembly) RefuseSameNamedParts(path, expected);
         if (_services.SolidWorks.OpenCommand() is string command)
         {
             throw new SwAgentException(ErrorCode.Busy,
@@ -110,6 +111,25 @@ public sealed class FileImportOperation : Operation<FileImportRequest, FileImpor
         if (active.Type != result.Document.Type)
             throw new SwAgentException(ErrorCode.VerificationFailed, $"{active.Title} is {WireNames.ForEnum(active.Type)} now, not {WireNames.ForEnum(result.Document.Type)}");
         foreach (var saved in result.Saved) Saving.Verify(_services.SolidWorks, saved.Path);
+    }
+
+    /// <summary>
+    /// invalid_argument, before anything is imported, when a part open in SOLIDWORKS has the name of one of the file's
+    /// products: SOLIDWORKS then uses that document for the product's components instead of the file's geometry (10.B
+    /// live run, 2027 SP0: the pair's STEP names its part "block", and with block.SLDPRT open both components were it).
+    /// </summary>
+    void RefuseSameNamedParts(string path, Expected expected)
+    {
+        static string Bare(string name) => Path.GetFileNameWithoutExtension(name.Trim());
+        var products = new HashSet<string>(expected.Products.Select(Bare), StringComparer.OrdinalIgnoreCase);
+        var clashes = _services.SolidWorks.Documents().Select(d => d.Info())
+            .Where(d => d.Type == DocumentType.Part && products.Contains(Bare(d.Path ?? d.Title)))
+            .Select(d => d.Path ?? d.Title)
+            .ToList();
+        if (clashes.Count == 0) return;
+        throw new SwAgentException(ErrorCode.InvalidArgument,
+            $"path: {Path.GetFileName(path)} names a part {string.Join(", ", clashes.Select(Bare))}, and {string.Join(", ", clashes)} is open with that name; SOLIDWORKS would use the open document for those components instead of the file's. Save and close it, then import again. Nothing was imported",
+            new JsonObject { ["field"] = "path", ["open_documents"] = clashes.Select(c => (object?)c).ToList() });
     }
 
     static ImportFormat FormatOf(string path, ImportFormat? asked)

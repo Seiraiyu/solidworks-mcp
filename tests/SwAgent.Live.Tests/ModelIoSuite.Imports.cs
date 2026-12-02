@@ -174,11 +174,18 @@ public sealed partial class ModelIoSuite
     }));
 
     [SkippableFact, Step(13)]
-    public Task The_assemblys_STEP_comes_back_as_an_assembly_of_two() => _run.CaseAsync(13, "export.assembly of the pair to STEP, file.import of it: an assembly of 2 components, each with a body, the file's one solid counted once (both components use one part, as the file places one B-rep twice); document.save_as of it refused naming its never-saved parts; closed, discarded, its parts unloaded", () => ClosingImports(async () =>
+    public Task The_assemblys_STEP_comes_back_as_an_assembly_of_two() => _run.CaseAsync(13, "export.assembly of the pair to STEP; file.import of it refused while the suite's block.SLDPRT is open (the file names its part block); with the drawing, pair and block closed, file.import of it: an assembly of 2 components, each with a body, the file's one solid counted once (both components use one part, as the file places one B-rep twice); document.save_as of it refused naming its never-saved parts; closed, discarded, its parts unloaded", () => ClosingImports(async () =>
     {
         await _run.RequireOnlyOwnDocumentsAsync();
         string step = Scratch("pair-export.step");
         await Call<ExportAssemblyRequest, ExportAssemblyResult>(new ExportAssemblyRequest { Document = Assembly, Path = step, Format = ExportFormat.Step, Overwrite = true });
+        // 10.B live run: with block.SLDPRT open, SOLIDWORKS bound both of the file's "block" components to it. file.import now
+        // refuses that before importing; then the suite closes its own documents so the file's part is made.
+        var clash = await Refused(() => Call<FileImportRequest, FileImportResult>(new FileImportRequest { Path = step }));
+        Assert.Equal(ErrorCode.InvalidArgument, clash.Code);
+        Assert.Contains("block", clash.Message);
+        foreach (string own in new[] { Drawing, Assembly, Block })
+            await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = own });
         var result = await Import("import_assembly", new FileImportRequest { Path = step });
         Assert.Equal(DocumentType.Assembly, result.Document.Type);
         Assert.Equal(2, result.File.Occurrences);
@@ -191,7 +198,7 @@ public sealed partial class ModelIoSuite
         Assert.False(File.Exists(Scratch("never.SLDASM")));
         Assert.Null((await _run.AddinStateAsync()).Dialog);
         await Discard(result.Document.Title);
-        return Said(result) + $"; save_as refused: {refused.Message}";
+        return $"with block open: {clash.Message}; then " + Said(result) + $"; save_as refused: {refused.Message}";
     }));
 
     [SkippableFact, Step(14)]
