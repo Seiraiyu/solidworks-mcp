@@ -120,6 +120,79 @@ public class PictureFileTests : IDisposable
         Assert.Equal(0.2, facts.SpanShare, 6);
     }
 
+    /// <summary>A drawing sheet as SOLIDWORKS draws one: white, with one view's outline in thin black lines.</summary>
+    static Bitmap Sheet(int width, int height, Rectangle outline, int line = 2)
+    {
+        var bitmap = Picture(width, height, Color.White, Color.White);
+        using var g = Graphics.FromImage(bitmap);
+        using var pen = new Pen(Color.Black, line) { Alignment = System.Drawing.Drawing2D.PenAlignment.Inset };
+        g.DrawRectangle(pen, outline);
+        return bitmap;
+    }
+
+    [Fact]
+    public void A_sparse_drawing_sheet_passes_with_the_drawing_thresholds_but_not_as_a_model()
+    {
+        // About 0.2% of the pixels and 20% of the width, as the 10.A live run's A3 sheet with one view measured.
+        Bitmap Sparse() => Sheet(1000, 1000, new Rectangle(400, 420, 200, 150));
+        var facts = PictureFile.Check(Written(Sparse(), "drawing"), 1000, 1000, LongAgo, zoomedToFit: true, drawing: true);
+        Assert.InRange(facts.ContentShare, PictureFile.MinDrawingContentShare, PictureFile.MinContentShare);
+        Assert.InRange(facts.SpanShare, PictureFile.MinDrawingSpanShare, PictureFile.MinSpanShare);
+        var model = Assert.Throws<SwAgentException>(() => PictureFile.Check(Written(Sparse(), "model"), 1000, 1000, LongAgo, zoomedToFit: true));
+        Assert.Equal("picture_blank", model.Error.Details!["check"]);
+    }
+
+    [Fact]
+    public void The_drawing_thresholds_are_below_the_models_and_still_refuse_a_blank_sheet_or_a_dot()
+    {
+        Assert.True(PictureFile.MinDrawingContentShare < PictureFile.MinContentShare);
+        Assert.True(PictureFile.MinDrawingSpanShare < PictureFile.MinSpanShare);
+        var blank = Assert.Throws<SwAgentException>(() => PictureFile.Check(Written(Picture(400, 300, Color.White, Color.White), "blank"), 400, 300, LongAgo, zoomedToFit: true, drawing: true));
+        Assert.Equal("picture_blank", blank.Error.Details!["check"]);
+        var dot = Assert.Throws<SwAgentException>(() => PictureFile.Check(Written(Picture(1000, 1000, Color.White, Color.White, new Rectangle(490, 490, 40, 40), Color.Black), "dot"), 1000, 1000, LongAgo, zoomedToFit: true, drawing: true));
+        Assert.Equal("picture_span", dot.Error.Details!["check"]);
+    }
+
+    [Fact]
+    public void A_zoomed_picture_drawn_off_centre_is_moved_to_the_middle_over_its_background()
+    {
+        // SaveBMP pictures the document's whole frame, FeatureManager strip included, so a zoomed model comes out right of centre.
+        Color top = Color.FromArgb(230, 235, 245), bottom = Color.FromArgb(90, 100, 140);
+        string bmp = Path.Combine(_dir, "off.bmp"), png = Path.Combine(_dir, "off.png");
+        using (var picture = Picture(200, 100, top, bottom, new Rectangle(120, 20, 60, 40), Color.Orange)) picture.Save(bmp, ImageFormat.Bmp);
+        var moved = PictureFile.WritePng(bmp, png, centre: true);
+        Assert.Equal((-50, 10), moved);
+        using var back = new Bitmap(png);
+        Assert.Equal(Color.Orange.ToArgb(), back.GetPixel(70, 30).ToArgb());
+        Assert.Equal(Color.Orange.ToArgb(), back.GetPixel(129, 69).ToArgb());
+        using var expected = Picture(200, 100, top, bottom);
+        foreach (var (x, y) in new[] { (150, 25), (179, 59), (69, 50), (100, 29), (100, 70) })
+            Assert.Equal(expected.GetPixel(x, y).ToArgb(), back.GetPixel(x, y).ToArgb());
+        var m = PictureFile.Measure(Pixels(new Bitmap(png)), 200, 100);
+        Assert.Equal(60.0 * 40 / (200 * 100), m.ContentShare, 6);
+    }
+
+    [Fact]
+    public void A_picture_not_zoomed_is_written_as_drawn()
+    {
+        string bmp = Path.Combine(_dir, "user.bmp"), png = Path.Combine(_dir, "user.png");
+        using (var picture = Picture(200, 100, Color.White, Color.White, new Rectangle(120, 20, 60, 40), Color.Red)) picture.Save(bmp, ImageFormat.Bmp);
+        Assert.Equal((0, 0), PictureFile.WritePng(bmp, png));
+        using var back = new Bitmap(png);
+        Assert.Equal(Color.Red.ToArgb(), back.GetPixel(120, 20).ToArgb());
+    }
+
+    [Fact]
+    public void Content_cut_by_an_edge_is_not_moved_along_that_edge_and_a_blank_picture_not_at_all()
+    {
+        var (pixels, dx, dy) = PictureFile.Centre(Pixels(Picture(200, 100, Color.White, Color.White, new Rectangle(150, 10, 50, 40), Color.Red)), 200, 100);
+        Assert.Equal((0, 20), (dx, dy));
+        Assert.Equal(Color.Red.ToArgb(), pixels[35 * 200 + 199]);
+        Assert.Equal(Color.White.ToArgb(), pixels[25 * 200 + 199]);
+        var blank = PictureFile.Centre(Pixels(Picture(50, 50, Color.White, Color.White)), 50, 50);
+        Assert.Equal((0, 0), (blank.Dx, blank.Dy));
+    }
+
     [Fact]
     public void A_picture_of_another_size_fails()
     {

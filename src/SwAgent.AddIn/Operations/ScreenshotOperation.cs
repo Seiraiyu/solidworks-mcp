@@ -119,6 +119,7 @@ public sealed class DocumentScreenshotOperation : Operation<DocumentScreenshotRe
         var restored = new List<string>();
         var checks = new List<string>();
         int selected = 0;
+        (int Dx, int Dy) moved = (0, 0);
         ImageDisplay? display = drawing ? null : current && request.Display == null ? DisplayOf(mode) : request.Display ?? ImageDisplay.ShadedWithEdges;
         string bitmap = Path.Combine(Path.GetTempPath(), "swmcp-screenshot-" + Guid.NewGuid().ToString("N") + ".bmp");
         var started = DateTime.UtcNow;
@@ -146,7 +147,7 @@ public sealed class DocumentScreenshotOperation : Operation<DocumentScreenshotRe
                     $"SOLIDWORKS did not draw {before.Title} to a picture (SaveBMP answered {saved.ToString().ToLowerInvariant()}{(File.Exists(bitmap) ? "" : " and wrote nothing")})",
                     new JsonObject { ["path"] = path, ["method"] = "SaveBMP", ["answered"] = saved });
             }
-            PictureFile.WritePng(bitmap, path);
+            moved = PictureFile.WritePng(bitmap, path, centre: zoom);
         }
         finally
         {
@@ -159,8 +160,9 @@ public sealed class DocumentScreenshotOperation : Operation<DocumentScreenshotRe
                 $"only {selected} of the {targets.Count} entities in highlight were selected when the picture was taken; the picture is at {path}",
                 new JsonObject { ["check"] = "highlight", ["expected"] = targets.Count, ["measured"] = selected, ["path"] = path });
         }
-        var facts = PictureFile.Check(path, width, height, started, zoom);
+        var facts = PictureFile.Check(path, width, height, started, zoom, drawing);
         checks.AddRange(facts.Checks);
+        if (moved != (0, 0)) checks.Add($"re-centred: {Offset(moved)}, moved to the middle (SaveBMP pictures the whole window frame, the FeatureManager strip included)");
         if (targets.Count > 0) checks.Add($"{selected} {(selected == 1 ? "entity" : "entities")} of highlight selected when the picture was taken");
         checks.AddRange(Proven(doc, previousInfo, switched, camera, mode, sheets, shown, targets.Count > 0 ? selection.Count : (int?)null, path));
         var after = doc.Info();
@@ -215,6 +217,15 @@ public sealed class DocumentScreenshotOperation : Operation<DocumentScreenshotRe
         string folder = _services.ScreenshotsFolder;
         Directory.CreateDirectory(folder);
         return folder;
+    }
+
+    /// <summary>Where SOLIDWORKS drew the view, from how far it was moved back: "SOLIDWORKS drew the view 150 px right of the middle and 10 px above it".</summary>
+    static string Offset((int Dx, int Dy) moved)
+    {
+        var parts = new List<string>();
+        if (moved.Dx != 0) parts.Add($"{Math.Abs(moved.Dx)} px {(moved.Dx < 0 ? "right of" : "left of")} the middle");
+        if (moved.Dy != 0) parts.Add($"{Math.Abs(moved.Dy)} px {(moved.Dy < 0 ? "below" : "above")} {(parts.Count > 0 ? "it" : "the middle")}");
+        return "SOLIDWORKS drew the view " + string.Join(" and ", parts);
     }
 
     static int Pixels(int? value, int fallback, string field)

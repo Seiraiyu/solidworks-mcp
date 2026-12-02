@@ -88,6 +88,46 @@ public class ScreenshotOperationTests : DrawingTestBase
         Assert.False(result.ZoomedToFit);
     }
 
+    static Color At(string png, int x, int y)
+    {
+        using var back = new Bitmap(png);
+        return back.GetPixel(x, y);
+    }
+
+    [Fact]
+    public void A_zoomed_picture_SOLIDWORKS_draws_off_centre_is_re_centred_and_says_so()
+    {
+        _part.OffsetRight = 150;
+        var result = Shoot(new DocumentScreenshotRequest { WidthPx = 800, HeightPx = 600 });
+        Assert.Equal(Color.FromArgb(70, 110, 160).ToArgb(), At(result.Path, 400, 300).ToArgb());
+        Assert.Equal(Color.FromArgb(70, 110, 160).ToArgb(), At(result.Path, 201, 300).ToArgb());
+        Assert.NotEqual(Color.FromArgb(70, 110, 160).ToArgb(), At(result.Path, 650, 300).ToArgb());
+        Assert.Contains(result.Checks, c => c.StartsWith("re-centred: SOLIDWORKS drew the view 150 px right of the middle"));
+        Assert.Equal(0.25, result.ContentShare, 2);
+    }
+
+    [Fact]
+    public void A_picture_of_the_current_view_is_not_re_centred()
+    {
+        _part.OffsetRight = 150;
+        var result = Shoot(new DocumentScreenshotRequest { Orientation = "current", WidthPx = 800, HeightPx = 600 });
+        Assert.Equal(Color.FromArgb(70, 110, 160).ToArgb(), At(result.Path, 650, 300).ToArgb());
+        Assert.DoesNotContain(result.Checks, c => c.StartsWith("re-centred"));
+    }
+
+    [Fact]
+    public void A_sheets_thin_line_art_passes_as_a_drawing_and_would_be_blank_as_a_model()
+    {
+        Sw.CurrentDoc = Doc;
+        Doc.Content = FakePictureContent.LineArt;
+        var result = Shoot(new DocumentScreenshotRequest { Document = "block.SLDDRW" });
+        Assert.InRange(result.ContentShare, 0.0009, 0.005);
+        Assert.Contains(result.Checks, c => c.StartsWith("not blank"));
+        _part.Content = FakePictureContent.LineArt;
+        var e = Assert.Throws<SwAgentException>(() => Shoot(new DocumentScreenshotRequest { Document = "block.SLDPRT" }));
+        Assert.Equal("picture_blank", e.Error.Details!["check"]);
+    }
+
     [Fact]
     public void A_drawing_shows_the_sheet_asked_zoomed_and_the_shown_sheet_comes_back()
     {

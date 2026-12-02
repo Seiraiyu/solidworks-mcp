@@ -41,22 +41,105 @@ public static class PictureFile
     public const int ChannelTolerance = 24;
 
     /// <summary>
-    /// The least share of pixels that must differ from the background. Set below the smallest share the 10.A live run
-    /// measured on the block, the assembly and a drawing sheet, so a blank or uniform picture fails and none of those does.
+    /// The least share of a part's or an assembly's pixels that must differ from the background, so a blank or uniform
+    /// picture fails. 10.A live run on SOLIDWORKS 2027 SP0: smallest 0.0150 (the block, front, wireframe, 400 x 300); half
+    /// of it is above this starting value, which is kept.
     /// </summary>
     public const double MinContentShare = 0.005;
 
-    /// <summary>Zoomed to fit, the least share of the width or height the differing pixels must span (10.A live run, as above).</summary>
+    /// <summary>
+    /// Zoomed to fit, the least share of the width or height a part's or an assembly's differing pixels must span. 10.A live
+    /// run: smallest 0.718 (the block, front); half of it is above this starting value, which is kept.
+    /// </summary>
     public const double MinSpanShare = 0.25;
+
+    /// <summary>
+    /// The same for a drawing sheet, whose views are thin lines on white. 10.A live run on SOLIDWORKS 2027 SP0: smallest
+    /// 0.001835 (an A3 sheet without a sheet format holding one 120 x 80 mm view), half of it.
+    /// </summary>
+    public const double MinDrawingContentShare = 0.000917;
+
+    /// <summary>Zoomed to fit, the span a drawing sheet's lines must have. 10.A live run: smallest 0.238 (that sheet), half of it.</summary>
+    public const double MinDrawingSpanShare = 0.119;
 
     static readonly byte[] PngSignature = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
 
-    /// <summary>Writes the bitmap at <paramref name="bmpPath"/> as a PNG at <paramref name="pngPath"/>, replacing it.</summary>
-    public static void WritePng(string bmpPath, string pngPath)
+    /// <summary>
+    /// Writes the bitmap at <paramref name="bmpPath"/> as a PNG at <paramref name="pngPath"/>, replacing it. With
+    /// <paramref name="centre"/> (a zoomed picture) what is not background is first moved to the middle (see Centre).
+    /// Returns how far it was moved, in pixels right and down.
+    /// </summary>
+    public static (int Dx, int Dy) WritePng(string bmpPath, string pngPath, bool centre = false)
     {
         using var stream = new MemoryStream(File.ReadAllBytes(bmpPath));
         using var bitmap = new Bitmap(stream);
-        bitmap.Save(pngPath, ImageFormat.Png);
+        if (!centre)
+        {
+            bitmap.Save(pngPath, ImageFormat.Png);
+            return (0, 0);
+        }
+        int width = bitmap.Width, height = bitmap.Height;
+        var (pixels, dx, dy) = Centre(Pixels(bitmap), width, height);
+        using var moved = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+        var data = moved.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+        try
+        {
+            for (int y = 0; y < height; y++) Marshal.Copy(pixels, y * width, data.Scan0 + y * data.Stride, width);
+        }
+        finally
+        {
+            moved.UnlockBits(data);
+        }
+        moved.Save(pngPath, ImageFormat.Png);
+        return (dx, dy);
+    }
+
+    /// <summary>
+    /// Moves the box holding every pixel that is not background (as Measure reads it) to the middle of the picture, and
+    /// fills what it leaves with each row's background. SaveBMP pictures the document window's whole frame, the strip
+    /// behind the FeatureManager pane included, while zoom to fit centres the model in the graphics area beside that pane,
+    /// so a zoomed model comes out off the middle. Along an axis where the box touches an edge (cut off there) nothing is
+    /// moved, nor is a blank picture.
+    /// </summary>
+    public static (int[] Pixels, int Dx, int Dy) Centre(int[] argb, int width, int height)
+    {
+        if (width <= 0 || height <= 0 || argb.Length < width * height) throw new ArgumentException("the pixels do not fill the size given");
+        var backgrounds = new int[height];
+        int top = argb[0], bottom = argb[(height - 1) * width];
+        int minX = width, minY = height, maxX = -1, maxY = -1;
+        for (int y = 0; y < height; y++)
+        {
+            backgrounds[y] = RowBackground(argb[y * width], top, bottom, y, height);
+            for (int x = 0; x < width; x++)
+            {
+                if (Near(argb[y * width + x], backgrounds[y])) continue;
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+        }
+        if (maxX < 0) return (argb, 0, 0);
+        int dx = minX == 0 || maxX == width - 1 ? 0 : (width - (minX + maxX + 1)) / 2;
+        int dy = minY == 0 || maxY == height - 1 ? 0 : (height - (minY + maxY + 1)) / 2;
+        if (dx == 0 && dy == 0) return (argb, 0, 0);
+        var moved = new int[width * height];
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++) moved[y * width + x] = backgrounds[y];
+        }
+        for (int y = minY; y <= maxY; y++)
+        {
+            Array.Copy(argb, y * width + minX, moved, (y + dy) * width + minX + dx, maxX - minX + 1);
+        }
+        return (moved, dx, dy);
+    }
+
+    /// <summary>A row's background: its left-edge pixel when that is near the colour between the top-left and bottom-left corners, else that colour.</summary>
+    static int RowBackground(int edge, int top, int bottom, int y, int height)
+    {
+        int expected = Between(top, bottom, height == 1 ? 0 : (double)y / (height - 1));
+        return Near(edge, expected) ? edge : expected;
     }
 
     /// <summary>
@@ -64,7 +147,7 @@ public static class PictureFile
     /// asked size, and not blank (and, when <paramref name="zoomedToFit"/>, spanning enough of the picture). Anything else
     /// is verification_failed naming the check.
     /// </summary>
-    public static PictureFacts Check(string path, int width, int height, DateTime startedUtc, bool zoomedToFit)
+    public static PictureFacts Check(string path, int width, int height, DateTime startedUtc, bool zoomedToFit, bool drawing = false)
     {
         var written = ExportFileCheck.Written(path, startedUtc);
         var facts = new PictureFacts { Bytes = written.Bytes };
@@ -89,11 +172,12 @@ public static class PictureFile
         facts.ContentShare = m.ContentShare;
         facts.SpanShare = m.SpanShare;
         string found = $"{Percent(m.ContentShare, 1)} of its pixels differ from the background {m.Background}, spanning {Percent(m.SpanShare, 0)} of the picture";
-        if (m.ContentShare < MinContentShare)
-            throw ExportFileCheck.Failed("picture_blank", path, $"at least {Percent(MinContentShare, 1)} of the pixels not background", Percent(m.ContentShare, 2),
+        double minContent = drawing ? MinDrawingContentShare : MinContentShare, minSpan = drawing ? MinDrawingSpanShare : MinSpanShare;
+        if (m.ContentShare < minContent)
+            throw ExportFileCheck.Failed("picture_blank", path, $"at least {Percent(minContent, 2)} of the pixels not background", Percent(m.ContentShare, 2),
                 $"{path} is blank: {found}. SOLIDWORKS drew nothing there (a window it could not draw into, or a document with nothing shown); the file is left for you to look at");
-        if (zoomedToFit && m.SpanShare < MinSpanShare)
-            throw ExportFileCheck.Failed("picture_span", path, $"at least {Percent(MinSpanShare, 0)} of the width or height", Percent(m.SpanShare, 1),
+        if (zoomedToFit && m.SpanShare < minSpan)
+            throw ExportFileCheck.Failed("picture_span", path, $"at least {Percent(minSpan, 1)} of the width or height", Percent(m.SpanShare, 1),
                 $"{path} is nearly blank although zoomed to fit: {found}; the file is left for you to look at");
         facts.Checks.Add($"not blank: {found}");
         return facts;
@@ -107,9 +191,7 @@ public static class PictureFile
         int count = 0, minX = width, minY = height, maxX = -1, maxY = -1;
         for (int y = 0; y < height; y++)
         {
-            int expected = Between(top, bottom, height == 1 ? 0 : (double)y / (height - 1));
-            int edge = argb[y * width];
-            int background = Near(edge, expected) ? edge : expected;
+            int background = RowBackground(argb[y * width], top, bottom, y, height);
             for (int x = 0; x < width; x++)
             {
                 if (Near(argb[y * width + x], background)) continue;
