@@ -17,6 +17,14 @@ public static class SurfaceFacts
     public const string LoftType = "BlendRefSurface";
     public const string PlanarType = "PlanarSurface";
 
+    // Plan 11.E's surface edits, as SOLIDWORKS has named them; plan 11.E's diagnostic pass (Task 9) reads them on 2027
+    // and Task 10 corrects any that differ.
+    public const string OffsetType = "OffsetRefSurface";
+    public const string KnitType = "SewRefSurface";
+    public const string TrimType = "TrimRefSurface";
+    public const string FillType = "FillRefSurface";
+    public const string ThickenType = "Thicken";
+
     /// <summary>
     /// A surface's area to the one its profile gives, relative (design 1135). Task 9 could not measure SOLIDWORKS against
     /// it: the body area it read was the boundary's length (fixed: a surface body's area is now its faces'). The live
@@ -98,10 +106,24 @@ public static class SurfaceFacts
         : references.Resolve(doc, text, field, ReferenceKind.Face, ReferenceKind.Plane).Entity;
 }
 
+/// <summary>What a surface feature leaves (plan 11.E), which decides what SurfaceOperation checks before the operation's own Measure.</summary>
+public enum SurfaceOutcome
+{
+    /// <summary>At least one new surface body (a name not there before), the solid bodies as they were: 11.D's surfaces, the offset, an unmerged fill.</summary>
+    NewSurface,
+
+    /// <summary>Surface bodies changed or replaced under names SOLIDWORKS picks (knit, trim, a merged fill): Measure finds them; the solid bodies as they were.</summary>
+    Changed,
+
+    /// <summary>Solid bodies made or grown (thicken, a knit that forms a solid): Measure checks them, and the solids may change.</summary>
+    Solid,
+}
+
 /// <summary>
 /// A surface feature (design 1135, Surfaces; plan 11.D). Make checks the request and makes the feature, recording the
-/// numbers it will check; Check reads back that the feature has its type, made at least one new surface body with area
-/// and faces, passes the operation's own Measure, and left the solid bodies and their volume as they were. A failure
+/// numbers it will check; Check reads back that the feature has its type, made what its <see cref="Outcome"/> says (at
+/// least one new surface body with area, by default), has faces, passes the operation's own Measure, and, unless it
+/// makes solids, left the solid bodies and their volume as they were. A failure
 /// deletes the feature (never its sketches): ModelChangeOperation rolls the transaction back.
 /// </summary>
 public abstract class SurfaceOperation<TRequest> : ModelChangeOperation<TRequest, FeatureResult>
@@ -126,6 +148,9 @@ public abstract class SurfaceOperation<TRequest> : ModelChangeOperation<TRequest
     /// <summary>The operation's own checks of the surface bodies it made.</summary>
     protected abstract void Measure(ISwDocument doc, TRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made);
 
+    /// <summary>What the feature leaves; a new surface body unless the operation says otherwise.</summary>
+    protected virtual SurfaceOutcome Outcome(TRequest request) => SurfaceOutcome.NewSurface;
+
     protected sealed override FeatureResult Change(ISwDocument doc, TRequest request, ModelTransaction tx, IOperationContext context)
     {
         _before = SurfaceFacts.SurfaceNames(doc);
@@ -135,9 +160,11 @@ public abstract class SurfaceOperation<TRequest> : ModelChangeOperation<TRequest
     protected sealed override void Check(ISwDocument doc, TRequest request, FeatureResult result)
     {
         FeatureFacts.ExpectType(doc, result, Type, What);
-        var made = SurfaceFacts.NewSurfaces(doc, result, What, _before);
+        var outcome = Outcome(request);
+        var made = outcome == SurfaceOutcome.NewSurface ? SurfaceFacts.NewSurfaces(doc, result, What, _before) : new List<BodyFacts>();
         FeatureFacts.MadeFaces(result, What);
         Measure(doc, request, result, made);
+        if (outcome == SurfaceOutcome.Solid) return;
         int solids = doc.SolidBodyCount();
         if (solids != BodiesBefore)
         {

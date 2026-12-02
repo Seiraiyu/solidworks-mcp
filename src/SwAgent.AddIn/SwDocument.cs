@@ -385,6 +385,21 @@ public interface ISwDocument
     /// <summary>The edges of a body (a <see cref="BodyFacts.Body"/>) that bound only one of its faces: a surface's boundary. <see cref="CurvesOf"/> and <see cref="DistanceMm"/> measure each.</summary>
     System.Collections.Generic.IReadOnlyList<object> OpenEdges(object body);
 
+    /// <summary>An offset surface of faces (design 1135, Surfaces; plan 11.E), a copy at distance 0; the new feature, or null when SOLIDWORKS made none.</summary>
+    object? SurfaceOffset(System.Collections.Generic.IReadOnlyList<object> faces, double distanceMm, bool reverse);
+
+    /// <summary>A knit of surface bodies (each a <see cref="BodyFacts.Body"/>), into a solid when asked; the new feature, or null when SOLIDWORKS made none.</summary>
+    object? SurfaceKnit(System.Collections.Generic.IReadOnlyList<object> bodies, SurfaceKnitSpec spec);
+
+    /// <summary>A standard trim of surface bodies by a plane, sketch, face or surface body, keeping the piece at each point (mm in the part); the new feature, or null when SOLIDWORKS made none.</summary>
+    object? SurfaceTrim(System.Collections.Generic.IReadOnlyList<object> bodies, object tool, System.Collections.Generic.IReadOnlyList<Point3> keep);
+
+    /// <summary>A filled surface in the closed loop of <paramref name="edges"/>; the new feature, or null when SOLIDWORKS made none.</summary>
+    object? SurfaceFill(System.Collections.Generic.IReadOnlyList<object> edges, SurfaceFillSpec spec);
+
+    /// <summary>A thicken of a surface body (a <see cref="BodyFacts.Body"/>) into solid; the new feature, or null when SOLIDWORKS made none.</summary>
+    object? SurfaceThicken(object body, SurfaceThickenSpec spec);
+
     /// <summary>
     /// Every equation and global variable in the equation manager's order (IEquationMgr), each read in the active
     /// configuration, with the document's length unit, the equation manager's angle unit, and the external file the
