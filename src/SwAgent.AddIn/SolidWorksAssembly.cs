@@ -421,39 +421,25 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
         return made;
     }
 
-    /// <summary>
-    /// The selections tried for each kind, in order: one mark per group, and whether the groups are selected in reverse.
-    /// The help that would say which AddMate5 wants could not be read when 12.A was planned, and an attempt SOLIDWORKS
-    /// refuses makes nothing, so trying is safe; 12.A's live run records the recipe that worked and pins it here.
-    /// </summary>
-    static readonly Dictionary<MateKind, (int[] Marks, bool Reversed)[]> AdvancedRecipes = new Dictionary<MateKind, (int[], bool)[]>
-    {
-        // Pinned by 12.A's live run (SOLIDWORKS 2027 SP0, 2026-12-02): symmetric took marks 1/2 and profile centre marks 0
-        // at the first attempt. Width mates are not made: SOLIDWORKS refused AddMate5 for every selection and alignment
-        // tried, on two walls and on one slotted part (README, Known gaps).
-        [MateKind.Symmetric] = new[] { (new[] { 1, 2 }, false) },
-        [MateKind.ProfileCenter] = new[] { (new[] { 0 }, false) },
-    };
-
     public object? AddAdvancedMate(AdvancedMateSpec spec, out string? error, out string recipe)
     {
         error = null;
         var tried = new List<string>();
         var align = spec.Alignment ?? MateAlignment.Closest;
-        foreach (var (marks, reversed) in AdvancedRecipes[spec.Kind])
+        foreach (var r in MateRecipes.For(spec.Kind))
         {
-            string how = $"marks {string.Join("/", marks)}{(reversed ? ", groups reversed" : "")}";
+            string how = r.Say();
             int before = Mates().Count, status = (int)swAddMateError_e.swAddMateError_ErrorUknown;
             _doc.ClearSelection2(true);
             try
             {
                 var order = Enumerable.Range(0, spec.Groups.Count).ToList();
-                if (reversed) order.Reverse();
+                if (r.Reversed) order.Reverse();
                 foreach (int g in order)
                 {
                     foreach (var entity in spec.Groups[g])
                     {
-                        if (!SelectWithMark(entity, marks[Math.Min(g, marks.Length - 1)]))
+                        if (!SelectWithMark(entity, r.MarkOf(g)))
                             throw new SwAgentException(ErrorCode.ApiError, $"SOLIDWORKS would not select a {entity.GetType().Name} for the {WireNames.ForEnum(spec.Kind)} mate");
                     }
                 }
