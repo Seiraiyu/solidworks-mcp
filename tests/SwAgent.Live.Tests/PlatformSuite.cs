@@ -86,10 +86,10 @@ public sealed class PlatformSuiteRun : LiveRun
 }
 
 /// <summary>
-/// The platform live suite (design 1124, plan 8.A): SOLIDWORKS' 3DEXPERIENCE state, a local part with no platform
-/// identity, diag.platform_probe on the owner's fixture, and the guards on the platform part it opened. Never writes to
-/// the platform. The report holds only shapes and redacted text; the probe's raw result stays in the run's directory as
-/// platform-probe.raw.json and is never attached anywhere. Skipped unless SWMCP_LIVE=1.
+/// The platform live suite (design 1124, plans 8.A to 8.C): SOLIDWORKS' 3DEXPERIENCE state, a local part with no platform
+/// identity, diag.platform_probe on the owner's fixture, the guards on the platform part it opened, export, and
+/// document.open by PLM id. Never writes to the platform. The report holds only shapes and redacted text; the probe's raw
+/// result stays in the run's directory as platform-probe.raw.json and is never attached anywhere. Skipped unless SWMCP_LIVE=1.
 /// </summary>
 [TestCaseOrderer(StepOrderer.TypeName, StepOrderer.AssemblyName)]
 public sealed class PlatformSuite : IClassFixture<PlatformSuiteRun>
@@ -133,7 +133,7 @@ public sealed class PlatformSuite : IClassFixture<PlatformSuiteRun>
     public Task SOLIDWORKS_is_ready_with_the_fixture_named() => _run.CaseAsync(1, "SOLIDWORKS ready, diagnostics on, the fixture file there", async () =>
     {
         var fixture = PlatformFixture.Read()
-            ?? throw _run.Stop($"no fixture file at {PlatformFixture.FilePath}; it names the swmcp-suite fixture's ids (plan 8.A, Task 14)");
+            ?? throw _run.Stop($"no fixture file at {PlatformFixture.FilePath}; it names the swmcp-suites fixture's ids (plan 8.A, Task 14)");
         if (fixture.Part.Length == 0) throw _run.Stop($"{PlatformFixture.FilePath} names no part");
         _run.Fixture = fixture;
         await _run.PrepareSolidWorksAsync();
@@ -372,6 +372,60 @@ public sealed class PlatformSuite : IClassFixture<PlatformSuiteRun>
         {
             await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = asm, Discard = true, UsersDocument = true });
             await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = part, Discard = true, UsersDocument = true });
+        }
+    });
+
+    [SkippableFact, Step(13)]
+    public Task A_platform_item_opens_read_only_by_its_PLM_id() => _run.CaseAsync(13, "document.open by plm_id: read-only, opened again is already_open, save refused", async () =>
+    {
+        var fixture = _run.Fixture ?? throw _run.Stop("case 1 read no fixture");
+        await _run.RequireOnlyOwnDocumentsAsync();
+        var opened = await Call<DocumentOpenRequest, DocumentOpenResult>(new DocumentOpenRequest { PlmId = fixture.Part });
+        string doc = opened.Document.Path ?? throw new InvalidOperationException("the platform part opened with no path");
+        _run.Guard.Created(doc);
+        try
+        {
+            Assert.True(opened.ReadOnly);
+            Assert.False(opened.AlreadyOpen);
+            Assert.Equal(fixture.Part, opened.Document.Platform?.PlmId);
+            var again = await Call<DocumentOpenRequest, DocumentOpenResult>(new DocumentOpenRequest { PlmId = fixture.Part });
+            Assert.True(again.AlreadyOpen);
+            var save = await Refused(() => Call<DocumentSaveRequest, DocumentSaveResult>(new DocumentSaveRequest { Document = doc }));
+            Assert.Equal(ErrorCode.PlatformDocument, save.Code);
+            var writable = await Refused(() => Call<DocumentOpenRequest, DocumentOpenResult>(new DocumentOpenRequest { PlmId = fixture.Part, ReadOnly = false }));
+            Assert.Equal(ErrorCode.InvalidArgument, writable.Code);
+            return $"read-only {opened.ReadOnly}; model type {WireNames.ForEnum(opened.Document.Platform!.ModelType)}; warnings {opened.Warnings.Count}; missing {opened.Missing.Count}; " +
+                   "opened again: already_open; document.save: platform_document; read_only false: invalid_argument";
+        }
+        finally
+        {
+            await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = doc, Discard = true });
+        }
+    });
+
+    [SkippableFact, Step(14)]
+    public Task A_platform_assembly_opens_by_its_PLM_id_resolved() => _run.CaseAsync(14, "document.open by plm_id of the fixture assembly: resolved, nothing missing", async () =>
+    {
+        var fixture = _run.Fixture ?? throw _run.Stop("case 1 read no fixture");
+        Skip.If(fixture.Assembly == null, "the fixture names no assembly");
+        await _run.RequireOnlyOwnDocumentsAsync();
+        var opened = await Call<DocumentOpenRequest, DocumentOpenResult>(new DocumentOpenRequest { PlmId = fixture.Assembly });
+        string doc = opened.Document.Path ?? throw new InvalidOperationException("the platform assembly opened with no path");
+        _run.Guard.Created(doc);
+        try
+        {
+            var components = await Call<AssemblyComponentsRequest, AssemblyComponentsResult>(new AssemblyComponentsRequest { Document = doc, Recursive = true });
+            string states = string.Join(", ", components.Components.GroupBy(c => c.State).Select(g => $"{WireNames.ForEnum(g.Key)} {g.Count()}"));
+            string evidence = $"read-only {opened.ReadOnly}; {components.Components.Count} component(s): {states}; missing {opened.Missing.Count}; substituted {opened.Substituted.Count}";
+            Assert.True(opened.ReadOnly, evidence);
+            Assert.Equal(DocumentType.Assembly, opened.Document.Type);
+            Assert.Empty(opened.Missing);
+            Assert.True(components.Components.All(c => c.State == ComponentState.Resolved), evidence);
+            return evidence;
+        }
+        finally
+        {
+            await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = doc, Discard = true });
         }
     });
 
