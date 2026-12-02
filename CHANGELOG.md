@@ -21,6 +21,14 @@ tools and their parameters.
   the mass it gives, and rolled back on failure. An assembly is refused with its part files.
 - The add-in and swmcp speak protocol 20.
 
+### Screenshots
+
+- `sw_document_screenshot`: SOLIDWORKS' own picture of a part, an assembly or a drawing sheet, as a PNG returned to
+  the agent as an image and kept on disk, checked not to be blank. The view, display style, sheet, selection and
+  active document are put back afterwards and read back to prove it; nothing is saved. A drawing sheet keeps its
+  layout; only a model is re-centred.
+- The add-in and swmcp speak protocol 21.
+
 ## 0.5.0 (2026-11-28)
 
 The SOLIDWORKS 2027 release: solidworks-mcp now runs on SOLIDWORKS 2027, on any service pack, and no longer on

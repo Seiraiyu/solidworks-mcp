@@ -50,6 +50,15 @@ sealed class McpSession : IAsyncDisposable
     /// <summary>Calls a tool; whether it answered an error result, and its JSON body.</summary>
     public async Task<(bool IsError, JsonObject Body)> CallAsync(string tool, JsonObject arguments)
     {
+        var (isError, body, blocks) = await CallWithBlocksAsync(tool, arguments).ConfigureAwait(false);
+        if (blocks.Count != 1)
+            throw new InvalidOperationException($"{tool} answered {blocks.Count} content blocks, not one text block");
+        return (isError, body);
+    }
+
+    /// <summary>Calls a tool; whether it answered an error result, its JSON body (the first block), and every content block it answered.</summary>
+    public async Task<(bool IsError, JsonObject Body, IList<ContentBlock> Blocks)> CallWithBlocksAsync(string tool, JsonObject arguments)
+    {
         // The SDK serializes arguments with System.Text.Json, which would write our JsonObject as a list of pairs.
         var args = new Dictionary<string, object?>();
         foreach (var kv in arguments)
@@ -58,9 +67,9 @@ sealed class McpSession : IAsyncDisposable
             args[kv.Key] = document.RootElement.Clone();
         }
         var result = await _client.CallToolAsync(tool, args).ConfigureAwait(false);
-        if (result.Content.Count != 1 || result.Content[0] is not TextContentBlock block)
-            throw new InvalidOperationException($"{tool} answered {result.Content.Count} content blocks, not one text block");
-        return (result.IsError == true, (JsonObject)Json.Parse(block.Text)!);
+        if (result.Content.Count == 0 || result.Content[0] is not TextContentBlock block)
+            throw new InvalidOperationException($"{tool} answered {result.Content.Count} content blocks, the first not a text block");
+        return (result.IsError == true, (JsonObject)Json.Parse(block.Text)!, result.Content);
     }
 
     public async ValueTask DisposeAsync()

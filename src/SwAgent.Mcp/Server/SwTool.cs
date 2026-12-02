@@ -70,7 +70,9 @@ public abstract class SwTool : McpServerTool
             if (_log.IsEnabled(LogLevel.Debug)) _log.LogDebug("{Tool} params {Params}", _tool.Name, Json.Write(parameters));
             var deadline = TakeDeadline(parameters);
             object? result = await RunAsync(parameters, deadline, cancellationToken).ConfigureAwait(false);
-            return Result(Json.Write(result, indented: true), isError: false);
+            var answer = Result(Json.Write(result, indented: true), isError: false);
+            foreach (var block in Attachments(parameters, result)) answer.Content.Add(block);
+            return answer;
         }
         catch (SwAgentException e)
         {
@@ -93,6 +95,9 @@ public abstract class SwTool : McpServerTool
             _log.LogInformation("{Tool}{Label}: {Outcome} in {DurationMs} ms", _tool.Name, _label.Length == 0 ? "" : " " + _label, outcome, watch.ElapsedMilliseconds);
         }
     }
+
+    /// <summary>What the result carries besides its JSON text (an image document.screenshot wrote); nothing by default.</summary>
+    protected virtual IEnumerable<ContentBlock> Attachments(JsonObject parameters, object? result) => Array.Empty<ContentBlock>();
 
     /// <summary>Removes deadline_ms from the arguments; invalid_argument unless it is a whole number of milliseconds in range.</summary>
     static TimeSpan? TakeDeadline(JsonObject parameters)
