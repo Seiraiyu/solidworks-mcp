@@ -18,6 +18,12 @@ public enum SketchItemKind
     Slot,
     Spline,
     Point,
+    Line3,
+    CenterLine3,
+    Spline3,
+    Point3,
+    Convert,
+    Offset,
 }
 
 /// <summary>One entity to draw: its id, kind, the request's item for it, and its JSON pointer.</summary>
@@ -38,6 +44,9 @@ public sealed class DraftEntity
     public object Item { get; }
 
     public string Field { get; }
+
+    /// <summary>What a convert or offset takes: references, or (an offset only) ids drawn earlier in the request. Empty for a shape.</summary>
+    public IReadOnlyList<DraftTarget> Sources { get; set; } = new List<DraftTarget>();
 }
 
 /// <summary>What a relation or dimension names: an id and an optional part (start, end, center, bottom, side2 …), the origin, or a reference.</summary>
@@ -65,6 +74,7 @@ public sealed class DraftTarget
         IsOrigin
         || Part == "start" || Part == "end" || Part == "center"
         || (Id != null && Part == null && kindOf(Id) == SketchItemKind.Point)
+        || (Id != null && Part == null && kindOf(Id) == SketchItemKind.Point3)
         || (IsReference && (References.KindOf(Text) == ReferenceKind.Vertex || References.KindOf(Text) == ReferenceKind.SketchPoint));
 }
 
@@ -127,6 +137,18 @@ public sealed class SketchDraft
     const double Tiny = 1e-6;
     static readonly Regex IdPattern = new Regex("^[A-Za-z][A-Za-z0-9_]{0,31}$", RegexOptions.CultureInvariant);
     static readonly string[] RectangleSides = { "bottom", "right", "top", "left" };
+    static readonly Regex SegmentIndex = new Regex("^[1-9][0-9]{0,2}$", RegexOptions.CultureInvariant);
+
+    /// <summary>The relations that hold in a 3D sketch (design 1135, 3D sketches).</summary>
+    static readonly SketchRelationType[] In3d =
+    {
+        SketchRelationType.Coincident, SketchRelationType.Tangent, SketchRelationType.Parallel, SketchRelationType.Perpendicular,
+        SketchRelationType.Equal, SketchRelationType.Midpoint, SketchRelationType.Collinear, SketchRelationType.Fix,
+        SketchRelationType.AlongX, SketchRelationType.AlongY, SketchRelationType.AlongZ, SketchRelationType.OnPlane,
+    };
+
+    /// <summary>The relations only a 3D sketch takes.</summary>
+    static readonly SketchRelationType[] Only3d = { SketchRelationType.AlongX, SketchRelationType.AlongY, SketchRelationType.AlongZ, SketchRelationType.OnPlane };
 
     SketchDraft()
     {
@@ -137,21 +159,54 @@ public sealed class SketchDraft
     public List<DraftDimension> Dimensions { get; } = new List<DraftDimension>();
     public SketchCounts Expected { get; } = new SketchCounts();
 
+    /// <summary>True for a 3D sketch's request.</summary>
+    public bool ThreeD { get; private set; }
+
     public SketchItemKind KindOf(string id) => Entities.First(e => e.Id == id).Kind;
 
     /// <param name="prefix">The pointer to the geometry in the request: "" for sketch.create, "/add" for sketch.modify.</param>
-    public static SketchDraft Check(SketchGeometry g, string prefix)
+    public static SketchDraft Check(SketchGeometry g, string prefix) => Check(g, prefix, threeD: false);
+
+    /// <param name="prefix">The pointer to the geometry in the request: "" for sketch.create and sketch.create_3d, "/add" for sketch.modify.</param>
+    /// <param name="threeD">The sketch is a 3D sketch: its shapes are lines3, center_lines3, splines3 and points3, it takes no offsets, and only the relations and dimensions that hold in 3D.</param>
+    /// <param name="plainNames">sketch.create_3d: the 3D shapes are the request's own lines, center_lines, splines and points.</param>
+    public static SketchDraft Check(SketchGeometry g, string prefix, bool threeD, bool plainNames = false)
     {
-        var d = new SketchDraft();
+        var d = new SketchDraft { ThreeD = threeD };
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        void Add(string id, SketchItemKind kind, object item, string field)
+        DraftEntity Add(string id, SketchItemKind kind, object item, string field)
         {
             if (!IdPattern.IsMatch(id ?? ""))
                 throw Invalid(field + "/id", $"'{id}' is not an id: use a letter, then up to 31 letters, digits or _");
             if (string.Equals(id, "r1", StringComparison.OrdinalIgnoreCase) || string.Equals(id, "origin", StringComparison.OrdinalIgnoreCase))
                 throw Invalid(field + "/id", $"'{id}' is reserved (references start r1., and origin names the sketch's origin); choose another id");
             if (!ids.Add(id!)) throw Invalid(field + "/id", $"the id '{id}' is used twice; ids must be unique in the request");
-            d.Entities.Add(new DraftEntity(id!, kind, item, field));
+            var entity = new DraftEntity(id!, kind, item, field);
+            d.Entities.Add(entity);
+            return entity;
+        }
+        string Name3(string plain) => prefix + "/" + (plainNames ? plain : plain + "3");
+
+        if (threeD)
+        {
+            var flat = new (string Name, int Count)[]
+            {
+                ("lines", g.Lines?.Count ?? 0), ("center_lines", g.CenterLines?.Count ?? 0), ("arcs", g.Arcs?.Count ?? 0), ("circles", g.Circles?.Count ?? 0),
+                ("rectangles", g.Rectangles?.Count ?? 0), ("polygons", g.Polygons?.Count ?? 0), ("slots", g.Slots?.Count ?? 0), ("splines", g.Splines?.Count ?? 0),
+                ("points", g.Points?.Count ?? 0),
+            }.FirstOrDefault(x => x.Count > 0);
+            if (flat.Name != null)
+                throw Invalid(prefix + "/" + flat.Name, $"{flat.Name} are a 2D sketch's and this is a 3D sketch: give lines3, center_lines3, splines3 and points3, mm in the part; arcs, circles, rectangles, polygons and slots need a plane, so draw them in a 2D sketch");
+            if (g.Offsets?.Count > 0) throw Invalid(prefix + "/offsets", "offsets are for 2D sketches: SOLIDWORKS offsets in the sketch's plane");
+        }
+        else
+        {
+            var space = new (string Name, int Count)[]
+            {
+                ("lines", g.Lines3?.Count ?? 0), ("center_lines", g.CenterLines3?.Count ?? 0), ("splines", g.Splines3?.Count ?? 0), ("points", g.Points3?.Count ?? 0),
+            }.FirstOrDefault(x => x.Count > 0);
+            if (space.Name != null)
+                throw Invalid(Name3(space.Name), $"{space.Name}3 are a 3D sketch's (sketch.create_3d) and this sketch is 2D: give lines, center_lines, splines and points, mm in the sketch");
         }
 
         Each(g.Lines, prefix + "/lines", (l, f) =>
@@ -234,13 +289,68 @@ public sealed class SketchDraft
             Add(p.Id, SketchItemKind.Point, p, f);
             Point(p.At, f + "/at");
         });
+        Each(g.Lines3, Name3("lines"), (l, f) =>
+        {
+            Add(l.Id, SketchItemKind.Line3, l, f);
+            Point3d(l.Start, f + "/start");
+            Point3d(l.End, f + "/end");
+            Distinct3(l.Start, l.End, f + "/end", "a line's end must differ from its start");
+            if (l.Construction == true) d.Expected.ConstructionLines++;
+            else d.Expected.Lines++;
+        });
+        Each(g.CenterLines3, Name3("center_lines"), (l, f) =>
+        {
+            Add(l.Id, SketchItemKind.CenterLine3, l, f);
+            Point3d(l.Start, f + "/start");
+            Point3d(l.End, f + "/end");
+            Distinct3(l.Start, l.End, f + "/end", "a centerline's end must differ from its start");
+            d.Expected.ConstructionLines++;
+        });
+        Each(g.Splines3, Name3("splines"), (s, f) =>
+        {
+            Add(s.Id, SketchItemKind.Spline3, s, f);
+            if (s.Points == null || s.Points.Count < 2) throw Invalid(f + "/points", "a spline needs at least 2 points");
+            for (int i = 0; i < s.Points.Count; i++)
+            {
+                Point3d(s.Points[i], $"{f}/points/{i}");
+                if (i > 0) Distinct3(s.Points[i - 1], s.Points[i], $"{f}/points/{i}", "a spline's points must differ from the one before");
+            }
+            d.Expected.Splines++;
+        });
+        Each(g.Points3, Name3("points"), (p, f) =>
+        {
+            Add(p.Id, SketchItemKind.Point3, p, f);
+            Point3d(p.At, f + "/at");
+        });
+        Each(g.Converts, prefix + "/converts", (c, f) =>
+        {
+            var e = Add(c.Id, SketchItemKind.Convert, c, f);
+            e.Sources = d.Sources(c.Entities, f + "/entities", ownIds: false);
+        });
+        Each(g.Offsets, prefix + "/offsets", (o, f) =>
+        {
+            var e = Add(o.Id, SketchItemKind.Offset, o, f);
+            Positive(o.DistanceMm, f + "/distance_mm", "an offset's distance");
+            e.Sources = d.Sources(o.Entities, f + "/entities", ownIds: true);
+        });
 
         Each(g.Relations, prefix + "/relations", (r, f) =>
         {
-            var targets = d.Targets(r.Entities, f + "/entities");
+            if (threeD && !In3d.Contains(r.Type))
+                throw Invalid(f + "/type", $"a {WireNames.ForEnum(r.Type)} relation needs a sketch plane; a 3D sketch takes {string.Join(", ", In3d.Select(t => WireNames.ForEnum(t)))}");
+            if (!threeD && Only3d.Contains(r.Type))
+                throw Invalid(f + "/type", $"{WireNames.ForEnum(r.Type)} is a 3D sketch's relation; in a 2D sketch use horizontal, vertical or a relation to the part's edges");
+            var targets = d.Targets(r.Entities, f + "/entities", allowPlanes: r.Type == SketchRelationType.OnPlane);
             var (min, max) = Arity(r.Type);
             if (targets.Count < min || targets.Count > max)
                 throw Invalid(f + "/entities", $"a {WireNames.ForEnum(r.Type)} relation relates {(min == max ? $"{min}" : max == int.MaxValue ? $"{min} or more" : $"{min} to {max}")} entities, not {targets.Count}");
+            if (r.Type == SketchRelationType.OnPlane)
+            {
+                if (IsPlaneOrFace(targets[0]))
+                    throw Invalid(targets[0].Field, "on_plane's first entity is a sketch entity or point; the plane or planar face comes second");
+                if (!IsPlaneOrFace(targets[1]))
+                    throw Invalid(targets[1].Field, "on_plane relates an entity to a plane or a planar face: name the plane or face second, by reference");
+            }
             d.Relations.Add(new DraftRelation(r.Type, targets, f));
         });
 
@@ -255,6 +365,8 @@ public sealed class SketchDraft
             var targets = d.Targets(m.Entities, f + "/entities");
             if (targets.Count < 1 || targets.Count > 2) throw Invalid(f + "/entities", "a dimension measures one entity or the distance or angle between two");
             var kind = m.Kind ?? d.DefaultKind(targets);
+            if (threeD && kind != DimensionKind.Linear && kind != DimensionKind.Angle)
+                throw Invalid(f + "/kind", "a 3D sketch takes linear dimensions (a line's length, the distance between two points) and angles between two lines");
             d.CheckKind(kind, targets, f + "/kind");
             if (double.IsNaN(m.Value) || double.IsInfinity(m.Value) || m.Value <= 0 || (kind == DimensionKind.Angle ? m.Value >= 360 : m.Value > Reach))
                 throw Invalid(f + "/value", kind == DimensionKind.Angle ? "an angle is more than 0 and less than 360 degrees" : $"a dimension is more than 0 and at most {Reach} mm");
@@ -266,7 +378,7 @@ public sealed class SketchDraft
         return d;
     }
 
-    List<DraftTarget> Targets(List<string>? texts, string field)
+    List<DraftTarget> Targets(List<string>? texts, string field, bool allowPlanes = false)
     {
         var targets = new List<DraftTarget>();
         if (texts == null) return targets;
@@ -277,8 +389,9 @@ public sealed class SketchDraft
             if (References.IsReference(text))
             {
                 var kind = References.KindOf(text);
-                if (kind != ReferenceKind.Edge && kind != ReferenceKind.Vertex && kind != ReferenceKind.SketchEntity && kind != ReferenceKind.SketchPoint)
-                    throw Invalid(f, "a relation or dimension can name the part's edges and vertices, or sketch entities and points, by reference; this reference is not one");
+                bool plane = kind == ReferenceKind.Plane || kind == ReferenceKind.Face;
+                if (!(plane && allowPlanes) && kind != ReferenceKind.Edge && kind != ReferenceKind.Vertex && kind != ReferenceKind.SketchEntity && kind != ReferenceKind.SketchPoint)
+                    throw Invalid(f, "a relation or dimension can name the part's edges and vertices, or sketch entities and points, by reference (and on_plane a plane or face); this reference is not one");
                 targets.Add(new DraftTarget(text, f, isReference: true));
                 continue;
             }
@@ -299,11 +412,58 @@ public sealed class SketchDraft
         return targets;
     }
 
+    /// <summary>A convert's or offset's sources: references to edges, faces and sketch entities, and (offsets) ids drawn before it.</summary>
+    List<DraftTarget> Sources(List<string>? texts, string field, bool ownIds)
+    {
+        if (texts == null || texts.Count == 0)
+        {
+            throw Invalid(field, ownIds
+                ? "an offset needs at least one entity: the part's edges or faces, sketch entities, or ids drawn earlier in this request"
+                : "a convert needs at least one entity: the part's edges or faces, or other sketches' entities");
+        }
+        var sources = new List<DraftTarget>();
+        for (int i = 0; i < texts.Count; i++)
+        {
+            string text = texts[i] ?? "";
+            string f = $"{field}/{i}";
+            if (References.IsReference(text))
+            {
+                var kind = References.KindOf(text);
+                if (kind != ReferenceKind.Edge && kind != ReferenceKind.Face && kind != ReferenceKind.SketchEntity)
+                    throw Invalid(f, "a convert or offset takes the part's edges, faces (their outer loop) and sketch entities, by reference; this reference is not one");
+                sources.Add(new DraftTarget(text, f, isReference: true));
+                continue;
+            }
+            // The entity being checked is the last one added; an offset can take only what was drawn before it.
+            var entity = ownIds ? Entities.Take(Entities.Count - 1).FirstOrDefault(e => string.Equals(e.Id, text, StringComparison.OrdinalIgnoreCase)) : null;
+            if (entity == null)
+            {
+                throw Invalid(f, ownIds
+                    ? $"'{text}' is not a reference, nor an id drawn before this offset (ids before it: {string.Join(", ", Entities.Take(Entities.Count - 1).Select(e => e.Id))})"
+                    : $"'{text}' is not a reference: a convert takes the part's edges and faces and other sketches' entities, by reference exactly as a result gave them");
+            }
+            if (entity.Kind == SketchItemKind.Point || entity.Kind == SketchItemKind.Point3)
+                throw Invalid(f, $"'{text}' is a point; an offset takes lines, arcs, circles and splines");
+            sources.Add(new DraftTarget(text, f, entity.Id));
+        }
+        return sources;
+    }
+
+    static bool IsPlaneOrFace(DraftTarget t) =>
+        t.IsReference && (References.KindOf(t.Text) == ReferenceKind.Plane || References.KindOf(t.Text) == ReferenceKind.Face);
+
     static string? PartProblem(DraftEntity e, string? part)
     {
+        if (e.Kind == SketchItemKind.Convert || e.Kind == SketchItemKind.Offset)
+        {
+            return part == null || SegmentIndex.IsMatch(part) ? null
+                : $"a {WireNames.ForEnum(e.Kind)} names the segments it made {e.Id}.1, {e.Id}.2 … in SOLIDWORKS' order, not '{part}'";
+        }
         string[] parts = e.Kind switch
         {
             SketchItemKind.Line => new[] { "start", "end" },
+            SketchItemKind.Line3 => new[] { "start", "end" },
+            SketchItemKind.CenterLine3 => new[] { "start", "end" },
             SketchItemKind.CenterLine => new[] { "start", "end" },
             SketchItemKind.Arc => new[] { "start", "end", "center" },
             SketchItemKind.Circle => new[] { "center" },
@@ -358,6 +518,10 @@ public sealed class SketchDraft
         SketchRelationType.Midpoint => (2, 2),
         SketchRelationType.Symmetric => (3, 3),
         SketchRelationType.Fix => (1, int.MaxValue),
+        SketchRelationType.AlongX => (1, 2),
+        SketchRelationType.AlongY => (1, 2),
+        SketchRelationType.AlongZ => (1, 2),
+        SketchRelationType.OnPlane => (2, 2),
         _ => (2, int.MaxValue),
     };
 
@@ -378,6 +542,21 @@ public sealed class SketchDraft
             throw Invalid(field, "a point's coordinates must be numbers");
         if (Math.Abs(p.X) > Reach || Math.Abs(p.Y) > Reach)
             throw Invalid(field, $"a point must be within {Reach} mm of the sketch origin");
+    }
+
+    static void Point3d(Point3? p, string field)
+    {
+        if (p == null) throw Invalid(field, "a point is required");
+        if (new[] { p.X, p.Y, p.Z }.Any(v => double.IsNaN(v) || double.IsInfinity(v)))
+            throw Invalid(field, "a point's coordinates must be numbers");
+        if (Math.Abs(p.X) > Reach || Math.Abs(p.Y) > Reach || Math.Abs(p.Z) > Reach)
+            throw Invalid(field, $"a point must be within {Reach} mm of the part's origin");
+    }
+
+    static void Distinct3(Point3 a, Point3 b, string field, string why)
+    {
+        double dx = a.X - b.X, dy = a.Y - b.Y, dz = a.Z - b.Z;
+        if (Math.Sqrt(dx * dx + dy * dy + dz * dz) < Tiny) throw Invalid(field, why);
     }
 
     static void Distinct(Point2 a, Point2 b, string field, string why)
