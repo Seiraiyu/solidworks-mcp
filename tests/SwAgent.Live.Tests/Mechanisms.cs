@@ -43,7 +43,9 @@ public sealed class Mechanisms
 
     string New(string name, string extension)
     {
-        string path = _run.Guard.NewScratchPath(name, extension);
+        // Prefixed: a suite that runs these after its own cases shares their scratch directory (12.B's live run found
+        // the extras suite's cube.SLDPRT already there).
+        string path = _run.Guard.NewScratchPath("mech-" + name, extension);
         _run.Guard.Created(path);
         return path;
     }
