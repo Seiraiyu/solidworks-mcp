@@ -293,6 +293,9 @@ internal sealed partial class SolidWorksDocument
             case ISketchSegment segment:
                 selected = segment.Select4(append, Marked(mark));
                 break;
+            case IBody2 body:
+                selected = body.Select2(append, Marked(mark));
+                break;
             default:
                 selected = false;
                 break;

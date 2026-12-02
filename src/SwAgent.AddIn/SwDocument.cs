@@ -253,6 +253,43 @@ public interface ISwDocument
     /// </summary>
     string? SetBodyMaterial(string configuration, string body, string databasePath, string name);
 
+    /// <summary>
+    /// Every body of a part, solid then surface, hidden ones included, as the Solid Bodies and Surface Bodies folders hold
+    /// them, each measured now; empty for an assembly or drawing (design 1135, Bodies).
+    /// </summary>
+    System.Collections.Generic.IReadOnlyList<BodyFacts> ListBodies();
+
+    /// <summary>How many surface bodies a part has and their total area, mm²; (0, 0) for an assembly or drawing. Cheap: every model change reads it.</summary>
+    (int Count, double AreaMm2) SurfaceSummary();
+
+    /// <summary>The faces, edges or vertices of one body (a <see cref="BodyFacts.Body"/>).</summary>
+    System.Collections.Generic.IReadOnlyList<object> TopologyOf(object body, TopologyKind kind);
+
+    /// <summary>
+    /// Limits a feature just made (an extrude, revolve, sweep or loft) to <paramref name="bodies"/>: its feature scope on,
+    /// auto-select off, those bodies its scope; false when SOLIDWORKS refused the definition or the feature has no scope.
+    /// </summary>
+    bool SetFeatureScope(object feature, System.Collections.Generic.IReadOnlyList<object> bodies);
+
+    /// <summary>
+    /// What SOLIDWORKS' modeller gives for <paramref name="op"/> on temporary copies of the bodies (IBody2.Copy and
+    /// Operations2), with no change to the part: the result's total volume and how many bodies it is; null when the modeller
+    /// gives nothing (add: when the bodies do not make one).
+    /// </summary>
+    BooleanOutcome? TryBoolean(BodyBoolean op, object main, System.Collections.Generic.IReadOnlyList<object> tools);
+
+    /// <summary>A Combine feature; null when SOLIDWORKS made none.</summary>
+    object? Combine(BodyBoolean op, object main, System.Collections.Generic.IReadOnlyList<object> tools);
+
+    /// <summary>A Split feature by <paramref name="tools"/> keeping every piece; null when SOLIDWORKS made none.</summary>
+    object? Split(System.Collections.Generic.IReadOnlyList<object> tools);
+
+    /// <summary>A Move/Copy Body feature: a translation (mm) or a rotation, one of them; null when SOLIDWORKS made none.</summary>
+    object? MoveCopy(System.Collections.Generic.IReadOnlyList<object> bodies, Vector3? translateMm, BodyRotation? rotate, bool copy);
+
+    /// <summary>A Delete/Keep Body feature; null when SOLIDWORKS made none.</summary>
+    object? DeleteBodies(System.Collections.Generic.IReadOnlyList<object> bodies, bool keep);
+
     /// <summary>A constant-radius fillet on these edges and faces; the new feature, or null when SOLIDWORKS made none.</summary>
     object? Fillet(System.Collections.Generic.IReadOnlyList<object> edgesAndFaces, double radiusMm);
 
@@ -419,4 +456,51 @@ public sealed class BodyMaterialFacts
     public string Database { get; }
 
     public double VolumeMm3 { get; }
+}
+
+/// <summary>A body as the body seams read it: SOLIDWORKS' body object and its measurements, mm, mm² and mm³ (design 1135, Bodies).</summary>
+public sealed class BodyFacts
+{
+    public BodyFacts(object body, string name, BodyKind kind, int faces, double volumeMm3, double areaMm2, Point3 centroid, Box3? box, bool hidden, string? cutListItem)
+    {
+        Body = body;
+        Name = name;
+        Kind = kind;
+        Faces = faces;
+        VolumeMm3 = volumeMm3;
+        AreaMm2 = areaMm2;
+        Centroid = centroid;
+        Box = box;
+        Hidden = hidden;
+        CutListItem = cutListItem;
+    }
+
+    public object Body { get; }
+    public string Name { get; }
+    public BodyKind Kind { get; }
+    public int Faces { get; }
+
+    /// <summary>0 for a surface body.</summary>
+    public double VolumeMm3 { get; }
+    public double AreaMm2 { get; }
+    public Point3 Centroid { get; }
+    public Box3? Box { get; }
+    public bool Hidden { get; }
+    public string? CutListItem { get; }
+
+    /// <summary>What the body checks compare: volume for a solid, area for a surface.</summary>
+    public Core.BodySignature Signature => new Core.BodySignature(Kind, Kind == BodyKind.Solid ? VolumeMm3 : AreaMm2, Centroid);
+}
+
+/// <summary>What the modeller gave for a boolean on temporary bodies: the total volume, mm³, and how many bodies.</summary>
+public sealed class BooleanOutcome
+{
+    public BooleanOutcome(double volumeMm3, int pieces)
+    {
+        VolumeMm3 = volumeMm3;
+        Pieces = pieces;
+    }
+
+    public double VolumeMm3 { get; }
+    public int Pieces { get; }
 }

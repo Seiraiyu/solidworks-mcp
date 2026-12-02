@@ -343,6 +343,7 @@ internal sealed partial class SolidWorksDocument : ISwDocument
     {
         IComponent2 component => component.Select4(append, null, false),
         IFeature feature => feature.Select2(append, 0),
+        IBody2 body => body.Select2(append, null),
         IEntity e => e.Select4(append, null),
         _ => false,
     };
@@ -363,6 +364,7 @@ internal sealed partial class SolidWorksDocument : ISwDocument
     public ReferenceKind? KindOf(object entity) => entity switch
     {
         IComponent2 _ => ReferenceKind.Component,
+        IBody2 _ => ReferenceKind.Body,
         IFeature f => FeatureKind(f.GetTypeName2()),
         IFace2 _ => ReferenceKind.Face,
         IEdge _ => ReferenceKind.Edge,
@@ -391,6 +393,7 @@ internal sealed partial class SolidWorksDocument : ISwDocument
     public EntityInfo Describe(object entity) => entity switch
     {
         IComponent2 c => new EntityInfo { Kind = ReferenceKind.Component, Name = c.Name2, Geometry = GeometryType.Other },
+        IBody2 b => new EntityInfo { Kind = ReferenceKind.Body, Name = b.Name, Geometry = GeometryType.Other },
         IFeature f => DescribeFeature(f),
         IFace2 face => DescribeFace(face),
         IEdge edge => DescribeEdge(edge),
