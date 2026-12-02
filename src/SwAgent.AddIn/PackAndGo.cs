@@ -53,7 +53,10 @@ public sealed class PackAndGoSpec
 
     public bool IncludeDrawings { get; set; }
 
-    /// <summary>Every copy directly in Folder; false keeps the folders below the top document's.</summary>
+    /// <summary>
+    /// Every copy directly in Folder. False, on SOLIDWORKS 2027 SP0, puts each copy under Folder at its full source path
+    /// without the drive, not the folders below the top document's (12.D passes); document.pack_and_go refuses it.
+    /// </summary>
     public bool Flatten { get; set; } = true;
 
     public string Prefix { get; set; } = "";

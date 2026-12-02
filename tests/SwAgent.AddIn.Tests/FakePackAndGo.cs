@@ -25,18 +25,24 @@ sealed partial class FakeDocument
     /// <summary>Runs after Pack and Go (a test's way to make SOLIDWORKS misbehave).</summary>
     public Action? Packed { get; set; }
 
-    IEnumerable<string> PackSources() => new[] { Document.Path ?? Document.Title }.Concat(Uses);
+    /// <summary>Drawings Pack and Go finds of this document: listed and copied only with include_drawings.</summary>
+    public List<string> PackDrawings { get; } = new List<string>();
 
-    /// <summary>As SOLIDWORKS names a copy: prefix + name + suffix, flat or below the top document's folder.</summary>
+    IEnumerable<string> PackSources(PackAndGoSpec spec) =>
+        new[] { Document.Path ?? Document.Title }.Concat(Uses).Concat(spec.IncludeDrawings ? PackDrawings : Enumerable.Empty<string>());
+
+    /// <summary>
+    /// As SOLIDWORKS 2027 SP0 names a copy: prefix + name + suffix, flat, or unflattened under the folder at the source's
+    /// full path without the drive (12.D passes, run 20261202-142415-109).
+    /// </summary>
     string PackTarget(PackAndGoSpec spec, string source)
     {
         if (PackKeeps.Contains(Path.GetFileName(source))) return "";
         string renamed = spec.Prefix + Path.GetFileNameWithoutExtension(source) + spec.Suffix + Path.GetExtension(source);
-        if (spec.Flatten || Document.Path == null) return Path.Combine(spec.Folder, renamed);
-        string top = Path.GetDirectoryName(Document.Path)!;
-        string dir = Path.GetDirectoryName(source)!;
-        string below = dir.StartsWith(top, StringComparison.OrdinalIgnoreCase) ? dir.Substring(top.Length).TrimStart(Path.DirectorySeparatorChar) : "";
-        return Path.Combine(spec.Folder, below, renamed);
+        if (spec.Flatten || !Path.IsPathRooted(source)) return Path.Combine(spec.Folder, renamed);
+        string dir = Path.GetDirectoryName(Path.GetFullPath(source))!;
+        string withoutDrive = dir.Substring(Path.GetPathRoot(dir)!.Length);
+        return Path.Combine(spec.Folder, withoutDrive, renamed);
     }
 
     /// <summary>When set, the names Pack and Go lists instead of the document and what it uses (a test's way to make SOLIDWORKS misbehave).</summary>
@@ -46,7 +52,7 @@ sealed partial class FakeDocument
     {
         PackNamesAsked++;
         if (PackNamesOverride != null) return PackNamesOverride;
-        return PackSources().Select(s => new PackAndGoName(s, PackTarget(spec, s))).ToList();
+        return PackSources(spec).Select(s => new PackAndGoName(s, PackTarget(spec, s))).ToList();
     }
 
     public PackAndGoOutcome PackAndGo(PackAndGoSpec spec)
@@ -54,7 +60,7 @@ sealed partial class FakeDocument
         PackedTo.Add((spec.Folder, spec.IncludeDrawings));
         PackSpecs.Add(spec);
         var files = new List<PackedFile>();
-        foreach (var source in PackSources())
+        foreach (var source in PackSources(spec))
         {
             string to = PackTarget(spec, source);
             string name = Path.GetFileName(source);

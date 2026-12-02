@@ -54,6 +54,11 @@ public sealed class DocumentPackAndGoOperation : Operation<DocumentPackAndGoRequ
                 $"SOLIDWORKS' Pack and Go did not list {Path.GetFileName(info.Path)} itself among the {names.Count} document(s) it would copy ({string.Join(", ", names.Select(n => Path.GetFileName(n.Source)))}); nothing was written",
                 new JsonObject { ["listed"] = names.Select(n => (object?)n.Source).ToList() });
         }
+        // PR #85 review: Pack and Go copies every listed document from memory, and with include_drawings it lists drawings
+        // the document does not use. Every open document among the names is held to the same rule, before anything is written.
+        var sources = new HashSet<string>(names.Select(n => Path.GetFullPath(n.Source)), StringComparer.OrdinalIgnoreCase);
+        var listedOpen = sw.Documents().Select(d => d.Info()).Where(i => i.Path != null && sources.Contains(Path.GetFullPath(i.Path))).ToList();
+        PackAndGoRules.RefuseUnsaved(info, listedOpen, _services.Runtime.ImportedParts.Contains);
         PackAndGoRules.RefuseExisting(names.Select(n => n.Target).Where(t => PackAndGoCheck.Inside(folder, t)), File.Exists);
         // 12.D pass: the names listed first are the files written, so the refusal of existing targets rests on them.
         _originals = names.Select(n => n.Source).Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(p => p, Stamp, StringComparer.OrdinalIgnoreCase);

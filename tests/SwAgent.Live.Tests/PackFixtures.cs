@@ -11,7 +11,7 @@ public static class PackFixtures
     static readonly TimeSpan Wait = TimeSpan.FromSeconds(120);
 
     /// <summary>
-    /// A drawing of <paramref name="model"/> with one front view, saved beside it under its name, so Pack and Go's
+    /// A drawing of <paramref name="model"/> with one view at <paramref name="orientation"/> (front by default), saved beside it under its name, so Pack and Go's
     /// include_drawings finds it (8.B: the drawing named like the assembly came with it).
     /// </summary>
     public static async Task<string> DrawingOfAsync(LiveRun run, string model, string orientation = "front")

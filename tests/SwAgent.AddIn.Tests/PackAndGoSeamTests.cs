@@ -42,10 +42,12 @@ public class PackAndGoSeamTests : IDisposable
     }
 
     [Fact]
-    public void Flatten_off_keeps_the_folders_below_the_top_documents()
+    public void Flatten_off_keeps_each_full_source_path_without_the_drive()
     {
+        // 12.D passes, run 20261202-142415-109: SOLIDWORKS 2027 SP0, not the folders below the top document's.
         var names = _asm.PackAndGoNames(new PackAndGoSpec { Folder = _out, Flatten = false });
-        Assert.Equal(Path.Combine(_out, "parts", "gear20.SLDPRT"), names[1].Target);
+        Assert.Equal(Path.Combine(_out, "src", "parts", "gear20.SLDPRT"), names[1].Target);
+        Assert.Equal(Path.Combine(_out, "toolbox", "bolt.SLDPRT"), names[2].Target);
     }
 
     [Fact]

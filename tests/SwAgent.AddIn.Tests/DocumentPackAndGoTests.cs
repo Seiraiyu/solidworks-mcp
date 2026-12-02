@@ -96,6 +96,44 @@ public class DocumentPackAndGoTests : IDisposable
         Assert.Empty(_asm.PackedTo);
     }
 
+    FakeDocument TrackDrawing(bool dirty)
+    {
+        File.WriteAllText(Src("gears.SLDDRW"), "gears.SLDDRW");
+        var drawing = _sw.Track(new FakeDocument("gears.SLDDRW", Src("gears.SLDDRW"), DocumentType.Drawing));
+        drawing.Document.Dirty = dirty;
+        _asm.PackDrawings.Add(Src("gears.SLDDRW"));
+        return drawing;
+    }
+
+    [Fact]
+    public void A_drawing_found_by_include_drawings_with_unsaved_changes_is_refused_before_anything_is_written()
+    {
+        // PR #85 review: the assembly does not use its drawing, so the drawing is only among Pack and Go's names.
+        TrackDrawing(dirty: true);
+        var e = Fails(new DocumentPackAndGoRequest { Document = "gears.SLDASM", Folder = Out, IncludeDrawings = true });
+        Assert.Equal(ErrorCode.InvalidArgument, e.Code);
+        Assert.Contains("gears.SLDDRW", e.Message);
+        Assert.Contains("unsaved changes", e.Message);
+        Assert.Empty(_asm.PackedTo);
+        Assert.False(Directory.Exists(Out));
+    }
+
+    [Fact]
+    public void A_saved_drawing_found_by_include_drawings_is_copied()
+    {
+        TrackDrawing(dirty: false);
+        var r = Pack(new DocumentPackAndGoRequest { Document = "gears.SLDASM", Folder = Out, IncludeDrawings = true });
+        Assert.Contains(r.Copies, c => c.Copy == OutOf("gears.SLDDRW"));
+    }
+
+    [Fact]
+    public void An_unsaved_drawing_is_not_refused_when_drawings_are_not_packed()
+    {
+        TrackDrawing(dirty: true);
+        var r = Pack(Request());
+        Assert.DoesNotContain(r.Copies, c => c.Copy == OutOf("gears.SLDDRW"));
+    }
+
     [Fact]
     public void An_imported_part_is_refused_whatever_its_path()
     {
