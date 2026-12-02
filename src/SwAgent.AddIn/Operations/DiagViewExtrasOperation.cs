@@ -90,6 +90,16 @@ public sealed class DiagViewExtrasOperation : Operation<DiagViewExtrasRequest, D
             result.Undone = "nothing made";
             return;
         }
+        string? command = _services.SolidWorks.OpenCommand();
+        result.Notes.Add($"command open after it was made: {command ?? "none"}");
+        for (int end = 0; command != null && end < ViewExtraRecipes.EndCommandCount; end++)
+        {
+            // Logged before SOLIDWORKS is asked, so a crash names the recipe it was trying.
+            context.Log.Info($"{Name} auxiliary: trying {ViewExtraRecipes.SayEndCommand(end)} on {made} ('{command}' open)");
+            drawing.EndCommand(made, end);
+            command = _services.SolidWorks.OpenCommand();
+            result.Notes.Add($"{ViewExtraRecipes.SayEndCommand(end)}: command open after: {command ?? "none"}");
+        }
         Read(drawing, made, result);
         if (drawing.ReadAuxiliary(made) is AuxiliaryFacts aux)
         {

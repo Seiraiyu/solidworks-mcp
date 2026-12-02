@@ -42,6 +42,30 @@ public static class ViewExtraRecipes
         "IModelDoc2.EditUndo2(1) straight after the crop (a rollback only)",
     };
 
+    static readonly string[] EndCommandCandidates =
+    {
+        "the selection cleared and the view's sheet activated again (IDrawingDoc.ActivateSheet)",
+        "the sheet's own view activated (IDrawingDoc.ActivateView with the sheet's view), as the add-in settles a drawing",
+        "IModelDoc2.EditRebuild3",
+        "the new view selected by name, then the selection cleared",
+    };
+
+    /// <summary>
+    /// The end-command recipe that closes the Auxiliary View command SOLIDWORKS 2027 leaves open after CreateAuxiliaryViewAt2
+    /// (extras live run 20261202-155514-769: every call after view.auxiliary was refused as the user's); null until measured,
+    /// when every candidate is tried in turn while a command stays open.
+    /// </summary>
+    static readonly int? EndCommandPinned = null;
+
+    /// <summary>How many ways there are to end a command an auxiliary view leaves open.</summary>
+    public static int EndCommandCount => EndCommandCandidates.Length;
+
+    /// <summary>The end-command recipes to try, in order: the pinned one, or every candidate.</summary>
+    public static IReadOnlyList<int> EndCommand() => EndCommandPinned is int pinned ? new[] { pinned } : Enumerable.Range(0, EndCommandCandidates.Length).ToList();
+
+    /// <summary>An end-command recipe in words.</summary>
+    public static string SayEndCommand(int index) => $"end-command recipe {index}: {EndCommandCandidates[index]}";
+
     /// <summary>The uncrop recipe that undoes the last step, which only a rollback straight after the crop may use.</summary>
     public const int UndoRecipe = 2;
 

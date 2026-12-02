@@ -99,6 +99,14 @@ public sealed class ViewAuxiliaryOperation : DrawingChangeOperation<ViewAuxiliar
         string name = drawing.AuxiliaryView(_parent, edge.Entity, _at, _aligned, label, _flip, recipe)
             ?? throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS made no auxiliary view of {_parent} square to the {described}; nothing was left on the drawing", new JsonObject { ["parent"] = _parent });
         MadeView(doc, drawing, tx, name);
+        // SOLIDWORKS 2027 leaves its Auxiliary View command open after CreateAuxiliaryViewAt2, and an open command is the
+        // user's to every later call (extras live run 20261202-155514-769): end it, as ViewExtraRecipes says.
+        foreach (int end in ViewExtraRecipes.EndCommand())
+        {
+            if (!(Services.SolidWorks.OpenCommand() is string open)) break;
+            context.Log.Info($"view.auxiliary: '{open}' left open after {name} was made; {ViewExtraRecipes.SayEndCommand(end)}");
+            drawing.EndCommand(name, end);
+        }
         // Put it where asked, as view.detail does: SOLIDWORKS keeps an aligned view on its projection line, so only its
         // distance along that line is moved; one not aligned is moved to at.
         if (drawing.ReadView(name) is ViewFacts made)
@@ -165,6 +173,8 @@ public sealed class ViewAuxiliaryOperation : DrawingChangeOperation<ViewAuxiliar
         if (!ViewExtraRecipes.LabelReadsBack) result.Label = null;
         if (aux.Flipped != _flip) throw ViewCreateOperation.Failed(name, "flip", _flip ? "flipped" : "not flipped", aux.Flipped ? "flipped" : "not flipped");
         ViewChecks.Drawn(drawing, name, parentT.Scale, null);
+        if (Services.SolidWorks.OpenCommand() is string command)
+            throw ViewCreateOperation.Failed(name, "command", "no command left open", $"'{command}' still open");
         result.Facing = ViewGeometry.Facing(t);
         result.View = Describe(doc, drawing, name);
     }

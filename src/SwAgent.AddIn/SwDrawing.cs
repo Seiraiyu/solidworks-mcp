@@ -359,6 +359,12 @@ public interface ISwDrawing
     /// <summary>Takes a crop off a view as uncrop recipe <paramref name="recipe"/> says (ViewExtraRecipes). False when SOLIDWORKS refused or nothing could be selected; the caller reads the view back.</summary>
     bool Uncrop(string view, int recipe);
 
+    /// <summary>
+    /// Tries to end the command (PropertyManager) SOLIDWORKS leaves open after making <paramref name="view"/>, as
+    /// end-command recipe <paramref name="recipe"/> says (ViewExtraRecipes). The caller reads ISwApplication.OpenCommand after.
+    /// </summary>
+    void EndCommand(string view, int recipe);
+
     /// <summary>The box IView.GetOutline gives a view, sheet mm; null when SOLIDWORKS gives none.</summary>
     SheetBox? Outline(string view);
 }

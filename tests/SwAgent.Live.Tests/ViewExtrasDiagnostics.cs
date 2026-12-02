@@ -127,14 +127,15 @@ public sealed class ViewExtrasDiagnostics : IClassFixture<ViewExtrasDiagnosticsR
     });
 
     [SkippableFact, Step(4)]
-    public Task An_auxiliary_view_flipped_and_not_aligned() => _run.CaseAsync(4, "auxiliary with case 3's recipe: aligned, label B, 60 mm off the edge (does a label other than A read back?); then not aligned, flipped, label C, 80 mm off the edge; whether each reads back", async () =>
+    public Task An_auxiliary_view_flipped_and_not_aligned() => _run.CaseAsync(4, "auxiliary with case 3's recipe: aligned, label B, 60 mm off the edge (does a label other than A read back?); then not aligned, flipped, label C, 80 mm off the edge; then recipe 3 (CreateAuxiliaryViewAt); whether each reads back and which command each leaves open", async () =>
     {
         if (_auxiliary is not int recipe) return "not asked: no recipe made an auxiliary view in case 3";
         var near = M.Beside(60, ViewExtrasModels.ParentAt);
         var b = await Ask(new DiagViewExtrasRequest { View = M.Parent, Kind = ViewExtraKind.Auxiliary, Recipe = recipe, Edge = new ViewEntity { View = M.Parent, Reference = M.Edge }, At = near, Label = "B" });
         var at = M.Beside(80, ViewExtrasModels.ParentAt);
         var r = await Ask(new DiagViewExtrasRequest { View = M.Parent, Kind = ViewExtraKind.Auxiliary, Recipe = recipe, Edge = new ViewEntity { View = M.Parent, Reference = M.Edge }, At = at, Aligned = false, Flip = true, Label = "C" });
-        return $"{Said(b)}; asked at {near}; {Sight(b, near)} ## {Said(r)}; asked at {at}; {Sight(r, at)}";
+        var three = await Ask(new DiagViewExtrasRequest { View = M.Parent, Kind = ViewExtraKind.Auxiliary, Recipe = 3, Edge = new ViewEntity { View = M.Parent, Reference = M.Edge }, At = near });
+        return $"{Said(b)}; asked at {near}; {Sight(b, near)} ## {Said(r)}; asked at {at}; {Sight(r, at)} ## {Said(three)}; asked at {near}";
     });
 
     [SkippableFact, Step(5)]

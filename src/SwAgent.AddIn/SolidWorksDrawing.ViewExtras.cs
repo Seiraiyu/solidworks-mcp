@@ -182,6 +182,31 @@ internal sealed partial class SolidWorksDrawing
         _doc.ClearSelection2(true);
     }
 
+    public void EndCommand(string view, int recipe)
+    {
+        var v = Find(view);
+        string? sheet = v?.Sheet?.GetName() ?? ActiveSheet();
+        switch (recipe)
+        {
+            case 0:
+                _doc.ClearSelection2(true);
+                if (sheet != null) _drawing.ActivateSheet(sheet);
+                break;
+            case 1:
+                if (_drawing.GetFirstView() is IView sheetView) _drawing.ActivateView(sheetView.GetName2());
+                break;
+            case 2:
+                _doc.EditRebuild3();
+                break;
+            default:
+                _doc.ClearSelection2(true);
+                _doc.Extension.SelectByID2(view, "DRAWINGVIEW", 0, 0, 0, false, 0, null, 0);
+                _doc.ClearSelection2(true);
+                break;
+        }
+        _doc.GraphicsRedraw2();
+    }
+
     public SheetBox? Outline(string view) =>
         View(view).GetOutline() is double[] o && o.Length >= 4 ? new SheetBox { Min = new SheetPoint(o[0] * Mm, o[1] * Mm), Max = new SheetPoint(o[2] * Mm, o[3] * Mm) } : null;
 

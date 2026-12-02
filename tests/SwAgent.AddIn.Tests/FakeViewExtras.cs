@@ -91,6 +91,7 @@ sealed partial class FakeDrawing
         }
         sheet.Views.Add(view);
         AfterCreate?.Invoke(view);
+        if (AuxiliaryLeavesCommand != null && Sw != null) Sw.OpenCommandTitle = AuxiliaryLeavesCommand;
         return facts.Name;
     }
 
@@ -167,6 +168,21 @@ sealed partial class FakeDrawing
         v.Crop = profile;
         if (!CropDrawsWhole) v.Drawn = Outline(v, kept);
         return ViewExtraRecipes.CropNoError;
+    }
+
+    /// <summary>The command SOLIDWORKS leaves open after an auxiliary view is made (12.E's extras live run), or null for none.</summary>
+    public string? AuxiliaryLeavesCommand { get; set; }
+
+    /// <summary>The end-command recipe that closes it; any recipe when null.</summary>
+    public int? EndCommandCloses { get; set; }
+
+    /// <summary>Each end-command recipe asked, in order.</summary>
+    public List<int> EndCommands { get; } = new List<int>();
+
+    public void EndCommand(string view, int recipe)
+    {
+        EndCommands.Add(recipe);
+        if ((EndCommandCloses == null || EndCommandCloses == recipe) && Sw != null) Sw.OpenCommandTitle = null;
     }
 
     /// <summary>The fake's outline is the box around what it draws.</summary>

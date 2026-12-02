@@ -135,4 +135,24 @@ public class ViewAuxiliaryTests : ViewExtrasTestBase
         Assert.False(r.Aligned);
         Assert.True(ViewGeometry.Near(Drw.ReadView(r.View.Name)!.Position, at));
     }
+
+    [Fact]
+    public void The_command_SOLIDWORKS_leaves_open_is_ended()
+    {
+        Drw.AuxiliaryLeavesCommand = "Auxiliary View";
+        Drw.EndCommandCloses = 1;
+        Aux();
+        Assert.Null(Sw.OpenCommand());
+        Assert.Equal(1, Drw.EndCommands[Drw.EndCommands.Count - 1]);
+    }
+
+    [Fact]
+    public void A_command_that_will_not_end_fails_the_check_and_the_view_is_deleted()
+    {
+        Drw.AuxiliaryLeavesCommand = "Auxiliary View";
+        Drw.EndCommandCloses = 99;
+        var e = Fails(() => Aux());
+        Assert.Equal("command", e.Error.Details!["check"]);
+        Assert.Equal(2, DrawingReader.ViewCount(Drw));
+    }
 }
