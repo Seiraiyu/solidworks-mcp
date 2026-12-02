@@ -16,14 +16,14 @@ sealed partial class FakeDocument
     {
         Sweeps.Add((profile, spec));
         if (FeatureSelectFails) throw new SwAgentException(ErrorCode.ApiError, "SOLIDWORKS did not select the profile a feature needs");
-        if (FeatureRefuses) return null;
+        if (FeatureRefuses || (spec.ScopeBodies != null && ScopeRefused)) return null;
         var contents = ReadSketch(profile);
         double area = FeatureFacts.Region(contents)?.AreaMm2 ?? 100;
         var path = (FakeEntity)spec.Path;
         double length = path.Kind == ReferenceKind.Edge
             ? path.Info.LengthMm ?? 10
             : ReadSketch(path).Segments.Where(x => !x.Construction).Sum(x => x.LengthMm > 0 ? x.LengthMm : Length(x));
-        return MakeFeature(spec.Cut ? "Cut-Sweep" : "Sweep", spec.Cut ? "SweepCut" : "Sweep", (spec.Cut ? -1 : 1) * area * length, contents.Segments.Count + 2);
+        return Scoped(MakeFeature(spec.Cut ? "Cut-Sweep" : "Sweep", spec.Cut ? "SweepCut" : "Sweep", (spec.Cut ? -1 : 1) * area * length, contents.Segments.Count + 2), spec.ScopeBodies);
     }
 
     static double Length(SketchSegmentRecord s) =>
@@ -36,9 +36,9 @@ sealed partial class FakeDocument
     {
         Lofts.Add(spec);
         if (FeatureSelectFails) throw new SwAgentException(ErrorCode.ApiError, "SOLIDWORKS did not select the profiles a feature needs");
-        if (FeatureRefuses) return null;
+        if (FeatureRefuses || (spec.ScopeBodies != null && ScopeRefused)) return null;
         double area = spec.Profiles.Average(p => FeatureFacts.Region(ReadSketch(p))?.AreaMm2 ?? 100);
-        return MakeFeature(spec.Cut ? "Cut-Loft" : "Loft", spec.Cut ? "BlendCut" : "Blend", (spec.Cut ? -1 : 1) * area * ThroughMm, 2 + spec.Profiles.Count * 4);
+        return Scoped(MakeFeature(spec.Cut ? "Cut-Loft" : "Loft", spec.Cut ? "BlendCut" : "Blend", (spec.Cut ? -1 : 1) * area * ThroughMm, 2 + spec.Profiles.Count * 4), spec.ScopeBodies);
     }
 
     public List<RibSpec> Ribs { get; } = new List<RibSpec>();

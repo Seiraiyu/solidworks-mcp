@@ -94,6 +94,9 @@ public sealed class FeatureExtrudeRequest
     [Description("For a boss: merge it with the bodies it touches. Default true. Not for a cut.")]
     public bool? Merge { get; set; }
 
+    [Description("The feature's scope in a part with several bodies: a cut cuts only these solid bodies, a boss with merge merges only into these (names as body.list gives them, or references). Absent, SOLIDWORKS chooses as it always does (every body it reaches). Not for a boss with merge false. Checked: every other body keeps its volume.")]
+    public List<string>? Bodies { get; set; }
+
     [Description("Extrude the other way from the sketch plane as well, with its own end. Not with mid_plane.")]
     public ExtrudeDirection? Direction2 { get; set; }
 
@@ -127,6 +130,9 @@ public sealed class FeatureRevolveRequest
 
     [Description("For a boss: merge it with the bodies it touches. Default true. Not for a cut.")]
     public bool? Merge { get; set; }
+
+    [Description("The feature's scope in a part with several bodies: a cut cuts only these solid bodies, a boss with merge merges only into these (names as body.list gives them, or references). Absent, SOLIDWORKS chooses as it always does (every body it reaches). Not for a boss with merge false. Checked: every other body keeps its volume.")]
+    public List<string>? Bodies { get; set; }
 }
 [Operation("feature.fillet", typeof(FeatureResult))]
 [Description("Rounds edges with a constant-radius fillet: the edges named, and every edge of the faces named; tangent edges are rounded with them. Radius in mm. Checked: the feature exists as a fillet, rebuilds without error, every edge named is gone (it no longer resolves), the fillet made at least one face per edge named, and the part's volume changed. Otherwise the fillet is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]

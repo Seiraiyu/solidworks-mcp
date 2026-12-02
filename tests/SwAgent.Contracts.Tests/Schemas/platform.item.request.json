@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "description": "What swmcp can read about one 3DEXPERIENCE item, by its PLM id or an open platform document: its title, type and local file when it is open (or in the work folder), and its revision, maturity, revisions, bookmarks and drawings when the PLM Services add-in's API can be used (platform.status says whether it can). Reads only.",
+  "properties": {
+    "plm_id": {
+      "type": "string",
+      "description": "The item's PLM id: 32 hexadecimal characters. Give this or document."
+    },
+    "document": {
+      "type": "string",
+      "description": "An open document that lives on the platform, by path or title. Give this or plm_id."
+    }
+  },
+  "additionalProperties": false
+}

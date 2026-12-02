@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using SwAgent.AddIn.Core;
 using SwAgent.Contracts;
+using SwAgent.Contracts.Serialization;
 
 namespace SwAgent.AddIn.Operations;
 
@@ -187,6 +188,12 @@ public sealed class ModelFindOperation : Operation<ModelFindRequest, ModelFindRe
     protected override ModelFindResult Run(ModelFindRequest request, IOperationContext context)
     {
         var doc = DocumentLocator.FindModel(_services.SolidWorks, request.Document, "model.find");
+        if (request.Body != null && doc.Assembly() != null)
+        {
+            throw new SwAgentException(ErrorCode.InvalidArgument,
+                "body names a body of a part; an assembly's bodies are its components' (name component, or open the part)",
+                new JsonObject { ["field"] = "body" });
+        }
         var (query, scope) = Query(doc, request);
         var skipped = new List<SkippedComponent>();
         var candidates = new List<(object Entity, EntityInfo Info)>();
@@ -211,7 +218,8 @@ public sealed class ModelFindOperation : Operation<ModelFindRequest, ModelFindRe
         }
         else
         {
-            candidates.AddRange(doc.Topology(request.Kind).Select(entity =>
+            var searched = request.Body == null ? doc.Topology(request.Kind) : doc.TopologyOf(_services.References.ResolveBody(doc, request.Body, "body").Body, request.Kind);
+            candidates.AddRange(searched.Select(entity =>
             {
                 var info = doc.Describe(entity);
                 if (query.Near != null && (query.Feature == null || string.Equals(info.Feature, query.Feature, StringComparison.OrdinalIgnoreCase)))

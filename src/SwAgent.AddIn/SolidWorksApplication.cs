@@ -71,6 +71,13 @@ public interface ISolidWorksApplication
     IReadOnlyList<string> StoredReferences(string path);
 
     /// <summary>
+    /// The full paths SOLIDWORKS finds for the documents the file at <paramref name="path"/> uses, nested ones included,
+    /// searching as it does when it opens the file (ISldWorks.GetDocumentDependencies2 with search on), without opening
+    /// it. Plan 8.B: a Pack and Go copy keeps its source's stored paths, yet opens from its own folder.
+    /// </summary>
+    IReadOnlyList<string> ResolvedReferences(string path);
+
+    /// <summary>
     /// The full paths of the material databases SOLIDWORKS uses, in its order: the install's, then those of Tools >
     /// Options > File Locations > Material Databases (ISldWorks.GetMaterialDatabases). Design 1123, Material.
     /// </summary>
@@ -82,9 +89,15 @@ public interface ISolidWorksApplication
     /// <summary>The 3DEXPERIENCE PLM Services add-in's object (ISldWorks.GetAddInObject), or null when it is not loaded.</summary>
     object? PlatformAddInObject();
 
+    /// <summary>The add-in object SOLIDWORKS hands out for <paramref name="id"/>, a CLSID or a ProgID (ISldWorks.GetAddInObject), or null.</summary>
+    object? AddInObject(string id);
+
+    /// <summary>The PLM id SOLIDWORKS reads from the file at <paramref name="path"/> (ISldWorks.GetFilePLMID), or null for none.</summary>
+    string? FilePlmId(string path);
+
     /// <summary>
-    /// Opens the platform item <paramref name="plmId"/> silently, read-only when asked: OpenDoc7 with
-    /// IDocumentSpecification.PLMObjectSpecification.PLMID (design 1124).
+    /// Opens the platform item <paramref name="plmId"/> silently, read-only when asked, an assembly with its components
+    /// resolved: OpenDoc7 with IDocumentSpecification.PLMObjectSpecification.PLMID (design 1124).
     /// </summary>
     OpenOutcome OpenByPlmId(string plmId, bool readOnly);
 
@@ -195,11 +208,15 @@ internal sealed class SolidWorksApplication : ISolidWorksApplication
     public IReadOnlyList<string> MaterialDatabases() =>
         _sw.GetMaterialDatabases() is object[] paths ? paths.OfType<string>().Where(p => p.Length > 0).ToList() : new List<string>();
 
-    public IReadOnlyList<string> StoredReferences(string path)
+    public IReadOnlyList<string> StoredReferences(string path) => Dependencies(path, search: false);
+
+    public IReadOnlyList<string> ResolvedReferences(string path) => Dependencies(path, search: true);
+
+    IReadOnlyList<string> Dependencies(string path, bool search)
     {
         var paths = new List<string>();
         // Pairs of file name and full path, in turns (4.A live run: GetDependencies2 answers the same way).
-        if (!(_sw.GetDocumentDependencies2(path, true, false, false) is object[] pairs)) return paths;
+        if (!(_sw.GetDocumentDependencies2(path, true, search, false) is object[] pairs)) return paths;
         for (int i = 1; i < pairs.Length; i += 2)
         {
             if (pairs[i] is string stored && stored.Length > 0 && !paths.Exists(p => string.Equals(p, stored, StringComparison.OrdinalIgnoreCase))) paths.Add(stored);
@@ -228,6 +245,21 @@ internal sealed class SolidWorksApplication : ISolidWorksApplication
 
     public object? PlatformAddInObject() => _sw.GetAddInObject(PlatformMembers.AddInClsid);
 
+    public object? AddInObject(string id) => _sw.GetAddInObject(id);
+
+    public string? FilePlmId(string path)
+    {
+        try
+        {
+            string id = _sw.GetFilePLMID(path);
+            return string.IsNullOrEmpty(id) ? null : id;
+        }
+        catch (COMException)
+        {
+            return null;
+        }
+    }
+
     public OpenOutcome OpenByPlmId(string plmId, bool readOnly)
     {
         if (!(_sw.GetOpenDocSpec("") is IDocumentSpecification spec))
@@ -237,6 +269,8 @@ internal sealed class SolidWorksApplication : ISolidWorksApplication
         plm.PLMID = plmId;
         spec.Silent = true;
         spec.ReadOnly = readOnly;
+        // As an open by path (design 455): every component resolved, whatever the user's lightweight setting.
+        spec.LightWeight = false;
         var doc = _sw.OpenDoc7(spec);
         return new OpenOutcome(doc == null ? null : new SolidWorksDocument(_sw, doc), spec.Error, spec.Warning);
     }

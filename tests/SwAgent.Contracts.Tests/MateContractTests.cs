@@ -64,6 +64,8 @@ public class MateContractTests
     [InlineData("mate.edit", "mate", false)]
     [InlineData("mate.delete", "mate", false)]
     [InlineData("mate.list", "mate", true)]
+    [InlineData("mate.symmetric", "mate", false)]
+    [InlineData("mate.profile_center", "mate", false)]
     [InlineData("assembly.dof", "assembly", true)]
     public void The_operations_are_catalogued_in_their_families(string method, string family, bool readOnly)
     {
@@ -85,5 +87,23 @@ public class MateContractTests
     {
         Assert.True(Protocol.Version >= 9, $"protocol {Protocol.Version} speaks mates from 9 on");
         Assert.Equal(ReferenceKind.Mate, References.KindOf(References.Encode(new ReferenceData(ReferenceKind.Mate, "a.SLDASM", new byte[] { 1 }, "Coincident1"))));
+    }
+
+    [Fact]
+    public void An_advanced_mate_reads_with_its_kind_values_and_every_entity()
+    {
+        var info = new MateInfo
+        {
+            Name = "Width1", SolidWorksType = "swMateWIDTH", Kind = MateKind.Width, Option = WidthOption.Centred,
+            MinMm = 5, MaxMm = 15, MinDeg = 0, MaxDeg = 90, Ratio = 0.5, DistancePerTurnMm = 1.5, Percent = 25, LockRotation = true,
+        };
+        string json = JsonCodec.Serialize(info);
+        Assert.Contains("\"kind\":\"width\"", json);
+        Assert.Contains("\"option\":\"centred\"", json);
+        Assert.Contains("\"min_mm\":5", json);
+        Assert.Contains("\"distance_per_turn_mm\":1.5", json);
+        Assert.Contains("\"lock_rotation\":true", json);
+        Assert.Contains("\"profile_center\"", JsonCodec.Serialize(new MateInfo { Kind = MateKind.ProfileCenter }));
+        Assert.Contains("\"rack_pinion\"", JsonCodec.Serialize(new MateInfo { Kind = MateKind.RackPinion }));
     }
 }

@@ -120,6 +120,13 @@ sealed class FakeSolidWorks : ISolidWorksApplication
     public System.Collections.Generic.IReadOnlyList<string> StoredReferences(string path) =>
         Stored.TryGetValue(path, out var paths) ? paths : new System.Collections.Generic.List<string>();
 
+    /// <summary>What ResolvedReferences finds for each file, by path; nothing when not listed.</summary>
+    public System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>> Resolved { get; } =
+        new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>>(System.StringComparer.OrdinalIgnoreCase);
+
+    public System.Collections.Generic.IReadOnlyList<string> ResolvedReferences(string path) =>
+        Resolved.TryGetValue(path, out var paths) ? paths : new System.Collections.Generic.List<string>();
+
     /// <summary>When set, opening a document leaves this one active instead (an older SOLIDWORKS leaving a drawing's model active).</summary>
     public FakeDocument? OpenLeavesActive { get; set; }
 
@@ -195,6 +202,19 @@ sealed class FakeSolidWorks : ISolidWorksApplication
     public object? PlatformObject { get; set; }
 
     public object? PlatformAddInObject() => PlatformObject;
+
+    /// <summary>What AddInObject answers by id; the add-in's CLSID answers <see cref="PlatformObject"/> unless listed here.</summary>
+    public System.Collections.Generic.Dictionary<string, object> AddInObjects { get; } =
+        new System.Collections.Generic.Dictionary<string, object>(System.StringComparer.OrdinalIgnoreCase);
+
+    public object? AddInObject(string id) =>
+        AddInObjects.TryGetValue(id, out var o) ? o : id == SwAgent.AddIn.Core.PlatformMembers.AddInClsid ? PlatformObject : null;
+
+    /// <summary>What FilePlmId reads, by file name.</summary>
+    public System.Collections.Generic.Dictionary<string, string> FilePlmIds { get; } =
+        new System.Collections.Generic.Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase);
+
+    public string? FilePlmId(string path) => FilePlmIds.TryGetValue(System.IO.Path.GetFileName(path), out var id) ? id : null;
 
     /// <summary>The platform items OpenByPlmId can open, by PLM id.</summary>
     public System.Collections.Generic.Dictionary<string, FakeDocument> PlatformItems { get; } =

@@ -25,11 +25,37 @@ public static class MateRequests
         if (alignment != null && (type == MateType.Lock || type == MateType.Perpendicular)) throw Invalid("/alignment", $"a {kind} mate has no alignment");
         if (flip == true && type != MateType.Distance && type != MateType.Angle) throw Invalid("/flip", "flip is for distance and angle mates: it puts the value on the other side");
     }
+
+    public static void ValidateLimits(MateType type, double? distanceMm, double? angleDeg, double? minMm, double? maxMm, double? minDeg, double? maxDeg)
+    {
+        string kind = WireNames.ForEnum(type);
+        if ((minMm == null) != (maxMm == null)) throw Invalid(minMm == null ? "/min_mm" : "/max_mm", "give min_mm and max_mm together");
+        if ((minDeg == null) != (maxDeg == null)) throw Invalid(minDeg == null ? "/min_deg" : "/max_deg", "give min_deg and max_deg together");
+        if (minMm != null && type != MateType.Distance) throw Invalid("/min_mm", $"min_mm and max_mm are limits of distance mates, not {kind}");
+        if (minDeg != null && type != MateType.Angle) throw Invalid("/min_deg", $"min_deg and max_deg are limits of angle mates, not {kind}");
+        if (minMm is double lo && maxMm is double hi)
+        {
+            if (!(lo >= 0 && lo <= hi && hi <= 100_000)) throw Invalid("/min_mm", $"limits must keep 0 <= min_mm <= max_mm <= 100000, not {lo} and {hi}");
+            if (distanceMm is double d && !(d >= lo && d <= hi)) throw Invalid("/distance_mm", $"distance_mm {d} lies outside the limits {lo} to {hi}");
+        }
+        if (minDeg is double a0 && maxDeg is double a1)
+        {
+            if (!(a0 >= 0 && a0 <= a1 && a1 <= 180)) throw Invalid("/min_deg", $"limits must keep 0 <= min_deg <= max_deg <= 180, not {a0} and {a1}");
+            if (angleDeg is double a && !(a >= a0 && a <= a1)) throw Invalid("/angle_deg", $"angle_deg {a} lies outside the limits {a0} to {a1}");
+        }
+    }
 }
 
 /// <summary>Describing and measuring mates, for every mate operation.</summary>
 public static class MateChecks
 {
+    /// <summary>
+    /// A limit mate's drive note. The 12.A live run (SOLIDWORKS 2027 SP0, 2026-12-02) found that IDragOperator moves a
+    /// component straight past a limit mate's maximum (DragAsUI and Drag alike), and a rebuild puts it back at the mate's
+    /// value, so dragging proves nothing about a limit: limits are checked by reading them back and the value within them.
+    /// </summary>
+    public const string NoDrive = "limits checked by reading them back and the value lying within them: on SOLIDWORKS 2027, IDragOperator moves a component without respecting its mates (12.A live run), so the add-in cannot drive a limit";
+
     /// <summary>A side read again after the solve: resolved afresh from its reference when it has one, and described as it is now.</summary>
     public static (object Entity, EntityInfo Info) Again(ReferenceService references, ISwDocument doc, ResolvedSide side, string field)
     {
@@ -50,6 +76,31 @@ public static class MateChecks
             new JsonObject { ["check"] = failing.Condition, ["expected"] = failing.Expected, ["measured"] = failing.Measured, ["tolerance"] = failing.Tolerance });
     }
 
+    /// <summary>The limits SOLIDWORKS holds are the ones asked for (0.001 mm, 0.01 degrees); verification_failed naming the first that is not.</summary>
+    public static void RequireLimits(MateFacts facts, double? minMm, double? maxMm, double? minDeg, double? maxDeg)
+    {
+        void One(string check, double? asked, double? held, double tolerance)
+        {
+            if (asked is double want && !(held is double got && Math.Abs(got - want) <= tolerance))
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    $"{facts.Name}'s {check} is {(held == null ? "not set" : held.Value.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture))}, not {want.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)}",
+                    new JsonObject { ["check"] = check, ["expected"] = want, ["measured"] = held });
+        }
+        One("min_mm", minMm, facts.MinMm, MateGeometry.DistanceToleranceMm);
+        One("max_mm", maxMm, facts.MaxMm, MateGeometry.DistanceToleranceMm);
+        One("min_deg", minDeg, facts.MinDeg, MateGeometry.AngleToleranceDeg);
+        One("max_deg", maxDeg, facts.MaxDeg, MateGeometry.AngleToleranceDeg);
+    }
+
+    /// <summary>The value measured for a limit mate's type lies within the limits it holds; nothing for a mate without limits.</summary>
+    public static IEnumerable<MateMeasurement> Within(MateFacts facts, IReadOnlyList<MateMeasurement> measured)
+    {
+        if (facts.MinMm is double lo && facts.MaxMm is double hi && measured.FirstOrDefault(m => m.Condition == "distance_mm") is MateMeasurement d)
+            yield return MateGeometry.WithinLimits("distance_within_limits_mm", d.Measured, lo, hi);
+        if (facts.MinDeg is double a0 && facts.MaxDeg is double a1 && measured.FirstOrDefault(m => m.Condition == "angle_deg") is MateMeasurement a)
+            yield return MateGeometry.WithinLimits("angle_within_limits_deg", a.Measured, a0, a1);
+    }
+
     public static MateInfo Describe(ReferenceService references, ISwDocument doc, ISwAssembly asm, object mate)
     {
         var facts = asm.ReadMate(mate);
@@ -57,6 +108,8 @@ public static class MateChecks
         {
             Name = facts.Name, Type = facts.Type, SolidWorksType = facts.SolidWorksType, Alignment = facts.Alignment, Flipped = facts.Flipped,
             DistanceMm = facts.DistanceMm, AngleDeg = facts.AngleDeg, Suppressed = facts.Suppressed, Error = facts.Error,
+            Kind = facts.Kind, MinMm = facts.MinMm, MaxMm = facts.MaxMm, MinDeg = facts.MinDeg, MaxDeg = facts.MaxDeg, Ratio = facts.Ratio,
+            DistancePerTurnMm = facts.DistancePerTurnMm, Option = facts.Option, Percent = facts.Percent, LockRotation = facts.LockRotation,
         };
         info.Reference = references.Issue(doc, mate, doc.Describe(mate));
         foreach (var (component, entity) in facts.Entities)
@@ -98,6 +151,7 @@ public sealed class MateAddOperation : AssemblyChangeOperation<MateAddRequest, M
     protected override MateAddResult Change(ISwDocument doc, ISwAssembly asm, MateAddRequest request, ModelTransaction tx, IOperationContext context)
     {
         MateRequests.Validate(request.Type, request.DistanceMm, request.AngleDeg, request.Alignment, request.Flip);
+        MateRequests.ValidateLimits(request.Type, request.DistanceMm, request.AngleDeg, request.MinMm, request.MaxMm, request.MinDeg, request.MaxDeg);
         if (request.Entities.Count != 2) throw MateRequests.Invalid("/entities", $"a mate joins two sides; {request.Entities.Count} were given");
         var a = _a = MateEntities.Resolve(Services.References, doc, asm, request.Type, request.Entities[0], 0);
         var b = _b = MateEntities.Resolve(Services.References, doc, asm, request.Type, request.Entities[1], 1);
@@ -119,6 +173,7 @@ public sealed class MateAddOperation : AssemblyChangeOperation<MateAddRequest, M
         {
             Type = request.Type, Entities = new[] { a.Entity, b.Entity }, Alignment = request.Alignment, Flip = request.Flip == true,
             DistanceMm = request.DistanceMm, AngleDeg = request.AngleDeg, Name = request.Name,
+            MinMm = request.MinMm, MaxMm = request.MaxMm, MinDeg = request.MinDeg, MaxDeg = request.MaxDeg,
         };
         var mate = asm.AddMate(spec, out string? error);
         if (mate != null)
@@ -147,14 +202,21 @@ public sealed class MateAddOperation : AssemblyChangeOperation<MateAddRequest, M
         var facts = asm.ReadMate(mate);
         if (facts.Error != null)
             throw new SwAgentException(ErrorCode.VerificationFailed, $"{facts.Name} has the mate error {facts.Error}", new JsonObject { ["check"] = "mate_error", ["measured"] = facts.Error });
+        MateChecks.RequireLimits(facts, request.MinMm, request.MaxMm, request.MinDeg, request.MaxDeg);
         result.Measured = request.Type == MateType.Lock
             ? MateGeometry.Locked(_lockA!, _lockB!, asm.Read(_a!.Entity).Transform, asm.Read(_b!.Entity).Transform).ToList()
             : MateChecks.Measure(doc, request.Type,
                 MateChecks.Again(Services.References, doc, _a!, "/entities/0/entity"),
                 MateChecks.Again(Services.References, doc, _b!, "/entities/1/entity"),
                 request.DistanceMm, request.AngleDeg);
+        result.Measured.AddRange(MateChecks.Within(facts, result.Measured).ToList());
+        if (facts.MinMm != null || facts.MinDeg != null) result.Drive = MateChecks.NoDrive;
         MateChecks.Require(result.Measured, facts.Name);
         result.Mate.Alignment = facts.Alignment;
+        result.Mate.MinMm = facts.MinMm;
+        result.Mate.MaxMm = facts.MaxMm;
+        result.Mate.MinDeg = facts.MinDeg;
+        result.Mate.MaxDeg = facts.MaxDeg;
     }
 }
 
@@ -174,28 +236,41 @@ public sealed class MateEditOperation : AssemblyChangeOperation<MateEditRequest,
 
     protected override MateEditResult Change(ISwDocument doc, ISwAssembly asm, MateEditRequest request, ModelTransaction tx, IOperationContext context)
     {
-        if (request.DistanceMm == null && request.AngleDeg == null && request.Alignment == null && request.Flip == null && request.Suppressed == null)
-            throw MateRequests.Invalid("/mate", "give at least one of distance_mm, angle_deg, alignment, flip and suppressed");
+        if (request.DistanceMm == null && request.AngleDeg == null && request.Alignment == null && request.Flip == null && request.Suppressed == null
+            && request.MinMm == null && request.MaxMm == null && request.MinDeg == null && request.MaxDeg == null)
+            throw MateRequests.Invalid("/mate", "give at least one of distance_mm, angle_deg, min_mm and max_mm, min_deg and max_deg, alignment, flip and suppressed");
         var mate = MateLookup.Find(Services.References, doc, asm, request.Mate, "/mate");
         var facts = asm.ReadMate(mate);
         if (!(facts.Type is MateType type))
-            throw MateRequests.Invalid("/mate", $"{facts.Name} is a {facts.SolidWorksType} mate; mate.edit changes the standard mates, and api.call reaches the others");
+        {
+            if (request.DistanceMm != null || request.AngleDeg != null || request.Alignment != null || request.Flip != null
+                || request.MinMm != null || request.MaxMm != null || request.MinDeg != null || request.MaxDeg != null)
+            {
+                throw MateRequests.Invalid("/mate", $"{facts.Name} is a {(facts.Kind is MateKind k ? WireNames.ForEnum(k) : facts.SolidWorksType)} mate; mate.edit suppresses or unsuppresses it, and its other values are changed by deleting it (mate.delete) and adding it again");
+            }
+            SetSuppressed(asm, tx, mate, facts, request.Suppressed!.Value);
+            asm.Rebuild();
+            context.Log.Info($"mate.edit: {facts.Name}: {tx.Changed.Count} change(s)");
+            return new MateEditResult { Mate = MateChecks.Describe(Services.References, doc, asm, mate) };
+        }
         if (request.DistanceMm != null && type != MateType.Distance) throw MateRequests.Invalid("/distance_mm", $"{facts.Name} is a {WireNames.ForEnum(type)} mate; distance_mm is for distance mates");
         if (request.AngleDeg != null && type != MateType.Angle) throw MateRequests.Invalid("/angle_deg", $"{facts.Name} is a {WireNames.ForEnum(type)} mate; angle_deg is for angle mates");
         MateRequests.Validate(type, request.DistanceMm ?? facts.DistanceMm, request.AngleDeg ?? facts.AngleDeg, request.Alignment, request.Flip);
+        // A request with one limit of a pair is refused; the stored pair applies when neither is given.
+        MateRequests.ValidateLimits(type, request.DistanceMm ?? facts.DistanceMm, request.AngleDeg ?? facts.AngleDeg,
+            request.MinMm ?? (request.MaxMm == null ? facts.MinMm : null), request.MaxMm ?? (request.MinMm == null ? facts.MaxMm : null),
+            request.MinDeg ?? (request.MaxDeg == null ? facts.MinDeg : null), request.MaxDeg ?? (request.MinDeg == null ? facts.MaxDeg : null));
 
-        if (request.Suppressed is bool suppress && suppress != facts.Suppressed)
-        {
-            bool was = facts.Suppressed;
-            if (!asm.SetMateSuppressed(mate, suppress))
-                throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not {(suppress ? "suppress" : "unsuppress")} {facts.Name}", new JsonObject { ["mate"] = facts.Name });
-            tx.Edited(Item(facts.Name, "suppressed", Bool(was), Bool(suppress)), () => asm.SetMateSuppressed(mate, was));
-        }
+        if (request.Suppressed is bool suppress) SetSuppressed(asm, tx, mate, facts, suppress);
         var old = Spec(type, facts, null);
         var now = Spec(type, facts, request);
         var changes = new List<ChangedItem>();
         if (request.DistanceMm is double d && d != facts.DistanceMm) changes.Add(Item(facts.Name, "distance_mm", Num(facts.DistanceMm), Num(d)));
         if (request.AngleDeg is double g && g != facts.AngleDeg) changes.Add(Item(facts.Name, "angle_deg", Num(facts.AngleDeg), Num(g)));
+        if (request.MinMm is double lo && lo != facts.MinMm) changes.Add(Item(facts.Name, "min_mm", Num(facts.MinMm), Num(lo)));
+        if (request.MaxMm is double hi && hi != facts.MaxMm) changes.Add(Item(facts.Name, "max_mm", Num(facts.MaxMm), Num(hi)));
+        if (request.MinDeg is double lo2 && lo2 != facts.MinDeg) changes.Add(Item(facts.Name, "min_deg", Num(facts.MinDeg), Num(lo2)));
+        if (request.MaxDeg is double hi2 && hi2 != facts.MaxDeg) changes.Add(Item(facts.Name, "max_deg", Num(facts.MaxDeg), Num(hi2)));
         if (request.Alignment is MateAlignment al && al != facts.Alignment) changes.Add(Item(facts.Name, "alignment", facts.Alignment == null ? "" : WireNames.ForEnum(facts.Alignment.Value), WireNames.ForEnum(al)));
         if (request.Flip is bool f && f != facts.Flipped) changes.Add(Item(facts.Name, "flip", Bool(facts.Flipped), Bool(f)));
         if (changes.Count > 0)
@@ -209,6 +284,15 @@ public sealed class MateEditOperation : AssemblyChangeOperation<MateEditRequest,
         return new MateEditResult { Mate = MateChecks.Describe(Services.References, doc, asm, mate) };
     }
 
+    static void SetSuppressed(ISwAssembly asm, ModelTransaction tx, object mate, MateFacts facts, bool suppress)
+    {
+        if (suppress == facts.Suppressed) return;
+        bool was = facts.Suppressed;
+        if (!asm.SetMateSuppressed(mate, suppress))
+            throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not {(suppress ? "suppress" : "unsuppress")} {facts.Name}", new JsonObject { ["mate"] = facts.Name });
+        tx.Edited(Item(facts.Name, "suppressed", Bool(was), Bool(suppress)), () => asm.SetMateSuppressed(mate, was));
+    }
+
     static MateSpec Spec(MateType type, MateFacts f, MateEditRequest? r) => new MateSpec
     {
         Type = type,
@@ -216,6 +300,12 @@ public sealed class MateEditOperation : AssemblyChangeOperation<MateEditRequest,
         Flip = r?.Flip ?? f.Flipped,
         DistanceMm = r?.DistanceMm ?? f.DistanceMm,
         AngleDeg = r?.AngleDeg ?? f.AngleDeg,
+        MinMm = r?.MinMm ?? f.MinMm,
+        MaxMm = r?.MaxMm ?? f.MaxMm,
+        MinDeg = r?.MinDeg ?? f.MinDeg,
+        MaxDeg = r?.MaxDeg ?? f.MaxDeg,
+        // The old values, for a rollback: a mate that had no limits loses any the edit gave it.
+        ClearLimits = r == null && f.MinMm == null && f.MaxMm == null && f.MinDeg == null && f.MaxDeg == null,
     };
 
     static ChangedItem Item(string name, string property, string before, string after) =>
@@ -236,13 +326,17 @@ public sealed class MateEditOperation : AssemblyChangeOperation<MateEditRequest,
             throw Failed(facts.Name, "distance_mm", Num(d), Num(facts.DistanceMm));
         if (request.AngleDeg is double g && !(Math.Abs((facts.AngleDeg ?? double.NaN) - g) <= MateGeometry.AngleToleranceDeg))
             throw Failed(facts.Name, "angle_deg", Num(g), Num(facts.AngleDeg));
+        MateChecks.RequireLimits(facts, request.MinMm, request.MaxMm, request.MinDeg, request.MaxDeg);
         if (facts.Suppressed) return;
         if (facts.Error != null)
             throw new SwAgentException(ErrorCode.VerificationFailed, $"{facts.Name} has the mate error {facts.Error}", new JsonObject { ["check"] = "mate_error", ["measured"] = facts.Error });
-        if (facts.Type == MateType.Lock || facts.Entities.Count != 2) return;
+        // An advanced or mechanical mate is checked for its mate error only: its condition was measured when it was made.
+        if (facts.Type == null || facts.Type == MateType.Lock || facts.Entities.Count != 2) return;
         var a = facts.Entities[0].Entity;
         var b = facts.Entities[1].Entity;
         result.Measured = MateChecks.Measure(doc, facts.Type!.Value, (a, Services.References.Describe(doc, a)), (b, Services.References.Describe(doc, b)), facts.DistanceMm, facts.AngleDeg);
+        result.Measured.AddRange(MateChecks.Within(facts, result.Measured).ToList());
+        if (facts.MinMm != null || facts.MinDeg != null) result.Drive = MateChecks.NoDrive;
         MateChecks.Require(result.Measured, facts.Name);
     }
 

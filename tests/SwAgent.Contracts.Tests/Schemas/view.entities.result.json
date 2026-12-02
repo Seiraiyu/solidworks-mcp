@@ -47,7 +47,8 @@
               "sheet",
               "view",
               "annotation",
-              "table"
+              "table",
+              "body"
             ],
             "description": "edge or vertex."
           },
@@ -149,7 +150,8 @@
                   "sheet",
                   "view",
                   "annotation",
-                  "table"
+                  "table",
+                  "body"
                 ],
                 "description": "What it is."
               },

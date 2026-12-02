@@ -26,6 +26,7 @@ public enum ReferenceKind
     View,
     Annotation,
     Table,
+    Body,
 }
 
 /// <summary>What a reference string carries (design 371, References).</summary>

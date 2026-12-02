@@ -45,14 +45,14 @@ sealed partial class FakeDocument
     {
         Extrudes.Add(spec);
         if (FeatureSelectFails) throw new SwAgentException(ErrorCode.ApiError, "SOLIDWORKS did not select the sketch a feature needs");
-        if (FeatureRefuses) return null;
+        if (FeatureRefuses || (spec.ScopeBodies != null && ScopeRefused)) return null;
         var contents = ReadSketch(sketch);
         double area = spec.Thin != null ? spec.Thin.ThicknessMm * 40 : FeatureFacts.Region(contents)?.AreaMm2 ?? 100;
         double depth = spec.End == ExtrudeEnd.Blind || spec.End == ExtrudeEnd.MidPlane ? spec.DepthMm : ThroughMm;
         if (spec.Direction2 != null) depth += spec.Direction2.End == ExtrudeEnd.Blind ? spec.Direction2.DepthMm : ThroughMm;
         // SOLIDWORKS' type names (IFeature.GetTypeName2, 3.C live run): a boss is Extrusion, a thin boss ExtruThin, a cut ICE.
         string type = spec.Thin != null ? (spec.Cut ? "CutThin" : "ExtruThin") : spec.Cut ? "ICE" : "Extrusion";
-        return MakeFeature(spec.Cut ? "Cut-Extrude" : (spec.Thin != null ? "Extrude-Thin" : "Boss-Extrude"), type, (spec.Cut ? -1 : 1) * area * depth, contents.Segments.Count + 2);
+        return Scoped(MakeFeature(spec.Cut ? "Cut-Extrude" : (spec.Thin != null ? "Extrude-Thin" : "Boss-Extrude"), type, (spec.Cut ? -1 : 1) * area * depth, contents.Segments.Count + 2), spec.ScopeBodies);
     }
 
     public List<RevolveSpec> Revolves { get; } = new List<RevolveSpec>();
@@ -62,12 +62,12 @@ sealed partial class FakeDocument
     {
         Revolves.Add(spec);
         if (FeatureSelectFails) throw new SwAgentException(ErrorCode.ApiError, "SOLIDWORKS did not select the axis a feature needs");
-        if (FeatureRefuses) return null;
+        if (FeatureRefuses || (spec.ScopeBodies != null && ScopeRefused)) return null;
         var contents = ReadSketch(sketch);
         var region = FeatureFacts.Region(contents);
         var line = contents.Segments.FirstOrDefault(s => s.Entity == spec.Axis);
         double volume = region != null && line != null ? SwAgent.AddIn.Core.FeatureChecks.PappusVolume(region, line.Start!, line.End!, spec.AngleDeg) : 1000;
-        return MakeFeature(spec.Cut ? "Cut-Revolve" : "Revolve", spec.Cut ? "RevCut" : "Revolution", (spec.Cut ? -1 : 1) * volume, contents.Segments.Count(s => !s.Construction));
+        return Scoped(MakeFeature(spec.Cut ? "Cut-Revolve" : "Revolve", spec.Cut ? "RevCut" : "Revolution", (spec.Cut ? -1 : 1) * volume, contents.Segments.Count(s => !s.Construction)), spec.ScopeBodies);
     }
 
     /// <summary>Fillets and chamfers leave the edges they were given in the part (SOLIDWORKS not rounding them).</summary>

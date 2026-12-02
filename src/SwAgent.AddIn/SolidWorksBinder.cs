@@ -46,9 +46,13 @@ internal sealed class SolidWorksBinder : LateBinder
     readonly ILog _log;
     readonly HashSet<string> _reported = new HashSet<string>(StringComparer.Ordinal);
 
-    public SolidWorksBinder(ILog log)
+    readonly Func<IModelDoc2, bool> _usesDirtyPlatform;
+
+    /// <param name="usesDirtyPlatform">True when saving the document would first save an open platform document with unsaved changes (PlatformGuard.DirtyPlatformUsed).</param>
+    public SolidWorksBinder(ILog log, Func<IModelDoc2, bool>? usesDirtyPlatform = null)
     {
         _log = log;
+        _usesDirtyPlatform = usesDirtyPlatform ?? (_ => false);
     }
 
     /// <summary>IDispatch's first two methods, enough to read an object's type information.</summary>
@@ -71,18 +75,26 @@ internal sealed class SolidWorksBinder : LateBinder
     public override ApiObjectKind Classify(object target) =>
         target is ISldWorks ? ApiObjectKind.App : target is IModelDoc2 ? ApiObjectKind.Document : ApiObjectKind.Other;
 
+    /// <summary>
+    /// True when a Save member called on <paramref name="target"/> would write to the platform: the document (or the
+    /// document of an extension) is on it, or uses a platform document with unsaved changes that SaveUsed would save
+    /// first (issue #54).
+    /// </summary>
     public override bool OnPlatform(object target)
     {
         try
         {
-            string? id = target is IModelDoc2 doc ? doc.Extension.GetPLMID() : target is IModelDocExtension ext ? ext.GetPLMID() : null;
-            return !string.IsNullOrEmpty(id);
+            var doc = target as IModelDoc2 ?? (target as IModelDocExtension)?.Document as IModelDoc2;
+            return doc != null && SavesPlatform(doc.Extension.GetPLMID(), () => _usesDirtyPlatform(doc));
         }
         catch (COMException)
         {
             return false;
         }
     }
+
+    /// <summary>The rule <see cref="OnPlatform"/> applies, apart from SOLIDWORKS: a PLM id, or a dirty platform document used.</summary>
+    internal static bool SavesPlatform(string? plmId, Func<bool> usesDirtyPlatform) => !string.IsNullOrEmpty(plmId) || usesDirtyPlatform();
 
     public override string InterfaceName(object target)
     {

@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "description": "Tries each route to the 3DEXPERIENCE PLM Services add-in's API inside SOLIDWORKS (plan 8.B) and records what each gives: the object, a bind, every capability and the connection. Reads only. Diagnostics only.",
+  "properties": {
+    "construct": {
+      "type": "boolean",
+      "description": "Also construct TaskPaneInfra.EnoSwInterfaceImpl, as Dassault's Batch Save to 3DEXPERIENCE add-in does. False by default."
+    }
+  },
+  "additionalProperties": false
+}

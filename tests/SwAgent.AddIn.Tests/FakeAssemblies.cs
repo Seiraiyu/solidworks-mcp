@@ -228,11 +228,24 @@ sealed partial class FakeAssembly : ISwAssembly
     /// <summary>When true, a placement is ignored (a component its mates hold where it is).</summary>
     public bool PlacementIgnored { get; set; }
 
+    /// <summary>When set, placing a component moves its faces with it (by the origin's move), as SOLIDWORKS does; mate tests, whose checks measure faces, set it.</summary>
+    public bool EntitiesFollowPlacement { get; set; }
+
     public void SetTransform(object component, Transform transform)
     {
         var c = Of(component);
         Calls.Add($"place {c.Info.Name}");
-        if (!PlacementIgnored) c.Info.Transform = JsonCodec.Deserialize<Transform>(JsonCodec.Serialize(transform));
+        if (!PlacementIgnored)
+        {
+            var was = c.Info.Transform.Origin;
+            c.Info.Transform = JsonCodec.Deserialize<Transform>(JsonCodec.Serialize(transform));
+            if (EntitiesFollowPlacement)
+            {
+                var now = c.Info.Transform.Origin;
+                foreach (var e in _doc.Entities.Where(e => e.Component == c && e.Info.Origin != null))
+                    e.Info.Origin = new Point3(e.Info.Origin!.X + now.X - was.X, e.Info.Origin.Y + now.Y - was.Y, e.Info.Origin.Z + now.Z - was.Z);
+            }
+        }
         OnSolve?.Invoke(this);
     }
 

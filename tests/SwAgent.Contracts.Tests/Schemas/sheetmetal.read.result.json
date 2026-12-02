@@ -219,7 +219,8 @@
             "sheet",
             "view",
             "annotation",
-            "table"
+            "table",
+            "body"
           ],
           "description": "What it is."
         },

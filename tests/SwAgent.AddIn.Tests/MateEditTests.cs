@@ -63,12 +63,13 @@ public class MateEditTests : MateTestBase
     }
 
     [Fact]
-    public void An_advanced_mate_is_left_to_api_call()
+    public void A_mate_of_no_known_kind_takes_only_suppressed_and_is_named_by_its_SOLIDWORKS_type()
     {
         Asm.MateItems.Single().Facts.Type = null;
-        Asm.MateItems.Single().Facts.SolidWorksType = "swMateWIDTH";
-        var e = Fails(() => Edit(new MateEditRequest { Mate = "Distance1", Suppressed = true }));
-        Assert.Contains("api.call", e.Message);
+        Asm.MateItems.Single().Facts.SolidWorksType = "swMateUNKNOWN";
+        var e = Fails(() => Edit(new MateEditRequest { Mate = "Distance1", Flip = true }));
+        Assert.Contains("swMateUNKNOWN", e.Message);
+        Assert.Contains("mate.delete", e.Message);
     }
 
     [Fact]
@@ -76,5 +77,26 @@ public class MateEditTests : MateTestBase
     {
         Asm.EditMateRefused = true;
         Assert.Equal(ErrorCode.OperationFailed, Fails(() => Edit(new MateEditRequest { Mate = "Distance1", DistanceMm = 20 })).Code);
+    }
+
+    [Fact]
+    public void An_advanced_mate_is_suppressed_and_unsuppressed()
+    {
+        var entity = Doc.Add(ReferenceKind.Mate, new EntityInfo { Name = "Symmetric1", Geometry = GeometryType.Other });
+        Asm.MateItems.Add(new FakeMate(entity, new MateFacts { Name = "Symmetric1", Kind = MateKind.Symmetric, SolidWorksType = "swMateSYMMETRIC" }, new[] { PlateLeft, BlockLeft }));
+        var r = Run(new MateEditOperation(Services), new MateEditRequest { Document = "stand.SLDASM", Mate = "Symmetric1", Suppressed = true });
+        Assert.True(r.Mate.Suppressed);
+        r = Run(new MateEditOperation(Services), new MateEditRequest { Document = "stand.SLDASM", Mate = "Symmetric1", Suppressed = false });
+        Assert.False(r.Mate.Suppressed);
+    }
+
+    [Fact]
+    public void An_advanced_mates_other_values_are_refused_with_the_way_to_change_them()
+    {
+        var entity = Doc.Add(ReferenceKind.Mate, new EntityInfo { Name = "Width1", Geometry = GeometryType.Other });
+        Asm.MateItems.Add(new FakeMate(entity, new MateFacts { Name = "Width1", Kind = MateKind.Width, SolidWorksType = "swMateWIDTH" }, new[] { PlateLeft, BlockLeft }));
+        var e = Fails(() => Run(new MateEditOperation(Services), new MateEditRequest { Document = "stand.SLDASM", Mate = "Width1", DistanceMm = 3 }));
+        Assert.Equal(ErrorCode.InvalidArgument, e.Code);
+        Assert.Contains("mate.delete", e.Message);
     }
 }

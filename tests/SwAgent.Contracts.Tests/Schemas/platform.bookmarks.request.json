@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "description": "The user's recent 3DEXPERIENCE bookmarks, or the bookmarks one item is in (plm_id). Needs the PLM Services add-in's API: platform_unavailable says why when it cannot be used. There is no full bookmark tree or search. Reads only.",
+  "properties": {
+    "plm_id": {
+      "type": "string",
+      "description": "An item's PLM id, for the bookmarks it is in; absent for the recent bookmarks."
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,50 @@
+{
+  "type": "object",
+  "description": "What each route gave.",
+  "properties": {
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "One measurement.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What was measured."
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "True when it ran without an error."
+          },
+          "value": {
+            "type": "string",
+            "description": "What it gave, as text (cut at 4000 characters)."
+          },
+          "error": {
+            "type": "string",
+            "description": "The error, starting with its code or exception type."
+          },
+          "ms": {
+            "type": "integer",
+            "description": "How long it took."
+          }
+        },
+        "required": [
+          "name",
+          "ok",
+          "ms"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Each step in the order it ran."
+    },
+    "bound": {
+      "type": "string",
+      "description": "The first route over which every capability could be called; absent when none."
+    }
+  },
+  "required": [
+    "steps"
+  ],
+  "additionalProperties": false
+}

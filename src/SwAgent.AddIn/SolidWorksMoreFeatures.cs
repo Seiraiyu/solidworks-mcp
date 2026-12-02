@@ -20,24 +20,33 @@ internal sealed partial class SolidWorksDocument
     /// </summary>
     public object? Sweep(object profile, SweepSpec s)
     {
-        Doc.ClearSelection2(true);
+        var kept = s.ScopeBodies != null ? KeepSelection() : null;
         try
         {
-            Pick(profile, append: false, mark: 1);
-            Pick(s.Path, append: true, mark: 4);
-            foreach (var guide in s.Guides) Pick(guide, append: true, mark: 2);
-            var fm = Doc.FeatureManager;
-            const int follow = (int)swTwistControlType_e.swTwistControlFollowPath;
-            const int none = (int)swTangencyType_e.swTangencyNone;
-            return s.Cut
-                ? fm.InsertCutSwept5(false, true, follow, false, false, none, none, false, 0, 0, 0, none, true, true, 0, true,
-                    false, false, false, false, 0, 0)
-                : fm.InsertProtrusionSwept4(false, true, follow, false, false, none, none, false, 0, 0, 0, none, s.Merge, true, true, 0, true,
-                    false, 0, 0);
+            Doc.ClearSelection2(true);
+            try
+            {
+                Pick(profile, append: false, mark: 1);
+                Pick(s.Path, append: true, mark: 4);
+                foreach (var guide in s.Guides) Pick(guide, append: true, mark: 2);
+                PickScope(s.ScopeBodies);
+                var fm = Doc.FeatureManager;
+                const int follow = (int)swTwistControlType_e.swTwistControlFollowPath;
+                const int none = (int)swTangencyType_e.swTangencyNone;
+                return s.Cut
+                    ? fm.InsertCutSwept5(false, true, follow, false, false, none, none, false, 0, 0, 0, none, true, s.ScopeBodies == null, 0, true,
+                        false, false, false, false, 0, 0)
+                    : fm.InsertProtrusionSwept4(false, true, follow, false, false, none, none, false, 0, 0, 0, none, s.Merge, true, s.ScopeBodies == null, 0, true,
+                        false, 0, 0);
+            }
+            finally
+            {
+                Doc.ClearSelection2(true);
+            }
         }
         finally
         {
-            Doc.ClearSelection2(true);
+            if (kept != null) RestoreSelection(kept);
         }
     }
 
@@ -47,20 +56,29 @@ internal sealed partial class SolidWorksDocument
     /// </summary>
     public object? Loft(LoftSpec s)
     {
-        Doc.ClearSelection2(true);
+        var kept = s.ScopeBodies != null ? KeepSelection() : null;
         try
         {
-            for (int i = 0; i < s.Profiles.Count; i++) Pick(s.Profiles[i], append: i > 0, mark: 1);
-            foreach (var guide in s.Guides) Pick(guide, append: true, mark: 2);
-            var fm = Doc.FeatureManager;
-            const short none = (short)swTangencyType_e.swTangencyNone;
-            return s.Cut
-                ? fm.InsertCutBlend(false, true, false, 1, none, none, false, 0, 0, 0, true, true)
-                : fm.InsertProtrusionBlend2(false, true, false, 1, none, none, 1, 1, true, true, false, 0, 0, 0, s.Merge, true, true, 0);
+            Doc.ClearSelection2(true);
+            try
+            {
+                for (int i = 0; i < s.Profiles.Count; i++) Pick(s.Profiles[i], append: i > 0, mark: 1);
+                foreach (var guide in s.Guides) Pick(guide, append: true, mark: 2);
+                PickScope(s.ScopeBodies);
+                var fm = Doc.FeatureManager;
+                const short none = (short)swTangencyType_e.swTangencyNone;
+                return s.Cut
+                    ? fm.InsertCutBlend(false, true, false, 1, none, none, false, 0, 0, 0, true, s.ScopeBodies == null)
+                    : fm.InsertProtrusionBlend2(false, true, false, 1, none, none, 1, 1, true, true, false, 0, 0, 0, s.Merge, true, s.ScopeBodies == null, 0);
+            }
+            finally
+            {
+                Doc.ClearSelection2(true);
+            }
         }
         finally
         {
-            Doc.ClearSelection2(true);
+            if (kept != null) RestoreSelection(kept);
         }
     }
 

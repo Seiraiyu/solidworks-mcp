@@ -44,6 +44,53 @@ public enum MateAlignment
     Closest,
 }
 
+[Description("An advanced or mechanical mate's kind.")]
+public enum MateKind
+{
+    [Description("Two entities held symmetric about a plane.")]
+    Symmetric,
+
+    [Description("A tab held between two width faces.")]
+    Width,
+
+    [Description("Two circular or rectangular profiles centred on each other.")]
+    ProfileCenter,
+
+    [Description("Two components turning together at a ratio.")]
+    Gear,
+
+    [Description("A rack sliding as a pinion turns.")]
+    RackPinion,
+
+    [Description("Two components turning and sliding together, as a screw and a nut.")]
+    Screw,
+
+    [Description("A follower kept on a cam.")]
+    Cam,
+
+    [Description("A concentric and a coincident pair as one mate.")]
+    Hinge,
+
+    [Description("An axis or pin held in a slot.")]
+    Slot,
+}
+
+[Description("Where a width mate holds its tab between the width faces.")]
+public enum WidthOption
+{
+    [Description("Centred between the width faces.")]
+    Centred,
+
+    [Description("Anywhere between them.")]
+    Free,
+
+    [Description("distance_mm from the first width face to the nearer tab face.")]
+    Distance,
+
+    [Description("At percent of the free travel, from the first width face.")]
+    Percent,
+}
+
 [Description("One side of a mate.")]
 public sealed class MateEntity
 {
@@ -82,7 +129,7 @@ public sealed class MateInfo
     [Description("Its persistent reference (r1.mate.…). References are opaque: pass one back exactly as it was given, and never build or change one.")]
     public string? Reference { get; set; }
 
-    [Description("Its type, for the standard mates; absent for an advanced or mechanical mate (solid_works_type says which).")]
+    [Description("Its type, for the standard mates; absent for an advanced or mechanical mate (kind says which, solid_works_type gives SOLIDWORKS' name).")]
     public MateType? Type { get; set; }
 
     [Required]
@@ -90,7 +137,7 @@ public sealed class MateInfo
     public string SolidWorksType { get; set; } = "";
 
     [Required]
-    [Description("The two things it joins, each in the assembly's coordinates and naming its component.")]
+    [Description("Everything it joins, each in the assembly's coordinates and naming its component: two for most mates, the two sides then the plane for symmetric, the width faces then the tab for width (as SOLIDWORKS lists them).")]
     public List<EntityInfo> Entities { get; set; } = new List<EntityInfo>();
 
     [Description("Which way its sides face, as SOLIDWORKS holds it.")]
@@ -99,11 +146,41 @@ public sealed class MateInfo
     [Description("True when its dimension is flipped to the other side.")]
     public bool Flipped { get; set; }
 
-    [Description("A distance mate's distance, mm.")]
+    [Description("A distance mate's distance, a width mate's distance from its first width face (option distance), or a profile-centre mate's offset, mm.")]
     public double? DistanceMm { get; set; }
 
     [Description("An angle mate's angle, degrees.")]
     public double? AngleDeg { get; set; }
+
+    [Description("Its kind, for an advanced or mechanical mate; absent for a standard mate.")]
+    public MateKind? Kind { get; set; }
+
+    [Description("A limit distance mate's lower limit, mm.")]
+    public double? MinMm { get; set; }
+
+    [Description("A limit distance mate's upper limit, mm.")]
+    public double? MaxMm { get; set; }
+
+    [Description("A limit angle mate's lower limit, degrees.")]
+    public double? MinDeg { get; set; }
+
+    [Description("A limit angle mate's upper limit, degrees.")]
+    public double? MaxDeg { get; set; }
+
+    [Description("A gear mate's ratio as SOLIDWORKS holds it, numerator over denominator.")]
+    public double? Ratio { get; set; }
+
+    [Description("A rack and pinion's or a screw's travel per turn, mm.")]
+    public double? DistancePerTurnMm { get; set; }
+
+    [Description("A width mate's option.")]
+    public WidthOption? Option { get; set; }
+
+    [Description("A width mate's position as a percentage of its free travel (option percent).")]
+    public double? Percent { get; set; }
+
+    [Description("A profile-centre mate's rotation lock.")]
+    public bool? LockRotation { get; set; }
 
     [Description("True when it is suppressed in the active configuration.")]
     public bool Suppressed { get; set; }
@@ -113,7 +190,7 @@ public sealed class MateInfo
 }
 
 [Operation("mate.add", typeof(MateAddResult))]
-[Description("Adds a standard mate between two entities of an assembly's components, or two components for lock. Lengths in mm, angles in degrees, everything in the assembly's coordinates. An entity is a reference issued in the assembly (model.find), name@component for a component's planes, axes and points (front@bracket-1, Axis1@sub-1/pin-1), the assembly's own front, top, right or origin, or a reference issued in a component's own part with its component. Checked by measuring after the solve, not by SOLIDWORKS' word: the mate exists without an error, nothing is newly over defined, and its condition holds within 0.001 mm and 0.01 degrees (coincident and tangent touch, concentric axes collinear, parallel at 0, perpendicular at 90, distance and angle at their values, lock leaves the two where they were). Otherwise the mate is deleted and every component the solve moved is put back where it was. measured gives each condition; change.moved lists the components the solve moved. Busy with user_editing while the user is editing a sketch, has a command open or edits a component in context. Place components near where they belong first (component.place): closest alignment depends on where they are. References are opaque: pass one back exactly as it was given, and never build or change one.")]
+[Description("Adds a standard mate between two entities of an assembly's components, or two components for lock. Lengths in mm, angles in degrees, everything in the assembly's coordinates. An entity is a reference issued in the assembly (model.find), name@component for a component's planes, axes and points (front@bracket-1, Axis1@sub-1/pin-1), the assembly's own front, top, right or origin, or a reference issued in a component's own part with its component. Checked by measuring after the solve, not by SOLIDWORKS' word: the mate exists without an error, nothing is newly over defined, and its condition holds within 0.001 mm and 0.01 degrees (coincident and tangent touch, concentric axes collinear, parallel at 0, perpendicular at 90, distance and angle at their values, lock leaves the two where they were). Otherwise the mate is deleted and every component the solve moved is put back where it was. measured gives each condition; change.moved lists the components the solve moved. Busy with user_editing while the user is editing a sketch, has a command open or edits a component in context. Place components near where they belong first (component.place): closest alignment depends on where they are. Distance and angle mates take min_mm/max_mm or min_deg/max_deg to become limit mates, checked by reading the limits back and by the value lying within them; they are not driven past a limit, because on SOLIDWORKS 2027 IDragOperator moves a component without respecting its mates (see drive). References are opaque: pass one back exactly as it was given, and never build or change one.")]
 public sealed class MateAddRequest
 {
     [Description("The assembly: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
@@ -136,6 +213,18 @@ public sealed class MateAddRequest
     [Description("For angle only, required: degrees, 0 to 180.")]
     public double? AngleDeg { get; set; }
 
+    [Description("For distance only, with max_mm: the lower limit, mm, at most distance_mm. Limits make it a limit mate: the components may move while the distance stays within them.")]
+    public double? MinMm { get; set; }
+
+    [Description("For distance only, with min_mm: the upper limit, mm, at least distance_mm, at most 100000.")]
+    public double? MaxMm { get; set; }
+
+    [Description("For angle only, with max_deg: the lower limit, degrees, at most angle_deg.")]
+    public double? MinDeg { get; set; }
+
+    [Description("For angle only, with min_deg: the upper limit, degrees, at least angle_deg, at most 180.")]
+    public double? MaxDeg { get; set; }
+
     [Description("For distance and angle only: put the value on the other side. Default false.")]
     public bool? Flip { get; set; }
 
@@ -157,10 +246,13 @@ public sealed class MateAddResult : IAssemblyChangeResult
     [Required]
     [Description("What changed in the assembly; moved lists the components the solve moved.")]
     public AssemblyChange Change { get; set; } = new AssemblyChange();
+
+    [Description("For a limit mate: how its limits were checked. They are read back and the value must lie within them; nothing is driven past a limit, and this says why.")]
+    public string? Drive { get; set; }
 }
 
 [Operation("mate.edit", typeof(MateEditResult))]
-[Description("Changes a standard mate in place, in the active configuration: a distance mate's distance_mm, an angle mate's angle_deg, the alignment, the flip, or whether it is suppressed. Give at least one. Checked by measuring as mate.add is (a suppressed mate imposes nothing, so only its state is checked); otherwise the old values are put back, and so is every component the solve moved. References are opaque: pass one back exactly as it was given, and never build or change one.")]
+[Description("Changes a mate in place, in the active configuration: a standard mate's distance_mm, angle_deg, limits, alignment or flip, or whether any mate (advanced and mechanical included) is suppressed. A distance mate takes distance_mm and an angle mate angle_deg; setting min_mm/max_mm or min_deg/max_deg makes a distance or angle mate a limit mate. An advanced or mechanical mate takes only suppressed: delete it (mate.delete) and add it again to change its other values. Give at least one. Checked by measuring as mate.add is (a suppressed mate imposes nothing, so only its state is checked); otherwise the old values are put back, and so is every component the solve moved. References are opaque: pass one back exactly as it was given, and never build or change one.")]
 public sealed class MateEditRequest
 {
     [Description("The assembly: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
@@ -175,6 +267,18 @@ public sealed class MateEditRequest
 
     [Description("An angle mate's new angle, degrees, 0 to 180.")]
     public double? AngleDeg { get; set; }
+
+    [Description("A distance mate's new lower limit, mm, with max_mm: changes a limit mate's limits, or sets them and makes it a limit mate. At most distance_mm.")]
+    public double? MinMm { get; set; }
+
+    [Description("A distance mate's new upper limit, mm, with min_mm: at least distance_mm, at most 100000.")]
+    public double? MaxMm { get; set; }
+
+    [Description("An angle mate's new lower limit, degrees, with max_deg: changes a limit mate's limits, or sets them and makes it a limit mate. At most angle_deg.")]
+    public double? MinDeg { get; set; }
+
+    [Description("An angle mate's new upper limit, degrees, with min_deg: at least angle_deg, at most 180.")]
+    public double? MaxDeg { get; set; }
 
     [Description("aligned, anti_aligned or closest. Not for lock or perpendicular.")]
     public MateAlignment? Alignment { get; set; }
@@ -200,6 +304,9 @@ public sealed class MateEditResult : IAssemblyChangeResult
     [Required]
     [Description("What changed in the assembly; changed lists each property with its value before and after.")]
     public AssemblyChange Change { get; set; } = new AssemblyChange();
+
+    [Description("For a limit mate: how its limits were checked. They are read back and the value must lie within them; nothing is driven past a limit, and this says why.")]
+    public string? Drive { get; set; }
 }
 
 [Operation("mate.delete", typeof(MateDeleteResult))]
@@ -231,7 +338,7 @@ public sealed class MateDeleteResult : IAssemblyChangeResult
 }
 
 [Operation("mate.list", typeof(MateListResult), ReadOnly = true)]
-[Description("Lists an assembly's mates in tree order, all of them or those of one component: name, reference, type (and SOLIDWORKS' own type name for advanced and mechanical mates), the two things each joins (each naming its component, in the assembly's coordinates), alignment, distance or angle, whether it is suppressed, and its error. The assembly's own mates only; a subassembly's are in its own document. References are opaque: pass one back exactly as it was given, and never build or change one.")]
+[Description("Lists an assembly's mates in tree order, all of them or those of one component: name, reference, type, or kind for advanced and mechanical mates (with SOLIDWORKS' own type name), every entity it joins, limits and each kind's values, the two things each joins (each naming its component, in the assembly's coordinates), alignment, distance or angle, whether it is suppressed, and its error. The assembly's own mates only; a subassembly's are in its own document. References are opaque: pass one back exactly as it was given, and never build or change one.")]
 public sealed class MateListRequest
 {
     [Description("The assembly: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]

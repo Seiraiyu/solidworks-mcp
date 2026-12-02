@@ -31,6 +31,13 @@
     "merge": {
       "type": "boolean",
       "description": "For a boss: merge it with the bodies it touches. Default true. Not for a cut."
+    },
+    "bodies": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The feature's scope in a part with several bodies: a cut cuts only these solid bodies, a boss with merge merges only into these (names as body.list gives them, or references). Absent, SOLIDWORKS chooses as it always does (every body it reaches). Not for a boss with merge false. Checked: every other body keeps its volume."
     }
   },
   "required": [

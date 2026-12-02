@@ -60,6 +60,7 @@ public abstract class AssemblyChangeOperation<TRequest, TResult> : Operation<TRe
         _pending = null;
         var (doc, asm) = DocumentLocator.FindAssembly(Services.SolidWorks, DocumentOf(request), Name);
         AssemblyChangeGuard.Require(Services.SolidWorks, doc, asm, Name);
+        var kept = KeptSelection.Take(doc, Services.References);
         var before = Snapshot.Take(asm);
         var errorsBefore = new HashSet<string>(doc.WhatsWrong().Where(i => !i.Warning).Select(i => i.Feature), StringComparer.Ordinal);
         var tx = new ModelTransaction();
@@ -71,18 +72,19 @@ public abstract class AssemblyChangeOperation<TRequest, TResult> : Operation<TRe
         }
         catch (Exception e)
         {
-            throw Abort(asm, tx, before, e, verifying: false);
+            throw kept.RestoreAfter(doc, Services.References, Abort(asm, tx, before, e, verifying: false));
         }
         try
         {
             Check(doc, asm, request, result);
             result.Change = Evidence(doc, asm, tx, before, Joined(result));
+            result.Change.SelectionLost = KeptSelection.Reported(kept.Restore(doc, Services.References));
         }
         catch (Exception e)
         {
-            throw Abort(asm, tx, before, e, verifying: true);
+            throw kept.RestoreAfter(doc, Services.References, Abort(asm, tx, before, e, verifying: true));
         }
-        _pending = new Pending(doc, asm, tx, before, errorsBefore);
+        _pending = new Pending(doc, asm, tx, before, errorsBefore, kept);
         return result;
     }
 
@@ -111,7 +113,7 @@ public abstract class AssemblyChangeOperation<TRequest, TResult> : Operation<TRe
         }
         catch (Exception e)
         {
-            throw Abort(pending.Asm, pending.Tx, pending.Before, e, verifying: true);
+            throw pending.Kept.RestoreAfter(pending.Doc, Services.References, Abort(pending.Asm, pending.Tx, pending.Before, e, verifying: true));
         }
     }
 
@@ -184,8 +186,9 @@ public abstract class AssemblyChangeOperation<TRequest, TResult> : Operation<TRe
 
     sealed class Pending
     {
-        public Pending(ISwDocument doc, ISwAssembly asm, ModelTransaction tx, Snapshot before, HashSet<string> errorsBefore)
+        public Pending(ISwDocument doc, ISwAssembly asm, ModelTransaction tx, Snapshot before, HashSet<string> errorsBefore, KeptSelection kept)
         {
+            Kept = kept;
             Doc = doc;
             Asm = asm;
             Tx = tx;
@@ -198,6 +201,7 @@ public abstract class AssemblyChangeOperation<TRequest, TResult> : Operation<TRe
         public ModelTransaction Tx { get; }
         public Snapshot Before { get; }
         public HashSet<string> ErrorsBefore { get; }
+        public KeptSelection Kept { get; }
     }
 }
 

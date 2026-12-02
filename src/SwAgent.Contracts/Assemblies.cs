@@ -150,6 +150,9 @@ public sealed class AssemblyChange
     [Required]
     [Description("How far the position of each component the change made, edited or moved is defined now.")]
     public List<ComponentConstraint> Constraints { get; set; } = new List<ComponentConstraint>();
+
+    [Description("The user's selected items that could not be put back after the change's rebuild (each by type and reference), because the change deleted or replaced them. Absent when the whole selection was put back, as it is after every change.")]
+    public List<string>? SelectionLost { get; set; }
 }
 
 [Description("A component whose position a change moved.")]

@@ -333,8 +333,24 @@ internal sealed partial class SolidWorksDocument : ISwDocument
         var list = new List<SelectedObject>();
         if (!(Doc.SelectionManager is ISelectionMgr manager)) return list;
         int count = Math.Min(manager.GetSelectedObjectCount2(-1), max);
-        for (int i = 1; i <= count; i++) list.Add(new SelectedObject(manager.GetSelectedObjectType3(i, -1), manager.GetSelectedObject6(i, -1)));
+        for (int i = 1; i <= count; i++)
+            list.Add(new SelectedObject(manager.GetSelectedObjectType3(i, -1), manager.GetSelectedObject6(i, -1), manager.GetSelectedObjectMark(i)));
         return list;
+    }
+
+    public bool SelectMarked(object entity, int mark)
+    {
+        SelectData? data = (Doc.SelectionManager as ISelectionMgr)?.CreateSelectData();
+        if (data != null) data.Mark = mark;
+        return entity switch
+        {
+            IComponent2 component => component.Select4(true, data, false),
+            IFeature feature => feature.Select2(true, mark),
+            IEntity e => e.Select4(true, data),
+            IAnnotation annotation => annotation.Select3(true, data),
+            IView view => Doc.Extension.SelectByID2(view.GetName2(), "DRAWINGVIEW", 0, 0, 0, true, mark, null, 0),
+            _ => false,
+        };
     }
 
     public void ClearSelection() => Doc.ClearSelection2(true);
@@ -343,6 +359,7 @@ internal sealed partial class SolidWorksDocument : ISwDocument
     {
         IComponent2 component => component.Select4(append, null, false),
         IFeature feature => feature.Select2(append, 0),
+        IBody2 body => body.Select2(append, null),
         IEntity e => e.Select4(append, null),
         _ => false,
     };
@@ -363,6 +380,7 @@ internal sealed partial class SolidWorksDocument : ISwDocument
     public ReferenceKind? KindOf(object entity) => entity switch
     {
         IComponent2 _ => ReferenceKind.Component,
+        IBody2 _ => ReferenceKind.Body,
         IFeature f => FeatureKind(f.GetTypeName2()),
         IFace2 _ => ReferenceKind.Face,
         IEdge _ => ReferenceKind.Edge,
@@ -391,6 +409,7 @@ internal sealed partial class SolidWorksDocument : ISwDocument
     public EntityInfo Describe(object entity) => entity switch
     {
         IComponent2 c => new EntityInfo { Kind = ReferenceKind.Component, Name = c.Name2, Geometry = GeometryType.Other },
+        IBody2 b => new EntityInfo { Kind = ReferenceKind.Body, Name = b.Name, Geometry = GeometryType.Other },
         IFeature f => DescribeFeature(f),
         IFace2 face => DescribeFace(face),
         IEdge edge => DescribeEdge(edge),

@@ -16,6 +16,7 @@ public abstract class MateTestBase : AssemblyTestBase
 
     protected MateTestBase()
     {
+        Asm.EntitiesFollowPlacement = true;
         Plate = Asm.AddComponent("plate-1", PathOf("base.SLDPRT"), fix: true);
         Pin = Asm.AddComponent("pin-1", PathOf("pin.SLDPRT"), new Point3(60, 0, 0));
         Block = Asm.AddComponent("block-1", PathOf("base.SLDPRT"), new Point3(0, 40, 0));

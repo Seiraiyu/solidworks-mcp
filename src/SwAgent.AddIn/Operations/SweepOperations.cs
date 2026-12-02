@@ -13,6 +13,8 @@ public sealed class FeatureSweepOperation : ModelChangeOperation<FeatureSweepReq
     {
     }
 
+    BodyScope? _scope;
+
     protected override string? DocumentOf(FeatureSweepRequest request) => request.Document;
 
     static string What(FeatureSweepRequest request) => request.Mode == FeatureMode.Cut ? "cut sweep" : "boss sweep";
@@ -21,6 +23,7 @@ public sealed class FeatureSweepOperation : ModelChangeOperation<FeatureSweepReq
     {
         bool cut = request.Mode == FeatureMode.Cut;
         if (cut && request.Merge != null) throw FeatureFacts.Invalid("merge", "merge is for a boss; a cut always removes material from the bodies it meets");
+        _scope = BodyScope.Resolve(Services.References, doc, request.Bodies, cut, request.Merge ?? true);
         var references = Services.References;
         var (profile, _) = references.Resolve(doc, request.Profile, "profile", ReferenceKind.Sketch);
         var contents = FeatureFacts.Profile(doc, profile, "profile", What(request));
@@ -34,9 +37,11 @@ public sealed class FeatureSweepOperation : ModelChangeOperation<FeatureSweepReq
                 throw FeatureFacts.Invalid($"/guides/{i}", $"/guides/{i} is the profile or the path; a guide is a sketch of its own");
         }
         spec.Guides.AddRange(guides);
+        spec.ScopeBodies = _scope?.Bodies;
         var feature = doc.Sweep(profile, spec)
             ?? throw FeatureFacts.NotMade(doc, What(request), $"of {contents.Name}", "check that the path starts on the profile's plane and that the profile does not cross itself as it follows the path");
-        return FeatureFacts.Made(references, doc, feature, tx);
+        var made = FeatureFacts.Made(references, doc, feature, tx);
+        return made;
     }
 
     /// <summary>The feature is a sweep, there is a body, the volume moved the right way, and a boss along one line on an empty part is exactly area × length.</summary>
@@ -65,6 +70,7 @@ public sealed class FeatureSweepOperation : ModelChangeOperation<FeatureSweepReq
             }
         }
         FeatureFacts.MadeFaces(result, What(request));
+        _scope?.Check(doc, result, What(request));
     }
 }
 
@@ -75,6 +81,8 @@ public sealed class FeatureLoftOperation : ModelChangeOperation<FeatureLoftReque
     {
     }
 
+    BodyScope? _scope;
+
     protected override string? DocumentOf(FeatureLoftRequest request) => request.Document;
 
     static string What(FeatureLoftRequest request) => request.Mode == FeatureMode.Cut ? "cut loft" : "boss loft";
@@ -84,6 +92,7 @@ public sealed class FeatureLoftOperation : ModelChangeOperation<FeatureLoftReque
         bool cut = request.Mode == FeatureMode.Cut;
         if (cut && request.Merge != null) throw FeatureFacts.Invalid("merge", "merge is for a boss; a cut always removes material from the bodies it meets");
         if (request.Profiles.Count < 2) throw FeatureFacts.Invalid("profiles", "a loft needs at least two profiles, in the order it passes through them");
+        _scope = BodyScope.Resolve(Services.References, doc, request.Bodies, cut, request.Merge ?? true);
         var references = Services.References;
         var spec = new LoftSpec { Cut = cut, Merge = request.Merge ?? true };
         spec.Profiles.AddRange(FeatureFacts.Entities(references, doc, request.Profiles, "profiles", ReferenceKind.Sketch));
@@ -95,9 +104,11 @@ public sealed class FeatureLoftOperation : ModelChangeOperation<FeatureLoftReque
                 throw FeatureFacts.Invalid($"/guides/{i}", $"/guides/{i} is one of the profiles; a guide is a sketch of its own");
         }
         spec.Guides.AddRange(guides);
+        spec.ScopeBodies = _scope?.Bodies;
         var feature = doc.Loft(spec)
             ?? throw FeatureFacts.NotMade(doc, What(request), $"through {spec.Profiles.Count} profiles", "check that each profile is closed and on its own plane, and that every guide touches every profile");
-        return FeatureFacts.Made(references, doc, feature, tx);
+        var made = FeatureFacts.Made(references, doc, feature, tx);
+        return made;
     }
 
     /// <summary>The feature is a loft, there is a body, and the volume moved the right way.</summary>
@@ -109,6 +120,7 @@ public sealed class FeatureLoftOperation : ModelChangeOperation<FeatureLoftReque
         FeatureFacts.HasBody(bodies, What(request));
         FeatureFacts.VolumeChanged(result, What(request), VolumeBefore, Volume(doc, bodies), cut ? -1 : 1);
         FeatureFacts.MadeFaces(result, What(request));
+        _scope?.Check(doc, result, What(request));
     }
 }
 
