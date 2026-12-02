@@ -50,6 +50,7 @@ sealed partial class FakeDocument
     public string? EquationFile { get; set; }
 
     /// <summary>When set, AddEquation and SetEquation refuse a text containing it (-1) and change nothing.</summary>
+    /// <remarks>They also refuse a list of configurations that leaves out the active one, as SOLIDWORKS 2027 does (plan 9.C's live probe).</remarks>
     public string? EquationRefused { get; set; }
 
     /// <summary>When true, writes and deletes answer success and change nothing (SOLIDWORKS ignoring them).</summary>
@@ -63,9 +64,11 @@ sealed partial class FakeDocument
 
     double MmPerLengthUnit => EquationUnits.ToMm(1, LengthUnit);
 
-    public FakeEquation AddEquationText(string text, bool global = false)
+    /// <summary>An equation as the document holds it: in every configuration, or only in those named in <paramref name="only"/>.</summary>
+    public FakeEquation AddEquationText(string text, bool global = false, string[]? only = null)
     {
-        var e = new FakeEquation { Text = text, Global = global };
+        var e = new FakeEquation { Text = only == null ? text : null, Global = global };
+        foreach (string c in only ?? new string[0]) e.In[c] = text;
         EquationList.Add(e);
         return e;
     }
@@ -78,6 +81,7 @@ sealed partial class FakeDocument
     {
         EquationCalls.Add($"add {index} {text}{Scope(configurations)}");
         if (EquationRefused != null && text.Contains(EquationRefused)) return -1;
+        if (configurations != null && !configurations.Contains(Active)) return -1;
         if (EquationsIgnored) return EquationList.Count;
         string target = EquationText.TargetOf(text);
         var e = new FakeEquation { Text = configurations == null ? text : null, Global = !EquationText.IsDimension(target) && FeatureByName(target) == null };
@@ -95,6 +99,7 @@ sealed partial class FakeDocument
     {
         EquationCalls.Add($"set {index} {text}{Scope(configurations)}");
         if (EquationRefused != null && text.Contains(EquationRefused)) return -1;
+        if (configurations != null && !configurations.Contains(Active)) return -1;
         if (EquationsIgnored) return 1;
         var e = EquationList[index];
         if (configurations == null)

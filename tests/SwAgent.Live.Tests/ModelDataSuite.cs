@@ -378,26 +378,30 @@ public sealed class ModelDataSuite : IClassFixture<ModelDataSuiteRun>
 
     [SkippableFact, Step(13)]
     public Task A_value_for_one_configuration_leaves_the_active_one_alone() => _run.CaseAsync(13,
-        "Width = 80mm in Long while Default is active: Default stays 12000 mm³, Long 16000 mm³ once active; then changed only in the active configuration: 14000 mm³", async () =>
+        "Width = 80mm in Long refused while Default is active; written once Long is active: Long 16000 mm³, Default stays 12000 mm³; then changed only in the active configuration: 14000 mm³", async () =>
     {
         Skip.If(_eblock == null, "case 12 made no block");
         string block = _eblock!;
-        var lng = await SetEquations(block, ("Width", "80mm", new[] { "Long" }));
-        Near(12000, lng.Change.VolumeAfterMm3, "Default after Long's value was set");
-        var inDefault = (await ListEquations(block)).Equations.Single(e => e.Target == "Width");
-        Assert.False(inDefault.AllConfigurations);
-        Assert.Contains("60", inDefault.Text);
+        var notActive = await Refused(() => SetEquations(block, ("Width", "80mm", new[] { "Long" })));
+        Assert.Equal(ErrorCode.InvalidArgument, notActive.Code);
         await Activate(block, "Long");
-        var longMass = await Mass(block);
+        var lng = await SetEquations(block, ("Width", "80mm", new[] { "Long" }));
+        Near(16000, lng.Change.VolumeAfterMm3, "Long once its value was set");
         var inLong = (await ListEquations(block)).Equations.Single(e => e.Target == "Width");
+        Assert.False(inLong.AllConfigurations);
+        Assert.Contains("80", inLong.Text);
         await Activate(block, "Default");
-        Near(16000, longMass.VolumeMm3, "Long once active");
+        var defaultMass = await Mass(block);
+        var inDefault = (await ListEquations(block)).Equations.Single(e => e.Target == "Width");
+        Near(12000, defaultMass.VolumeMm3, "Default after Long's value was set");
+        Assert.Contains("60", inDefault.Text);
         var refused = await Refused(() => SetEquations(block, ("Width", "70mm", null)));
         Assert.Equal(ErrorCode.InvalidArgument, refused.Code);
         var dflt = await SetEquations(block, ("Width", "70mm", new[] { "Default" }));
         Near(14000, dflt.Change.VolumeAfterMm3, "Default at Width = 70mm");
-        return $"in Default '{inDefault.Text}' (all_configurations {inDefault.AllConfigurations}, suppressed {inDefault.Suppressed}); " +
-               $"in Long '{inLong.Text}' (all_configurations {inLong.AllConfigurations}), {longMass.VolumeMm3:0.###} mm³; without configurations: {refused.Message}";
+        return $"in Long '{inLong.Text}' (all_configurations {inLong.AllConfigurations}), {lng.Change.VolumeAfterMm3:0.###} mm³; " +
+               $"in Default '{inDefault.Text}' (all_configurations {inDefault.AllConfigurations}, suppressed {inDefault.Suppressed}), {defaultMass.VolumeMm3:0.###} mm³; " +
+               $"Long while Default active: {notActive.Message}; without configurations: {refused.Message}";
     });
 
     [SkippableFact, Step(14)]

@@ -1,6 +1,6 @@
 {
   "type": "object",
-  "description": "Adds or replaces equations and global variables of a part or an assembly, by target: a global variable's name (Width) or a dimension's full name (D1@Boss-Extrude1). The expression is SOLIDWORKS' own and is passed as written (40mm, \"Width\" * 2); the add-in writes the quoted left side. Write units: a bare number is in the document's units. Every configuration takes it, or those named; the active configuration stays active. An equation that already applies in some configurations only is changed only in the active configuration. Then the equations are solved once and the model rebuilt once. Checked: each equation reads back as written, none that solved before fails to solve, and each dimension an equation drives in the active configuration reads the value its equation gives, in mm or degrees; a configuration that is not active is checked by scope only (activate it to see its values). Otherwise every equation is put back (rolled back). Equations linked to an external file are refused. The document is rebuilt, not saved. Busy with user_editing while the user is editing a sketch or has a command open.",
+  "description": "Adds or replaces equations and global variables of a part or an assembly, by target: a global variable's name (Width) or a dimension's full name (D1@Boss-Extrude1). The expression is SOLIDWORKS' own and is passed as written (40mm, \"Width\" * 2); the add-in writes the quoted left side. Write units: a bare number is in the document's units. Every configuration takes it, or those named, which must include the active configuration (SOLIDWORKS writes an equation only there: make another active with configuration.activate first); the active configuration stays active. An equation that already applies in some configurations only is changed only in the active configuration. Then the equations are solved once and the model rebuilt once. Checked: each equation reads back as written, none that solved before fails to solve, and each dimension an equation drives in the active configuration reads the value its equation gives, in mm or degrees; a configuration that is not active is checked by scope only (activate it to see its values). Otherwise every equation is put back (rolled back). Equations linked to an external file are refused. The document is rebuilt, not saved. Busy with user_editing while the user is editing a sketch or has a command open.",
   "properties": {
     "document": {
       "type": "string",
@@ -25,7 +25,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The configurations it is written in, by name. Every configuration when absent. An equation that already applies in some configurations only is changed only in the active one, named alone."
+            "description": "The configurations it is written in, by name; they must include the active configuration, as SOLIDWORKS writes an equation only there (make another active with configuration.activate first). Every configuration when absent. An equation that already applies in some configurations only is changed only in the active one, named alone."
           }
         },
         "required": [

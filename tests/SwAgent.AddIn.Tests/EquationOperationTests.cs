@@ -214,16 +214,30 @@ public class EquationOperationTests : DocumentTestBase
     }
 
     [Fact]
-    public void A_value_for_one_configuration_leaves_the_active_one_as_it_was()
+    public void A_value_for_one_configuration_is_written_while_it_is_active_and_leaves_the_others()
     {
+        _part.Active = "Long";
         var r = Set(("Width", "80mm", new[] { "Long" }));
         Assert.Equal("set 0 \"Width\" = 80mm [Long]", _part.EquationCalls[0]);
-        Assert.Equal(40, D1);
-        Assert.Equal("Default", _part.Active);
+        Assert.Equal(80, D1);
+        Assert.Equal("Long", _part.Active);
         var width = r.Equations[0];
-        Assert.Equal(("\"Width\" = 40mm", false), (width.Text, width.AllConfigurations));
+        Assert.Equal(("\"Width\" = 80mm", false), (width.Text, width.AllConfigurations));
         Assert.Equal("\"Width\" = 80mm (in Long)", Assert.Single(r.Change.Changed).After);
-        Assert.Equal("\"Width\" = 80mm", _part.EquationList[0].TextIn("Long"));
+        Assert.Equal("\"Width\" = 40mm", _part.EquationList[0].TextIn("Default"));
+    }
+
+    [Fact]
+    public void A_list_of_configurations_without_the_active_one_is_refused_and_nothing_is_written()
+    {
+        var e = Fails(() => Set(("Width", "80mm", new[] { "Long" })));
+        Assert.Equal(ErrorCode.InvalidArgument, e.Code);
+        Assert.Equal("/equations/0/configurations", e.Error.Details!["field"]);
+        Assert.Equal("Default", e.Error.Details!["active"]);
+        Assert.Contains("configuration.activate", e.Error.Message);
+        Assert.Equal(ErrorCode.InvalidArgument, Fails(() => Set(("Depth", "5mm", new[] { "Long" }))).Code);
+        Assert.Empty(_part.EquationCalls);
+        Assert.Equal(40, D1);
     }
 
     [Fact]
@@ -273,13 +287,15 @@ public class EquationOperationTests : DocumentTestBase
     }
 
     [Fact]
-    public void A_new_equation_for_another_configuration_does_not_apply_in_the_active_one()
+    public void A_new_equation_for_the_active_configuration_alone_does_not_apply_in_another()
     {
-        var r = Set(("Depth", "5mm", new[] { "Long" }));
-        Assert.Equal("add -1 \"Depth\" = 5mm [Long]", _part.EquationCalls[0]);
+        var r = Set(("Depth", "5mm", new[] { "Default" }));
+        Assert.Equal("add -1 \"Depth\" = 5mm [Default]", _part.EquationCalls[0]);
         var depth = r.Equations.Single(e => e.Target == "Depth");
-        Assert.True(depth.Suppressed);
+        Assert.False(depth.Suppressed);
         Assert.False(depth.AllConfigurations);
+        _part.Active = "Long";
+        Assert.True(List().Equations.Single(e => e.Target == "Depth").Suppressed);
     }
 
     EquationChangeResult Delete(params string[] targets) =>

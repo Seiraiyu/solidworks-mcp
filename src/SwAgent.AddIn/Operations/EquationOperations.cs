@@ -275,7 +275,8 @@ public sealed class EquationSetOperation : ModelChangeOperation<EquationSetReque
     /// Null for every configuration (design 1123: absent means every configuration; naming them all is the same); else each
     /// named once, each one the document has. An equation that already applies in some configurations only is changed only
     /// in the active configuration, named alone: its text in another configuration cannot be read without activating it,
-    /// so a rollback could not put it back (plan 9.C, Where this plan refines design 1123).
+    /// so a rollback could not put it back (plan 9.C, Where this plan refines design 1123). A list must include the active
+    /// configuration: SOLIDWORKS 2027 refuses one that does not.
     /// </summary>
     IReadOnlyList<string>? Configurations(ISwDocument doc, List<string>? named, EquationFacts? had, string field)
     {
@@ -291,6 +292,15 @@ public sealed class EquationSetOperation : ModelChangeOperation<EquationSetReque
                 list.Add(c);
             }
             if (doc.ConfigurationNames().All(list.Contains)) list = null;
+            // Measured on 2027 (plan 9.C's live probe): Add3 and SetEquationAndConfigurationOption answer -1 for a list of
+            // configurations that leaves out the active one, so a configuration is written only while it is active.
+            else if (!list.Contains(_active))
+            {
+                throw new SwAgentException(ErrorCode.InvalidArgument,
+                    $"{field}: SOLIDWORKS writes an equation only in configurations that include the active one ({_active}); " +
+                    $"make {string.Join(", ", list)} active with configuration.activate first, or add {_active} to the list",
+                    new JsonObject { ["field"] = field, ["active"] = _active });
+            }
         }
         if (had != null && !had.AllConfigurations && !(list != null && list.Count == 1 && list[0] == _active))
         {

@@ -33,9 +33,10 @@ internal sealed partial class SolidWorksDocument
                 error = $"SOLIDWORKS gives it no value ({e.Message})";
             }
             // Plan 9.C: swAllConfiguration for an equation of every configuration; This configuration and Specify
-            // configurations both read as some. The live run (cases 13 and 14) records what 2027 reports after a value
-            // for one configuration, whether Suppression(i) says the equation does not apply in the active configuration,
-            // and how an equation that does not solve shows here.
+            // configurations both read as some. Measured on 2027 (live probe): an equation added with Add2 reads 2
+            // (swAllConfiguration), and one set with Specify configurations naming the active configuration reads 1
+            // (swThisConfiguration). The live run (cases 13 and 14) records whether Suppression(i) says the equation does
+            // not apply in the active configuration, and how an equation that does not solve shows here.
             bool all = mgr.GetConfigurationOption(i) == (int)swInConfigurationOpts_e.swAllConfiguration;
             list.Add(new EquationFacts(i, text, mgr.get_GlobalVariable(i), value, all, mgr.get_Suppression(i), error));
         }
@@ -44,8 +45,17 @@ internal sealed partial class SolidWorksDocument
         return new EquationTable(list, length, angle, mgr.LinkToFile ? mgr.FilePath : null);
     }
 
-    public int AddEquation(int index, string text, IReadOnlyList<string>? configurations) =>
-        EquationManager().Add3(index, text, false, ConfigurationOption(configurations), configurations?.ToArray());
+    /// <summary>
+    /// Measured on 2027 (plan 9.C's live probe): Add3 with index -1 inserts at index 0, not at the end, and Add3 answers -1
+    /// in an assembly; Add2 with index -1 appends, in parts and assemblies. So an equation of every configuration goes
+    /// through Add2, and one of named configurations through Add3 at an explicit index (the end for -1).
+    /// </summary>
+    public int AddEquation(int index, string text, IReadOnlyList<string>? configurations)
+    {
+        var mgr = EquationManager();
+        if (configurations == null) return mgr.Add2(index, text, false);
+        return mgr.Add3(index < 0 ? mgr.GetCount() : index, text, false, ConfigurationOption(configurations), configurations.ToArray());
+    }
 
     public int SetEquation(int index, string text, IReadOnlyList<string>? configurations) =>
         EquationManager().SetEquationAndConfigurationOption(index, text, ConfigurationOption(configurations), configurations?.ToArray());

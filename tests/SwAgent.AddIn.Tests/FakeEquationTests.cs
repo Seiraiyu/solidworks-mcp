@@ -37,7 +37,9 @@ public class FakeEquationTests
         var doc = FakeDocument.Part("block.SLDPRT");
         doc.Configurations.Add("Long");
         Assert.Equal(0, doc.AddEquation(-1, "\"Width\" = \"Nope\" * 2", null));
-        Assert.Equal(1, doc.AddEquation(-1, "\"Depth\" = 5mm", new[] { "Long" }));
+        Assert.Equal(-1, doc.AddEquation(-1, "\"Depth\" = 5mm", new[] { "Long" }));
+        Assert.Single(doc.EquationList);
+        doc.AddEquationText("\"Depth\" = 5mm", only: new[] { "Long" });
         doc.SolveEquations();
         var t = doc.Equations().Equations;
         Assert.Contains("Nope", t[0].Error);

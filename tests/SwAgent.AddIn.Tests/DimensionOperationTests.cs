@@ -135,7 +135,7 @@ public class DimensionOperationTests : DocumentTestBase
     {
         var doc = Part();
         doc.Configurations.Add("Long");
-        doc.AddEquation(-1, "\"D1@Boss-Extrude1\" = 25mm", new[] { "Long" });
+        doc.AddEquationText("\"D1@Boss-Extrude1\" = 25mm", only: new[] { "Long" });
         Assert.Equal(30, Set("D1@Boss-Extrude1", 30).Dimension.Value);
     }
 }
