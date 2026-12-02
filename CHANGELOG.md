@@ -53,6 +53,18 @@ tools and their parameters.
   the next rebuild undid it.
 - The add-in and swmcp speak protocol 23.
 
+### Import
+
+- `sw_file_import`: a STEP or IGES file as a new native part or assembly (never a 3D Interconnect link), checked
+  against the file's own solids and assembly occurrences, with its box, volume and units; saved with its parts when
+  asked. The preferences it needs are set for the call and put back. A check that fails closes the import unsaved.
+- `sw_sketch_import_dxf`: a DXF profile in a new sketch on a plane or planar face, its INSERTed blocks expanded,
+  checked against the DXF's counts and extents within 0.01 mm, with the closed contours an extrude needs. A DXF
+  without units needs `units`. Rolled back on failure.
+- `sw_document_save_as` refuses an assembly whose parts have never been saved, naming them, instead of letting
+  SOLIDWORKS ask where to save them.
+- The add-in and swmcp speak protocol 24.
+
 ## 0.5.0 (2026-11-28)
 
 The SOLIDWORKS 2027 release: solidworks-mcp now runs on SOLIDWORKS 2027, on any service pack, and no longer on
