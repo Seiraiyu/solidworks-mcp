@@ -53,6 +53,13 @@ tools and their parameters.
   the next rebuild undid it.
 - The add-in and swmcp speak protocol 23.
 
+### Appearances
+
+- `sw_appearance_list`, `sw_appearance_set` and `sw_appearance_clear`: the colour and transparency of a part or
+  assembly, and of a body, feature, face or component, per configuration (a body's in the active configuration).
+  Each change is read back within 1/255 and rolled back on failure.
+- The add-in and swmcp speak protocol 24.
+
 ## 0.5.0 (2026-11-28)
 
 The SOLIDWORKS 2027 release: solidworks-mcp now runs on SOLIDWORKS 2027, on any service pack, and no longer on
