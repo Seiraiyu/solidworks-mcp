@@ -1,0 +1,57 @@
+{
+  "type": "object",
+  "description": "Brings a DXF's 2D geometry into a new sketch of a part, on a plane or a planar face, ready for feature.extrude. The DXF's units are its $INSUNITS; a DXF without units ($INSUNITS 0 or absent) is refused unless units is given, and units given override the file's (the result says so). origin is where the DXF's own origin lands in the sketch. A model change: refused while you are editing a sketch or have a command open (busy, user_editing), and on any failure the new sketch is deleted and the part is as it was. Checked against swmcp's own reading of the DXF (INSERT blocks expanded through their transforms, polyline bulges as arcs): the sketch is on the plane or face asked with no sketch errors; the extents of its lines, arcs and circles equal the DXF's, converted to mm and moved by origin, within 0.01 mm; its lines, arcs and circles are as many as the DXF's (a polyline counts as its segments); splines and ellipses are counted, not compared, since SOLIDWORKS may refit them; text, dimensions, hatches and points are reported as skipped. The result gives the sketch's closed contours, which is what an extrude needs. A binary DXF and DWG are refused (they cannot be read to check them). An assembly or drawing is wrong_document_type.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "path": {
+      "type": "string",
+      "description": "Full path of the ASCII .dxf to bring in."
+    },
+    "on": {
+      "type": "string",
+      "description": "The plane or planar face to sketch on: front, top, right, a plane's name, or a reference exactly as a result gave it."
+    },
+    "name": {
+      "type": "string",
+      "description": "The new sketch's name. SOLIDWORKS names it when absent."
+    },
+    "units": {
+      "type": "string",
+      "enum": [
+        "mm",
+        "cm",
+        "m",
+        "in",
+        "ft"
+      ],
+      "description": "mm, cm, m, in or ft. Required for a DXF without units; overrides the DXF's $INSUNITS when given."
+    },
+    "origin": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "description": "X in the sketch, mm."
+        },
+        "y": {
+          "type": "number",
+          "description": "Y in the sketch, mm."
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "additionalProperties": false,
+      "description": "Where the DXF's origin lands in the sketch, mm. Default (0, 0)."
+    }
+  },
+  "required": [
+    "path",
+    "on"
+  ],
+  "additionalProperties": false
+}

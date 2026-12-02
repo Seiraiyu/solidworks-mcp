@@ -1,0 +1,321 @@
+{
+  "type": "object",
+  "description": "The document file.import made, checked against the file.",
+  "properties": {
+    "document": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The document's title as SOLIDWORKS shows it."
+        },
+        "path": {
+          "type": "string",
+          "description": "The full path, absent while the document has never been saved."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "part",
+            "assembly",
+            "drawing"
+          ],
+          "description": "Part, assembly or drawing."
+        },
+        "dirty": {
+          "type": "boolean",
+          "description": "True when the document has unsaved changes."
+        },
+        "visible": {
+          "type": "boolean",
+          "description": "False for a document SOLIDWORKS loaded only because an open assembly uses it: it has no window of its own."
+        },
+        "platform": {
+          "type": "object",
+          "properties": {
+            "plm_id": {
+              "type": "string",
+              "description": "Its PLM id (physical id) on the platform."
+            },
+            "model_type": {
+              "type": "string",
+              "enum": [
+                "standard",
+                "part_supply",
+                "three_d_experience",
+                "xcad",
+                "unknown"
+              ],
+              "description": "What SOLIDWORKS says it is: standard, part_supply, three_d_experience, xcad, or unknown."
+            }
+          },
+          "required": [
+            "plm_id",
+            "model_type"
+          ],
+          "additionalProperties": false,
+          "description": "Where the document lives on the 3DEXPERIENCE platform; absent for a local document. swmcp never saves a platform document."
+        }
+      },
+      "required": [
+        "title",
+        "type",
+        "dirty",
+        "visible"
+      ],
+      "additionalProperties": false,
+      "description": "The new document, active. It has no path unless save_as saved it."
+    },
+    "format": {
+      "type": "string",
+      "enum": [
+        "step",
+        "iges"
+      ],
+      "description": "The format read."
+    },
+    "file": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string",
+          "description": "STEP: the FILE_SCHEMA. Absent for IGES."
+        },
+        "solids": {
+          "type": "integer",
+          "description": "Solid bodies the file holds: STEP MANIFOLD_SOLID_BREP and BREP_WITH_VOIDS, IGES type 186."
+        },
+        "surfaces": {
+          "type": "integer",
+          "description": "STEP: SHELL_BASED_SURFACE_MODEL entities. IGES: trimmed and bounded surfaces (types 143, 144), each one face."
+        },
+        "occurrences": {
+          "type": "integer",
+          "description": "STEP: NEXT_ASSEMBLY_USAGE_OCCURRENCE entities, one per component placed, nested ones included. 0 for IGES."
+        },
+        "unit": {
+          "type": "string",
+          "description": "The file's length unit as it names it (STEP: mm, m, INCH…; IGES: its units flag's name). Absent when it names none."
+        },
+        "mm_per_unit": {
+          "type": "number",
+          "description": "Millimetres per that unit; absent when it is not one swmcp reads. The imported geometry is always reported in mm."
+        }
+      },
+      "required": [
+        "solids",
+        "surfaces",
+        "occurrences"
+      ],
+      "additionalProperties": false,
+      "description": "What the file holds, as read before importing it."
+    },
+    "solid_bodies": {
+      "type": "integer",
+      "description": "Solid bodies in the new part, or in all of an assembly's components."
+    },
+    "surface_bodies": {
+      "type": "integer",
+      "description": "Surface bodies, likewise; reported, not compared."
+    },
+    "imported_features": {
+      "type": "integer",
+      "description": "A part: its Imported features (one per body SOLIDWORKS made)."
+    },
+    "components": {
+      "type": "integer",
+      "description": "An assembly: its components, nested ones included."
+    },
+    "box": {
+      "type": "object",
+      "properties": {
+        "min": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number",
+              "description": "X, mm."
+            },
+            "y": {
+              "type": "number",
+              "description": "Y, mm."
+            },
+            "z": {
+              "type": "number",
+              "description": "Z, mm."
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ],
+          "additionalProperties": false,
+          "description": "The corner with the smallest coordinates."
+        },
+        "max": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number",
+              "description": "X, mm."
+            },
+            "y": {
+              "type": "number",
+              "description": "Y, mm."
+            },
+            "z": {
+              "type": "number",
+              "description": "Z, mm."
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ],
+          "additionalProperties": false,
+          "description": "The corner with the largest coordinates."
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "additionalProperties": false,
+      "description": "The model's bounding box, mm; absent when it has no solid body."
+    },
+    "volume_mm3": {
+      "type": "number",
+      "description": "The model's solid volume, mm³; 0 when it has no solid body."
+    },
+    "saved": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A document saved along with the assembly that uses it.",
+        "properties": {
+          "document": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "description": "The document's title as SOLIDWORKS shows it."
+              },
+              "path": {
+                "type": "string",
+                "description": "The full path, absent while the document has never been saved."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "part",
+                  "assembly",
+                  "drawing"
+                ],
+                "description": "Part, assembly or drawing."
+              },
+              "dirty": {
+                "type": "boolean",
+                "description": "True when the document has unsaved changes."
+              },
+              "visible": {
+                "type": "boolean",
+                "description": "False for a document SOLIDWORKS loaded only because an open assembly uses it: it has no window of its own."
+              },
+              "platform": {
+                "type": "object",
+                "properties": {
+                  "plm_id": {
+                    "type": "string",
+                    "description": "Its PLM id (physical id) on the platform."
+                  },
+                  "model_type": {
+                    "type": "string",
+                    "enum": [
+                      "standard",
+                      "part_supply",
+                      "three_d_experience",
+                      "xcad",
+                      "unknown"
+                    ],
+                    "description": "What SOLIDWORKS says it is: standard, part_supply, three_d_experience, xcad, or unknown."
+                  }
+                },
+                "required": [
+                  "plm_id",
+                  "model_type"
+                ],
+                "additionalProperties": false,
+                "description": "Where the document lives on the 3DEXPERIENCE platform; absent for a local document. swmcp never saves a platform document."
+              }
+            },
+            "required": [
+              "title",
+              "type",
+              "dirty",
+              "visible"
+            ],
+            "additionalProperties": false,
+            "description": "The document, now without unsaved changes."
+          },
+          "path": {
+            "type": "string",
+            "description": "The file written."
+          },
+          "bytes": {
+            "type": "integer",
+            "description": "The file's size in bytes."
+          }
+        },
+        "required": [
+          "document",
+          "path",
+          "bytes"
+        ],
+        "additionalProperties": false
+      },
+      "description": "What save_as saved, an assembly's components first; empty when nothing was saved."
+    },
+    "advice": {
+      "type": "string",
+      "description": "When the new document is unsaved: how to save it."
+    },
+    "preferences": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The preferences set for the import and put back, as name = value."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What SOLIDWORKS warned about, and each body with faults or left as surfaces where the file had a solid."
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Each check made and what it found."
+    }
+  },
+  "required": [
+    "document",
+    "format",
+    "file",
+    "solid_bodies",
+    "surface_bodies",
+    "imported_features",
+    "components",
+    "volume_mm3",
+    "saved",
+    "preferences",
+    "warnings",
+    "checks"
+  ],
+  "additionalProperties": false
+}
