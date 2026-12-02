@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "description": "Exports 3DEXPERIENCE items to a local folder as native SOLIDWORKS files, each with every document it uses: the backup of platform data. Each item is opened read-only by its PLM id, copied with SOLIDWORKS' Pack and Go into its own subfolder of target, and closed again without saving, so the open documents are the same afterwards. An item that is open in SOLIDWORKS already, or that uses a document open already, is skipped: close it and export again. Nothing is written to the platform. target must not exist or be empty. Items left when the deadline nears are not_started: export them in another call.",
+  "properties": {
+    "plm_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "PLM ids of the items to export: 32 hexadecimal characters each."
+    },
+    "target": {
+      "type": "string",
+      "description": "A full path to a folder that does not exist or is empty."
+    },
+    "include_drawings": {
+      "type": "boolean",
+      "description": "Also copy drawings found beside the models. True by default."
+    }
+  },
+  "required": [
+    "plm_ids",
+    "target"
+  ],
+  "additionalProperties": false
+}

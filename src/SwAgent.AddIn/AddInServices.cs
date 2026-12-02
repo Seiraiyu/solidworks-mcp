@@ -1,6 +1,8 @@
 using System;
+using System.Linq;
 using System.Reflection;
 using SwAgent.AddIn.Core;
+using SwAgent.Contracts;
 
 namespace SwAgent.AddIn;
 
@@ -16,28 +18,50 @@ public sealed class AddInServices
         References = new ReferenceService(Runtime.Renames);
         ShowBox = box => DiagBoxes.Show(Runtime.MainWindow, box);
         CancelMissingReferencesPrompt = path => MissingReferencesPrompt.WaitAndCancel(Runtime.Dialogs, path, Runtime.UtcNow);
+        PlatformApiAssembly = () => PlatformApi.FindAssembly(AppDomain.CurrentDomain.GetAssemblies(), PlatformAddInPath(), Assembly.LoadFrom);
+        PlatformRoutes = construct => PlatformEntryRoutes.All(SolidWorks.AddInObject, Microsoft.Win32.Registry.ClassesRoot,
+            () => AppDomain.CurrentDomain.GetAssemblies(), PlatformAddInPath(), Assembly.LoadFrom, construct);
         Platform = () =>
         {
-            if (_platform != null) return _platform;
-            var bound = PlatformApi.Bind(SolidWorks.PlatformAddInObject,
-                () => PlatformApi.FindAssembly(AppDomain.CurrentDomain.GetAssemblies(), PlatformAddInPath(), Assembly.LoadFrom),
-                Runtime.Log);
+            var state = SolidWorks.ReadPlatformState();
+            if (_platform != null && !_platform.Broken && state == _platformState) return _platform;
+            if (_platform != null)
+            {
+                Runtime.Log.Info(_platform.Broken
+                    ? "platform: the bridge found the add-in's objects gone; binding again"
+                    : $"platform: SOLIDWORKS' 3DEXPERIENCE state changed from {_platformState} to {state}; binding again");
+                _platform = null;
+                Runtime.PlatformApiVersion = null;
+            }
+            var routes = PlatformRoutes(PlatformEntryRoutes.Measured.Contains(PlatformEntryRoutes.TaskPaneInfra))
+                .Where(PlatformEntryRoutes.IsMeasured).ToList();
+            var bound = PlatformApi.Bind(() => PlatformEntryRoutes.First(routes, Runtime.Log, o => PlatformApi.IsEntry(o, PlatformApiAssembly())),
+                PlatformApiAssembly, Runtime.Log);
             Runtime.PlatformApiVersion = bound.ApiVersion;
+            _platformState = state;
             return _platform = bound;
         };
         SolidWorksMinimised = () => WindowState.Minimised(Runtime.MainWindow);
     }
 
     PlatformApi? _platform;
+    PlatformState _platformState;
 
     /// <summary>
-    /// The PLM Services add-in's API (design 1124), bound on first use on the UI thread and kept for the add-in's load;
-    /// platform_unavailable when it cannot be bound, and tried again on the next call. Replaced by tests.
+    /// The PLM Services add-in's API (design 1124), bound on first use on the UI thread over the measured routes
+    /// (PlatformEntryRoutes.Measured), and bound again when SOLIDWORKS' platform state changes or a call finds the
+    /// add-in's objects gone (issue #54); platform_unavailable when it cannot be bound. Replaced by tests.
     /// </summary>
     public Func<PlatformApi> Platform { get; set; }
 
     /// <summary>The PLM Services add-in's DLL from its COM registration, or null. Replaced by tests.</summary>
     public Func<string?> PlatformAddInPath { get; set; } = () => PlatformApi.AddInPath(Microsoft.Win32.Registry.ClassesRoot);
+
+    /// <summary>EnoSwApiItf: the loaded copy, or the file beside the PLM add-in; null when there is neither. Replaced by tests.</summary>
+    public Func<Assembly?> PlatformApiAssembly { get; set; }
+
+    /// <summary>Every route to the PLM add-in's entry object (<see cref="PlatformEntryRoutes.All"/>); true adds construction. Replaced by tests.</summary>
+    public Func<bool, System.Collections.Generic.IReadOnlyList<PlatformEntryRoute>> PlatformRoutes { get; set; }
 
     /// <summary>True while SOLIDWORKS' main window is minimised, when it draws nothing (document.screenshot refuses then); replaced by tests.</summary>
     public Func<bool> SolidWorksMinimised { get; set; }

@@ -80,6 +80,13 @@ public interface ISwDocument
     SaveOutcome SaveAs(string path);
 
     /// <summary>
+    /// Copies the document and every document it uses, as SOLIDWORKS holds them now, into <paramref name="folder"/>, flat,
+    /// with drawings beside the models when <paramref name="includeDrawings"/> (IModelDocExtension.GetPackAndGo and
+    /// SavePackAndGo). The document itself is not saved or changed. Plan 8.B.
+    /// </summary>
+    PackAndGoOutcome PackAndGo(string folder, bool includeDrawings);
+
+    /// <summary>
     /// Writes a copy of it to <paramref name="path"/>, in the format its extension names (STEP, Parasolid, STL, 3MF),
     /// silently, with SOLIDWORKS' export preferences as they are now; it keeps its own path and unsaved changes.
     /// </summary>

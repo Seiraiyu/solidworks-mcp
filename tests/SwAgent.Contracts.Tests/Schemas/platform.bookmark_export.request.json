@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "description": "Downloads a whole 3DEXPERIENCE bookmark to a local folder as native SOLIDWORKS files, through the PLM Services add-in's API, with operation.progress events. Runs to the request's deadline (at most one hour) and then stops cleanly, returning what it wrote with complete false and a resume hint. target must not exist or be empty. When the add-in's API cannot be used (platform.status says), it answers platform_unavailable: export the bookmark's items with platform.export instead. Nothing is written to the platform.",
+  "properties": {
+    "bookmark_id": {
+      "type": "string",
+      "description": "The bookmark's id, from platform.bookmarks or platform.item."
+    },
+    "maturity": {
+      "type": "string",
+      "enum": [
+        "any",
+        "frozen_or_released",
+        "released_only"
+      ],
+      "description": "any (the default), frozen_or_released or released_only."
+    },
+    "target": {
+      "type": "string",
+      "description": "A full path to a folder that does not exist or is empty."
+    }
+  },
+  "required": [
+    "bookmark_id",
+    "target"
+  ],
+  "additionalProperties": false
+}

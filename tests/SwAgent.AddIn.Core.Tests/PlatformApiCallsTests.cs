@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using EnoSwApiItf;
 using EnoSwApiItf.Fakes;
+using SwAgent.Contracts;
 using Xunit;
 
 namespace SwAgent.AddIn.Core.Tests;
@@ -108,5 +109,34 @@ public class PlatformApiCallsTests : IDisposable
         Assert.Same(one.GetType(), two.GetType());
         Assert.True(((IEnoSwProgress)one).Step(1, 2));
         Assert.False(((IEnoSwProgress)two).Step(1, 2));
+    }
+
+    [Fact]
+    public void A_call_that_finds_the_add_ins_objects_gone_marks_the_bridge_broken()
+    {
+        var fake = new FakePlatform();
+        var api = PlatformApi.Bind(() => fake.Entry, () => typeof(IEnoSwApi).Assembly, NullLog.Instance);
+        Assert.Equal("connected", api.ConnectionStatus());
+        Assert.False(api.Broken);
+        fake.ThrowNext = new System.Runtime.InteropServices.COMException("other failure", unchecked((int)0x80004005));
+        Assert.Throws<SwAgentException>(() => api.ConnectionStatus());
+        Assert.False(api.Broken);
+        fake.ThrowNext = new System.Runtime.InteropServices.InvalidComObjectException("gone");
+        Assert.Equal(ErrorCode.ApiError, Assert.Throws<SwAgentException>(() => api.ConnectionStatus()).Code);
+        Assert.True(api.Broken);
+    }
+
+    [Theory]
+    [InlineData(unchecked((int)0x80010108))]
+    [InlineData(unchecked((int)0x80010007))]
+    [InlineData(unchecked((int)0x80010012))]
+    [InlineData(unchecked((int)0x800401FD))]
+    public void Disconnected_COM_objects_mark_it_broken(int hresult)
+    {
+        var fake = new FakePlatform();
+        var api = PlatformApi.Bind(() => fake.Entry, () => typeof(IEnoSwApi).Assembly, NullLog.Instance);
+        fake.ThrowNext = new System.Runtime.InteropServices.COMException("disconnected", hresult);
+        Assert.Throws<SwAgentException>(() => api.ConnectionStatus());
+        Assert.True(api.Broken);
     }
 }

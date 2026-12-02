@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using SolidWorks.Interop.sldworks;
 using SwAgent.AddIn.Core;
+using SwAgent.AddIn.Operations;
 using SwAgent.Contracts;
 
 namespace SwAgent.AddIn;
@@ -71,7 +72,7 @@ public sealed class SwAgentAddIn : IAddInEntry
             {
                 Preferences = _preferences,
                 ExportPreferences = exportPreferences,
-                ApiBinder = new SolidWorksBinder(_log),
+                ApiBinder = new SolidWorksBinder(_log, doc => PlatformGuard.DirtyPlatformUsed(app, new SolidWorksDocument(_sw, doc)) != null),
                 ApiCalls = new ApiCallLog(ApiCallLog.DefaultPath),
             };
             runtime.Documents = new DocumentTracker(app.OpenDocuments, runtime.Events, _log);
