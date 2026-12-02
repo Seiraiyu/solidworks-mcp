@@ -30,6 +30,47 @@ static class TableCalls
         }
     }
 
+    /// <summary>
+    /// Runs a table call (<paramref name="call"/>: from asking SOLIDWORKS to the change being recorded) and ends any command
+    /// it left open on every path (12.F review): when it succeeds, as <see cref="EndCommand"/> (Check then checks none is
+    /// open); when it fails, before the failure reaches the rollback, so nothing is left open to refuse later calls as the
+    /// user's. A command that stays open after a failure, or ending it failing, is logged and reported in the failure's
+    /// details as command_open, never in its place.
+    /// </summary>
+    public static T Ended<T>(AddInServices services, ISwDrawing drawing, string sheet, IOperationContext context, string operation, Func<T> call)
+    {
+        T result;
+        try
+        {
+            result = call();
+        }
+        catch (Exception e)
+        {
+            string? left;
+            try
+            {
+                EndCommand(services, drawing, sheet, context, operation);
+                left = services.SolidWorks.OpenCommand() is string open ? $"'{open}' is still open after it was ended" : null;
+            }
+            catch (Exception end)
+            {
+                left = $"ending the command SOLIDWORKS left open failed ({end.GetType().Name}: {end.Message})";
+            }
+            if (left != null)
+            {
+                context.Log.Warn($"{operation}: {left}");
+                if (e is SwAgentException failed)
+                {
+                    failed.Error.Details ??= new JsonObject();
+                    failed.Error.Details["command_open"] = left;
+                }
+            }
+            throw;
+        }
+        EndCommand(services, drawing, sheet, context, operation);
+        return result;
+    }
+
     /// <summary>verification_failed when a command is still open.</summary>
     public static void NoCommand(AddInServices services, string table)
     {
@@ -58,12 +99,16 @@ public sealed class TableRevisionOperation : DrawingChangeOperation<TableRevisio
                 $"/sheet: {_sheet} already has a revision table ({had}), and SOLIDWORKS takes one per sheet: add rows to it with sw_table_add_revision, or delete it with sw_table_delete first");
         }
         int recipe = TableCalls.Recipe(TableCallKind.RevisionTable);
-        string name = drawing.InsertRevisionTable(_sheet, request.At, request.Anchor ?? TableAnchor.TopRight, recipe)
-            ?? throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS made no revision table on {_sheet}", new JsonObject { ["sheet"] = _sheet });
-        var made = DrawingTables.Read(drawing, _sheet, name)
-            ?? throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS answered with the table {name}, but {_sheet} has no table of that name", new JsonObject { ["table"] = name });
-        MadeTable(doc, drawing, tx, made);
-        TableCalls.EndCommand(Services, drawing, _sheet, context, Name);
+        var made = TableCalls.Ended(Services, drawing, _sheet, context, Name, () =>
+        {
+            string called = drawing.InsertRevisionTable(_sheet, request.At, request.Anchor ?? TableAnchor.TopRight, recipe)
+                ?? throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS made no revision table on {_sheet}", new JsonObject { ["sheet"] = _sheet });
+            var read = DrawingTables.Read(drawing, _sheet, called)
+                ?? throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS answered with the table {called}, but {_sheet} has no table of that name", new JsonObject { ["table"] = called });
+            MadeTable(doc, drawing, tx, read);
+            return read;
+        });
+        string name = made.Name;
         context.Log.Info($"table.revision: {name} on {_sheet} ({TableRecipes.Say(TableCallKind.RevisionTable, recipe)})");
         return new TableResult { Table = DescribeTable(doc, made) };
     }
@@ -130,17 +175,20 @@ public sealed class TableAddRevisionOperation : DrawingChangeOperation<TableAddR
         _property = drawing.RevisionProperty();
         string? before = PropertyValue(drawing, _property);
         int recipe = TableCalls.Recipe(TableCallKind.Revision);
-        int id = drawing.AddRevision(_sheet, _name, _revision, request.Description, request.Date, request.Approved, recipe)
-            ?? throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS added no revision to {_name}", new JsonObject { ["table"] = _name, ["revision"] = _revision });
-        tx.Edited(new ChangedItem { Name = _name + "@" + _sheet, Property = "revision", Before = last ?? "", After = _revision }, () =>
+        int id = TableCalls.Ended(Services, drawing, _sheet, context, Name, () =>
         {
-            if (!drawing.DeleteRevision(_sheet, _name, id))
-                throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not delete revision {_revision} from {_name}");
-            if (PropertyValue(drawing, _property) == before) return;
-            bool back = before != null ? drawing.SetProperty(_property, before) : drawing.DeleteProperty(_property);
-            if (!back) throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not put the property {_property} back to {before ?? "none"}");
+            int added = drawing.AddRevision(_sheet, _name, _revision, request.Description, request.Date, request.Approved, recipe)
+                ?? throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS added no revision to {_name}", new JsonObject { ["table"] = _name, ["revision"] = _revision });
+            tx.Edited(new ChangedItem { Name = _name + "@" + _sheet, Property = "revision", Before = last ?? "", After = _revision }, () =>
+            {
+                if (!drawing.DeleteRevision(_sheet, _name, added))
+                    throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not delete revision {_revision} from {_name}");
+                if (PropertyValue(drawing, _property) == before) return;
+                bool back = before != null ? drawing.SetProperty(_property, before) : drawing.DeleteProperty(_property);
+                if (!back) throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not put the property {_property} back to {before ?? "none"}");
+            });
+            return added;
         });
-        TableCalls.EndCommand(Services, drawing, _sheet, context, Name);
         // Only when 12.F's pass found the property following after a rebuild: the drawing is rebuilt, never a model.
         if (TableRecipes.RevisionPropertyAfterRebuild && !doc.Rebuild(false))
             throw new SwAgentException(ErrorCode.OperationFailed, "SOLIDWORKS reported the drawing's rebuild failed");
@@ -250,13 +298,17 @@ public sealed class TableHoleOperation : DrawingChangeOperation<TableHoleRequest
         }
         if (request.At != null) ViewRequests.OnSheet(request.At, drawing.ReadSheet(_sheet)!, "/at");
         int recipe = TableCalls.Recipe(TableCallKind.HoleTable);
-        string name = drawing.InsertHoleTable(view, origin.Entity, selected, request.At, request.Anchor ?? TableAnchor.TopLeft, recipe)
-            ?? throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS made no hole table for {view} (SOLIDWORKS made nothing)", new JsonObject { ["view"] = view });
-        var made = DrawingTables.Read(drawing, _sheet, name)
-            ?? throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS answered with the table {name}, but {_sheet} has no table of that name", new JsonObject { ["table"] = name });
-        MadeTable(doc, drawing, tx, made);
-        if (made.Rows.Count == 0) throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS made the hole table {name} with no rows (SOLIDWORKS found no holes)", new JsonObject { ["table"] = name });
-        TableCalls.EndCommand(Services, drawing, _sheet, context, Name);
+        var made = TableCalls.Ended(Services, drawing, _sheet, context, Name, () =>
+        {
+            string called = drawing.InsertHoleTable(view, origin.Entity, selected, request.At, request.Anchor ?? TableAnchor.TopLeft, recipe)
+                ?? throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS made no hole table for {view} (SOLIDWORKS made nothing)", new JsonObject { ["view"] = view });
+            var read = DrawingTables.Read(drawing, _sheet, called)
+                ?? throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS answered with the table {called}, but {_sheet} has no table of that name", new JsonObject { ["table"] = called });
+            MadeTable(doc, drawing, tx, read);
+            if (read.Rows.Count == 0) throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS made the hole table {called} with no rows (SOLIDWORKS found no holes)", new JsonObject { ["table"] = called });
+            return read;
+        });
+        string name = made.Name;
         context.Log.Info($"table.hole: {name} of {view} ({TableRecipes.Say(TableCallKind.HoleTable, recipe)}): {made.Rows.Count} rows; expected {string.Join("; ", _expected)}");
         return new TableHoleResult { Table = DescribeTable(doc, made) };
     }

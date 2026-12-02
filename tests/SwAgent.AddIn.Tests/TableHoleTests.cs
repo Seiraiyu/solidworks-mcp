@@ -86,4 +86,14 @@ public class TableHoleTests : TablesTestBase
         Drw.HoleTableFails = true;
         Assert.Equal(ErrorCode.OperationFailed, Fails(() => Make(face: OnPlate(FrontFace))).Code);
     }
+
+    [Fact]
+    public void A_command_left_open_when_SOLIDWORKS_makes_nothing_is_ended()
+    {
+        Drw.HoleTableLeavesCommand = "Hole Table";
+        Drw.HoleTableFails = true;
+        Assert.Equal(ErrorCode.OperationFailed, Fails(() => Make(face: OnPlate(FrontFace))).Code);
+        Assert.Null(Sw.OpenCommandTitle);
+        Assert.Equal(new[] { 0 }, Drw.EndCommands);
+    }
 }

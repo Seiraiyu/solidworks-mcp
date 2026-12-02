@@ -119,4 +119,14 @@ public class TableAddRevisionTests : TablesTestBase
         Drw.AddRevisionFails = true;
         Assert.Equal(ErrorCode.OperationFailed, Fails(() => Add("First issue", "A")).Code);
     }
+
+    [Fact]
+    public void A_command_left_open_when_SOLIDWORKS_adds_nothing_is_ended()
+    {
+        Drw.AddRevisionLeavesCommand = "Revision Symbol";
+        Drw.AddRevisionFails = true;
+        Assert.Equal(ErrorCode.OperationFailed, Fails(() => Add("First issue", "A")).Code);
+        Assert.Null(Sw.OpenCommandTitle);
+        Assert.Equal(new[] { 0 }, Drw.EndCommands);
+    }
 }

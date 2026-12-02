@@ -60,4 +60,27 @@ public class TableRevisionTests : TablesTestBase
         Assert.Contains("command", e.Message);
         Assert.Empty(Drw.Tabled);
     }
+
+    [Fact]
+    public void A_command_left_open_when_SOLIDWORKS_makes_nothing_is_ended()
+    {
+        Drw.RevisionTableLeavesCommand = "Revision Table";
+        Drw.RevisionTableFails = true;
+        var e = Fails(() => Make());
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.Null(Sw.OpenCommandTitle);
+        Assert.Equal(new[] { 0 }, Drw.EndCommands);
+        Assert.False(e.Error.Details!.ContainsKey("command_open"));
+    }
+
+    [Fact]
+    public void A_command_that_stays_open_when_SOLIDWORKS_makes_nothing_is_reported()
+    {
+        Drw.RevisionTableLeavesCommand = "Revision Table";
+        Drw.RevisionTableFails = true;
+        Drw.EndCommandCloses = 99;
+        var e = Fails(() => Make());
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.Contains("Revision Table", (string)e.Error.Details!["command_open"]!);
+    }
 }

@@ -30,16 +30,19 @@ sealed partial class FakeDrawing
     /// <summary>When set, CurrentRevision reads this whatever is added (as 2027 did after a delete).</summary>
     public string? CurrentRevisionStuckAt { get; set; }
 
-    /// <summary>When set, InsertRevisionTable leaves this command open.</summary>
+    /// <summary>When set, InsertRevisionTable leaves this command open, whether or not it makes a table.</summary>
     public string? RevisionTableLeavesCommand { get; set; }
 
-    /// <summary>When set, AddRevision leaves this command open (what swDrawingEnableSymbolAddingNewRevision may do).</summary>
+    /// <summary>When set, AddRevision leaves this command open (what swDrawingEnableSymbolAddingNewRevision may do), whether or not it adds a row.</summary>
     public string? AddRevisionLeavesCommand { get; set; }
 
     /// <summary>Runs inside AddRevision, where SOLIDWORKS would add the row: a test reads the preferences then, or throws.</summary>
     public Action? DuringAddRevision { get; set; }
 
     public bool HoleTableFails { get; set; }
+
+    /// <summary>When set, InsertHoleTable leaves this command open, whether or not it makes a table.</summary>
+    public string? HoleTableLeavesCommand { get; set; }
 
     /// <summary>When set, every hole row's X reads this much off, mm.</summary>
     public double HoleRowsOffByMm { get; set; }
@@ -55,6 +58,7 @@ sealed partial class FakeDrawing
     public string? InsertRevisionTable(string sheet, SheetPoint? at, TableAnchor anchor, int recipe)
     {
         Recipes.Add($"revision_table {recipe}");
+        if (RevisionTableLeavesCommand != null && Sw != null) Sw.OpenCommandTitle = RevisionTableLeavesCommand;
         if (RevisionTableFails) return null;
         var t = new TableFacts
         {
@@ -63,7 +67,6 @@ sealed partial class FakeDrawing
             ColumnTypes = { TableRecipes.RevisionZone, TableRecipes.RevisionColumn, TableRecipes.RevisionDescription, TableRecipes.RevisionDate, TableRecipes.RevisionApproved },
         };
         Tabled.Add(t);
-        if (RevisionTableLeavesCommand != null && Sw != null) Sw.OpenCommandTitle = RevisionTableLeavesCommand;
         return t.Name;
     }
 
@@ -71,6 +74,7 @@ sealed partial class FakeDrawing
     {
         Recipes.Add($"revision {recipe}");
         var t = Tabled.FirstOrDefault(x => x.Revision && x.Sheet == sheet && x.Name == table);
+        if (AddRevisionLeavesCommand != null && Sw != null) Sw.OpenCommandTitle = AddRevisionLeavesCommand;
         if (t == null || AddRevisionFails) return null;
         DuringAddRevision?.Invoke();
         int id = ++_revisionIds;
@@ -78,7 +82,6 @@ sealed partial class FakeDrawing
         t.RevisionIds.Add(id);
         t.CurrentRevision = CurrentRevisionStuckAt ?? revision;
         if (!RevisionPropertyLags) Props[RevisionProperty()] = revision;
-        if (AddRevisionLeavesCommand != null && Sw != null) Sw.OpenCommandTitle = AddRevisionLeavesCommand;
         return id;
     }
 
@@ -107,6 +110,7 @@ sealed partial class FakeDrawing
     {
         Recipes.Add($"hole_table {recipe}");
         var v = View(view);
+        if (HoleTableLeavesCommand != null && Sw != null) Sw.OpenCommandTitle = HoleTableLeavesCommand;
         if (HoleTableFails || v.Transform == null || !(origin is FakeEntity o) || o.Info.Origin == null) return null;
         var circles = v.Visible.Select(e => e.Entity).OfType<FakeEntity>().Where(e => e.Info.Geometry == GeometryType.Circle && e.Info.Origin != null && e.Info.Axis != null).ToList();
         var listed = new List<FakeEntity>();
