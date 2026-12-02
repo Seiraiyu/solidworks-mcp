@@ -83,3 +83,29 @@ public sealed class PropertyChangeResult
     [Description("The scope changed, every property read back after the change.")]
     public CustomPropertyScope Scope { get; set; } = new CustomPropertyScope();
 }
+
+[Operation("property.list", typeof(PropertyListResult), ReadOnly = true)]
+[Description("Lists a part's, an assembly's or a drawing's custom properties: the file's own (SOLIDWORKS' Custom tab) by default, one configuration's (Configuration Specific tab) with configuration, or the file's and every configuration's with all_configurations. Each property with its type (text, number, date, yes_no), its value as written, and its value as SOLIDWORKS resolves it (a link such as $PRP:\"PartNo\" or \"SW-Mass@block.SLDPRT\" resolved), which BOMs and title blocks show. A drawing has only its own.")]
+public sealed class PropertyListRequest
+{
+    [Description("The part, assembly or drawing: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
+    public string? Document { get; set; }
+
+    [Description("A configuration's name: list its properties instead of the file's. Not for a drawing.")]
+    public string? Configuration { get; set; }
+
+    [Description("List the file's own properties and then every configuration's, in SOLIDWORKS' order. Not with configuration. Default false.")]
+    public bool? AllConfigurations { get; set; }
+}
+
+[Description("A document's custom properties, by scope.")]
+public sealed class PropertyListResult
+{
+    [Required]
+    [Description("The part, assembly or drawing.")]
+    public DocumentInfo Document { get; set; } = new DocumentInfo();
+
+    [Required]
+    [Description("Each scope listed: the file's own first (no configuration), then each configuration's.")]
+    public List<CustomPropertyScope> Scopes { get; set; } = new List<CustomPropertyScope>();
+}
