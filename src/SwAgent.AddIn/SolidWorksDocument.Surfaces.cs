@@ -127,7 +127,8 @@ internal sealed partial class SolidWorksDocument
 
     /// <summary>
     /// The body's edges that bound one face: IEdge.GetTwoAdjacentFaces2 gives the two faces an edge joins, and an open
-    /// edge of a surface body has only one (the other is null). [MEASURED: the live suite's surface cases confirm it.]
+    /// edge of a surface body has only one (the other is null). Measured in the live suite (run 20261202-123122-082):
+    /// it found the boundary of every surface the open-edge checks read (cases 29, 30, 32, 33, 34 and 35).
     /// </summary>
     public IReadOnlyList<object> OpenEdges(object body) =>
         (((IBody2)body).GetEdges() as object[] ?? new object[0]).OfType<IEdge>()

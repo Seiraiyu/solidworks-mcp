@@ -19,8 +19,9 @@ public static class SurfaceFacts
 
     /// <summary>
     /// A surface's area to the one its profile gives, relative (design 1135). Task 9 could not measure SOLIDWORKS against
-    /// it: the body area it read was the boundary's length (fixed: a surface body's area is now its faces'), so the live
-    /// suite's surface cases (Task 13) are the first measurement, and Q1595 applies to what they find.
+    /// it: the body area it read was the boundary's length (fixed: a surface body's area is now its faces'). The live
+    /// suite (run 20261202-123122-082) measured every surface at its formula to all six decimals reported (600, 200π, 400π,
+    /// 100π, 500, 1600 and 800 mm², and the loft's 30√1000), so 1e-6 stands (Q1595).
     /// </summary>
     public const double AreaTolerance = 1e-6;
 
