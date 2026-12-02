@@ -203,6 +203,12 @@ public sealed class MateAddOperation : AssemblyChangeOperation<MateAddRequest, M
                 MateChecks.Again(Services.References, doc, _b!, "/entities/1/entity"),
                 request.DistanceMm, request.AngleDeg);
         result.Measured.AddRange(MateChecks.Within(facts, result.Measured).ToList());
+        if (request.Type == MateType.Distance && facts.MaxMm is double max && result.Measured.FirstOrDefault(m => m.Condition == "distance_mm") is MateMeasurement d)
+        {
+            var (driven, note) = LimitDrive.Distance(doc, asm, Services.References, _a!, _b!, d.Measured, max);
+            if (driven != null) result.Measured.Add(driven);
+            result.Drive = note;
+        }
         MateChecks.Require(result.Measured, facts.Name);
         result.Mate.Alignment = facts.Alignment;
         result.Mate.MinMm = facts.MinMm;
