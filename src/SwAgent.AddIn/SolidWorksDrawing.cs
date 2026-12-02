@@ -168,6 +168,8 @@ internal sealed partial class SolidWorksDrawing : ISwDrawing
             SheetScale = view.UseSheetScale == 1,
             Display = DisplayOf(view.GetDisplayMode2()),
             Exploded = view.IsExploded(),
+            Broken = view.IsBroken(),
+            Cropped = view.IsCropped(),
             Annotations = view.GetAnnotationCount(),
             Tables = view.GetTableAnnotationCount(),
         };
@@ -555,6 +557,7 @@ internal sealed partial class SolidWorksDrawing : ISwDrawing
         (int)swDrawingViewTypes_e.swDrawingProjectedView => ViewType.Projected,
         (int)swDrawingViewTypes_e.swDrawingSectionView => ViewType.Section,
         (int)swDrawingViewTypes_e.swDrawingDetailView => ViewType.Detail,
+        (int)swDrawingViewTypes_e.swDrawingAuxiliaryView => ViewType.Auxiliary,
         _ => ViewType.Other,
     };
 

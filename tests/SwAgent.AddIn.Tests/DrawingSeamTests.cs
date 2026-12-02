@@ -26,7 +26,8 @@ public class SolidWorksDrawingTests
     [InlineData((int)swDrawingViewTypes_e.swDrawingProjectedView, false, ViewType.Projected)]
     [InlineData((int)swDrawingViewTypes_e.swDrawingSectionView, false, ViewType.Section)]
     [InlineData((int)swDrawingViewTypes_e.swDrawingDetailView, false, ViewType.Detail)]
-    [InlineData((int)swDrawingViewTypes_e.swDrawingAuxiliaryView, false, ViewType.Other)]
+    [InlineData((int)swDrawingViewTypes_e.swDrawingAuxiliaryView, false, ViewType.Auxiliary)]
+    [InlineData((int)swDrawingViewTypes_e.swDrawingRelativeView, false, ViewType.Other)]
     [InlineData((int)swDrawingViewTypes_e.swDrawingNamedView, true, ViewType.FlatPattern)]
     public void View_types_are_named_as_the_design_names_them(int swType, bool flat, ViewType expected)
     {

@@ -44,7 +44,7 @@ public class DrawingContractTests
         Assert.Equal("first_angle", WireNames.ForEnum(Projection.FirstAngle));
         Assert.Equal("third_angle", WireNames.ForEnum(Projection.ThirdAngle));
         Assert.Equal(new[] { "a4", "a3", "a2", "a1", "a0", "a", "b", "c", "d", "e" }, WireNames.EnumNames(typeof(SheetSize)));
-        Assert.Equal(new[] { "model", "projected", "section", "detail", "flat_pattern", "other" }, WireNames.EnumNames(typeof(ViewType)));
+        Assert.Equal(new[] { "model", "projected", "section", "detail", "flat_pattern", "auxiliary", "other" }, WireNames.EnumNames(typeof(ViewType)));
         Assert.Equal(new[] { "hidden_lines_visible", "hidden_lines_removed", "wireframe", "shaded", "shaded_with_edges" }, WireNames.EnumNames(typeof(ViewDisplay)));
         Assert.Equal(new[] { "left", "right", "above", "below" }, WireNames.EnumNames(typeof(ProjectDirection)));
     }

@@ -56,7 +56,10 @@ public enum ViewType
     [Description("A sheet-metal part's flat pattern.")]
     FlatPattern,
 
-    [Description("Any other kind (auxiliary, relative, crop, broken-out): read only.")]
+    [Description("An auxiliary view: its parent's model seen square to one of the parent's straight edges (view.auxiliary).")]
+    Auxiliary,
+
+    [Description("Any other kind (relative, detached, alternate position): read only.")]
     Other,
 }
 
@@ -209,7 +212,7 @@ public sealed class ViewInfo
     [Description("The sheet it is on.")]
     public string Sheet { get; set; } = "";
 
-    [Description("model, projected, section, detail, flat_pattern or other.")]
+    [Description("model, projected, section, detail, flat_pattern, auxiliary or other.")]
     public ViewType Type { get; set; }
 
     [Description("Full path of the model it shows; absent when it shows none.")]
@@ -240,6 +243,12 @@ public sealed class ViewInfo
 
     [Description("True when it shows its assembly exploded.")]
     public bool Exploded { get; set; }
+
+    [Description("True when it is broken (view.break): it draws its model with a band left out.")]
+    public bool Broken { get; set; }
+
+    [Description("True when it is cropped (view.crop): it draws only what lies inside a closed profile.")]
+    public bool Cropped { get; set; }
 
     [Description("The box around what it draws (its edges as drawn, not its border), sheet mm; absent when it draws nothing.")]
     public SheetBox? Extents { get; set; }

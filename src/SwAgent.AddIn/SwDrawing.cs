@@ -377,6 +377,12 @@ public sealed class ViewFacts
 
     public bool Exploded { get; set; }
 
+    /// <summary>True when it is broken (IView.IsBroken).</summary>
+    public bool Broken { get; set; }
+
+    /// <summary>True when it is cropped (IView.IsCropped).</summary>
+    public bool Cropped { get; set; }
+
     public int Annotations { get; set; }
 
     public int Tables { get; set; }
@@ -385,7 +391,7 @@ public sealed class ViewFacts
     {
         Name = Name, Sheet = Sheet, Type = Type, Model = Model, Configuration = Configuration, Orientation = Orientation, Parent = Parent,
         Position = new SheetPoint(Position.X, Position.Y), Scale = new ScaleRatio(Scale.Numerator, Scale.Denominator), SheetScale = SheetScale,
-        Display = Display, Exploded = Exploded, Annotations = Annotations, Tables = Tables,
+        Display = Display, Exploded = Exploded, Broken = Broken, Cropped = Cropped, Annotations = Annotations, Tables = Tables,
     };
 }
 
