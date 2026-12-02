@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
 using SwAgent.Contracts;
@@ -278,8 +279,46 @@ internal sealed class SolidWorksApplication : ISolidWorksApplication
             Type = MapType(doc.GetType()),
             Dirty = doc.GetSaveFlag(),
             Visible = doc.Visible,
+            Platform = PlatformOf(doc),
         };
     }
+
+    /// <summary>
+    /// The document's place on the 3DEXPERIENCE platform from its PLM id (IModelDocExtension.GetPLMID), or null for a
+    /// local document (empty id) or when SOLIDWORKS cannot say.
+    /// </summary>
+    internal static DocumentPlatform? PlatformOf(IModelDoc2 doc)
+    {
+        string? plmId;
+        try
+        {
+            plmId = doc.Extension.GetPLMID();
+        }
+        catch (COMException)
+        {
+            return null;
+        }
+        if (string.IsNullOrEmpty(plmId)) return null;
+        int modelType;
+        try
+        {
+            modelType = doc.Extension.Get3DExperienceModelType();
+        }
+        catch (COMException)
+        {
+            modelType = -1;
+        }
+        return new DocumentPlatform { PlmId = plmId!, ModelType = MapModelType(modelType) };
+    }
+
+    internal static PlatformModelType MapModelType(int swType) => swType switch
+    {
+        (int)sw3DExperienceModelType_e.sw3DExperienceModelType_Standard => PlatformModelType.Standard,
+        (int)sw3DExperienceModelType_e.sw3DExperienceModelType_PartSupply => PlatformModelType.PartSupply,
+        (int)sw3DExperienceModelType_e.sw3DExperienceModelType_3DExperience => PlatformModelType.ThreeDExperience,
+        (int)sw3DExperienceModelType_e.sw3DExperienceModelType_xCad => PlatformModelType.Xcad,
+        _ => PlatformModelType.Unknown,
+    };
 
     internal static DocumentType MapType(int swType) => swType switch
     {

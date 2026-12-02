@@ -62,7 +62,7 @@ sealed partial class FakeDocument : ISwDocument
         return e;
     }
 
-    public DocumentInfo Info() => new DocumentInfo { Title = Document.Title, Path = Document.Path, Type = Document.Type, Dirty = Document.Dirty, Visible = Document.Visible };
+    public DocumentInfo Info() => new DocumentInfo { Title = Document.Title, Path = Document.Path, Type = Document.Type, Dirty = Document.Dirty, Visible = Document.Visible, Platform = Document.Platform };
 
     /// <summary>The full paths UsedFiles reports: an assembly's components, nested ones included.</summary>
     public List<string> Uses { get; } = new List<string>();

@@ -212,6 +212,17 @@ public class SolidWorksApplicationTests
         Assert.Equal(expected, SolidWorksApplication.MapType(swType));
     }
 
+    [Theory]
+    [InlineData((int)sw3DExperienceModelType_e.sw3DExperienceModelType_Standard, PlatformModelType.Standard)]
+    [InlineData((int)sw3DExperienceModelType_e.sw3DExperienceModelType_PartSupply, PlatformModelType.PartSupply)]
+    [InlineData((int)sw3DExperienceModelType_e.sw3DExperienceModelType_3DExperience, PlatformModelType.ThreeDExperience)]
+    [InlineData((int)sw3DExperienceModelType_e.sw3DExperienceModelType_xCad, PlatformModelType.Xcad)]
+    [InlineData(-1, PlatformModelType.Unknown)]
+    public void Maps_platform_model_types(int swType, PlatformModelType expected)
+    {
+        Assert.Equal(expected, SolidWorksApplication.MapModelType(swType));
+    }
+
     [Fact]
     public void An_unknown_document_type_is_an_api_error()
     {
