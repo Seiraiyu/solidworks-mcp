@@ -26,7 +26,8 @@ public static class Protocol
     /// 22: 3DEXPERIENCE: DocumentInfo.platform, platform.status, diag.platform_probe, the operation.progress event; platform_unavailable and platform_document.
     /// 23: equations: equation.list, equation.set, equation.delete; dimension.set refuses a dimension an equation drives.
     /// 24: bodies: r1.body references, body.list, body.combine, body.move_copy, body.delete; model.find takes body; feature.extrude, feature.revolve, feature.sweep and feature.loft take bodies (their scope); ModelChange counts surface bodies.
-    public const int Version = 24;
+    /// 25: advanced mates: mate.symmetric, mate.width, mate.profile_center; limits on mate.add and mate.edit with the drive check; MateInfo kind, limits and values; mate.edit suppresses any mate; changes and document.rebuild put the user's selection back (selection_lost).
+    public const int Version = 25;
 
     public const string PipeNamePrefix = "solidworks-mcp-";
 

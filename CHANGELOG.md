@@ -63,6 +63,17 @@ tools and their parameters.
 - Every model change reports surface bodies before and after, and their area.
 - The add-in and swmcp speak protocol 24.
 
+### Advanced mates
+
+- `sw_mate_symmetric`, `sw_mate_width` and `sw_mate_profile_center`: advanced mates, each checked by measuring its
+  condition after the solve (0.001 mm, 0.01°) and deleted with the components put back if it does not hold.
+- Limit mates: `sw_mate_add` and `sw_mate_edit` take `min_mm`/`max_mm` or `min_deg`/`max_deg`. A limit distance mate
+  is driven past its maximum and must stop there; `drive` in the result says how, or that the limits were only read
+  back. `sw_mate_list` reads every mate's kind, limits and values, and `sw_mate_edit` suppresses any mate.
+- Every change, and `sw_document_rebuild`, puts back what the user had selected (SOLIDWORKS 2027 clears the selection
+  on rebuild); anything the change deleted is listed as `selection_lost` (issue #52).
+- The add-in and swmcp speak protocol 25.
+
 ## 0.5.0 (2026-11-28)
 
 The SOLIDWORKS 2027 release: solidworks-mcp now runs on SOLIDWORKS 2027, on any service pack, and no longer on

@@ -100,6 +100,12 @@ Components are named by reference (`r1.component.…`) or by name (`bracket-1`, 
 A suppressed, lightweight or missing component's entity answers `reference_unresolved` with `component_suppressed`, `component_lightweight` or `component_missing`, never a nearby entity. `sw_document_open` lists the component files that are not there in `missing`. SOLIDWORKS 2027 then asks to locate them (2026 SP4 did not); the add-in cancels that prompt, so they stay missing, and adds `missing_references_prompt_cancelled` to `warnings`.
 
 - **Mates** are checked by measuring what they constrain (0.001 mm, 0.01°), and an over-defining mate is taken back with every component where it was.
+- `sw_mate_symmetric`, `sw_mate_width` and `sw_mate_profile_center`: advanced mates, each checked by measuring its condition after the solve (0.001 mm, 0.01°) and deleted with the components put back if it does not hold.
+- Limit mates: `sw_mate_add` and `sw_mate_edit` take `min_mm`/`max_mm` or `min_deg`/`max_deg`; a limit distance mate is driven past its maximum (Move Component under mates) and must stop there, then is put back. When SOLIDWORKS does not move the component, the limits are checked by reading them back only, and the result's `drive` says so. A failed `sw_mate_edit` that gave a plain mate limits leaves it plain again.
+- `sw_mate_list` reads every mate in full: its kind (including advanced and mechanical ones), its limits and its values. `sw_mate_edit` suppresses and unsuppresses any mate, including one swmcp cannot otherwise edit.
+
+Every change puts back what the user had selected (SOLIDWORKS 2027 clears the selection on rebuild); anything the change deleted is listed as `selection_lost`. `sw_document_rebuild` does the same.
+
 - **Patterns** are checked instance by instance; SOLIDWORKS chooses which way along a direction it goes, and `sense` says which.
 - **Exploded views** are made whole, in one call, like sketches. After each step the add-in shows the view exploded and reads every component: the step's components must have moved `distance_mm` along the direction, and nothing else may have moved. A step's direction can be `x`, `y` or `z` (the assembly's own axes) as well as an edge, axis or face. `sense` says which way SOLIDWORKS went. Then the assembly is collapsed (or shows the view it showed before) with every component back. Views are made, shown and emptied in the active configuration; `sw_explode_list` lists the others' views without their steps, and marks an empty view `empty`.
 
@@ -110,7 +116,8 @@ A suppressed, lightweight or missing component's entity answers `reference_unres
 - A component pattern's seeds are read from the pattern's parents, because SOLIDWORKS gives none in its definition (2026 SP4 and 2027 SP0). Those parents also hold the components whose entities gave the pattern's direction or axis. For a linear pattern, SOLIDWORKS says which components gave its directions, and those are left out. For a circular pattern it does not say which component gave the axis, so nothing is left out: a component that gave the axis is left out only when it is not a copy of a seed's part. When it is another copy of that part, it is read as a seed too, and `sw_component_delete` refuses to delete it unless the pattern is deleted in the same request.
 - Exploded views, measured on 2027 SP0: SOLIDWORKS' API cannot select an exploded view, so it cannot delete or rename one. `sw_explode_delete` deletes every step of a view and leaves the view itself, empty, and says so (`view_left_empty`); a failed `sw_explode_create` likewise leaves an empty view, reported as a partial rollback (`rollback_failed`, `remaining`), never a clean one. Delete an empty view by hand in the ConfigurationManager. `name` is refused, and SOLIDWORKS names each view (Exploded View1).
 - A step cannot be turned: with an angle, SOLIDWORKS 2026 SP4 turned the components about their own origins, never about the axis asked (not re-measured on 2027), so `rotate_about` and `angle_deg` are refused. Turn components with `sw_component_place`.
-- Advanced and mechanical mates, mirroring components, forming or dissolving subassemblies, replacing a component's file and Pack and Go are not offered; `sw_api_call` reaches them.
+- Advanced mates were made without a live run of 12.A's suite yet: the `AddMate5` selection each kind needs, `IDragOperator.TransformType` for the drive, and whether a width mate's percentage is a fraction are tried from short candidate lists, and the live run pins them.
+- Mechanical mates (gear, rack and pinion, screw, cam, hinge, slot), mirroring components, forming or dissolving subassemblies, replacing a component's file and Pack and Go are not offered; `sw_api_call` reaches them.
 
 ### Drawings
 
@@ -522,6 +529,18 @@ Remove-Item env:SWMCP_LIVE
 Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-assemblies-suite\report.md`.
 
 Its case 32 is the build-an-assembly scenario. It plays `tests/SwAgent.Live.Tests/Scenarios/stand.transcript.json` through the MCP server's own tools: an 80 x 40 x 10 mm plate, a 40 x 20 x 10 mm bracket and a Ø10 x 20 mm pin, each sketched and extruded, then assembled with the bracket pinned to the plate. The plate must end at (0, 0, 0), the bracket at (10, 10, 10) and the pin at (20, 20, 0), every component fixed or fully defined, with no interference, an exploded view, and a STEP file holding three occurrences. The calls and their answers are kept in the run's `stand-transcript.jsonl`.
+
+#### Assembly and drawing extras suite
+
+`AssemblyDrawingExtrasSuite` builds its own blocks and one assembly of them, checks that a rebuild, a part change and a mate put the user's selection back, makes a limit, a symmetric, a width and a profile-centre mate and measures each, reads every mate back with `sw_mate_list`, and records the `AddMate5` selection each advanced mate took from the add-in log:
+
+```powershell
+$env:SWMCP_LIVE = "1"
+dotnet test tests/SwAgent.Live.Tests -c Release --filter "FullyQualifiedName~SwAgent.Live.Tests.AssemblyDrawingExtrasSuite"
+Remove-Item env:SWMCP_LIVE
+```
+
+Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-assembly-drawing-extras-suite\report.md`.
 
 #### Drawings suite
 
