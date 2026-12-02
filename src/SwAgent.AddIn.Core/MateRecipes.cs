@@ -56,6 +56,18 @@ public static class MateRecipes
         [MateKind.RackPinion] = "SOLIDWORKS 2027 SP0 refused AddMate5 for every selection tried (12.B diagnostic pass, #69)",
     };
 
+    /// <summary>
+    /// Values a kind's mate is made with but SOLIDWORKS 2027 does not hold, and why: their operations refuse them before
+    /// anything is made, so a mate never accepts one value and holds another. Keyed by the request's field name.
+    /// </summary>
+    static readonly Dictionary<(MateKind, string), string> ValueGaps = new Dictionary<(MateKind, string), string>
+    {
+        [(MateKind.Slot, "percent")] = "SOLIDWORKS 2027 SP0 holds a slot mate's percentage at 0 whatever is set (12.B diagnostic passes, #72)",
+    };
+
+    /// <summary>Why the add-in cannot give a kind's mate this value (the request's field name), or null when it can.</summary>
+    public static string? ValueGap(MateKind kind, string value) => ValueGaps.TryGetValue((kind, value), out var gap) ? gap : null;
+
     /// <summary>The selections to try for a kind, in order; empty for a kind the add-in does not make.</summary>
     public static IReadOnlyList<MateRecipe> For(MateKind kind) => Lists.TryGetValue(kind, out var list) ? list : Array.Empty<MateRecipe>();
 

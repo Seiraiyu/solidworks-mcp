@@ -300,6 +300,11 @@ public sealed class MateSlotOperation : MechanicalMateOperation<MateSlotRequest>
     protected override IReadOnlyList<IReadOnlyList<PlacedSide>> Sides(ISwDocument doc, ISwAssembly asm, MateSlotRequest request)
     {
         var option = request.Option ?? WidthOption.Free;
+        if (option == WidthOption.Percent && MateRecipes.ValueGap(MateKind.Slot, "percent") is string gap)
+        {
+            throw new SwAgentException(ErrorCode.OperationFailed, $"the add-in cannot give a slot mate a percentage: {gap}. Use option distance. Nothing was changed",
+                new SwAgent.Contracts.Serialization.JsonObject { ["field"] = "/option", ["gap"] = gap });
+        }
         if (option == WidthOption.Distance)
         {
             if (!(request.DistanceMm is double d && d >= 0 && d <= 100_000)) throw MateRequests.Invalid("/distance_mm", "option distance needs distance_mm, 0 to 100000 mm");

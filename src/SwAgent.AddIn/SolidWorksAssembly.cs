@@ -368,7 +368,8 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
                 facts.Raw = $"GearRatioNumerator={g.GearRatioNumerator} GearRatioDenominator={g.GearRatioDenominator} Reverse={g.Reverse}";
                 break;
             case IRackPinionMateFeatureData rp:
-                // DiameterVal in metres, like every length the API gives (12.B's diagnostic pass confirms, Task 9).
+                // DiameterVal taken as metres, like every length the API gives; not confirmed live, since SOLIDWORKS 2027 SP0
+                // made no rack and pinion mate in 12.B's diagnostic passes (#69).
                 if (rp.DiameterType == (int)swRackPinionMateDistanceOptions_e.swPinionPitchDiameter)
                 {
                     facts.PinionDiameterMm = rp.DiameterVal * Mm;
@@ -532,12 +533,6 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
     string? ApplyValues(IFeature made, AdvancedMateSpec spec)
     {
         object data = made.GetDefinition();
-        // 12.B's second diagnostic pass found the mechanical mates' values not taken by setters and ModifyDefinition alone
-        // (ModifyDefinition returned true). The third pass opens the definition first, SOLIDWORKS' usual edit pattern:
-        // AccessSelections, the scalar setters, ModifyDefinition, and ReleaseSelectionAccess if the change is not made.
-        // The interop declares neither method on the mate definitions, so they are called late-bound. No selection or
-        // entity property is set.
-        string? access = spec.Kind == MateKind.ProfileCenter || spec.Kind == MateKind.Symmetric ? null : Late(data, "AccessSelections", _doc, null);
         switch (data)
         {
             case IProfileCenterMateFeatureData p:
@@ -571,7 +566,7 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
             case ISlotMateFeatureData sl:
                 sl.Constraint = SolidWorksCodes.SlotOption(spec.Option ?? WidthOption.Free);
                 if (spec.Option == WidthOption.Distance) sl.Distance = (spec.DistanceMm ?? 0) / Mm;
-                // A fraction until 12.B's diagnostic pass says otherwise (Task 9).
+                // Not held on 2027 SP0 whatever is set (12.B diagnostic passes, #72): mate.slot refuses percent first.
                 if (spec.Option == WidthOption.Percent) sl.Percent = (spec.Percent ?? 0) / 100;
                 break;
             case IHingeMateFeatureData h when spec.MinDeg is double lo && spec.MaxDeg is double hi:
@@ -584,19 +579,18 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
         }
         // Whether SOLIDWORKS took the values, for the recipe log (12.B's diagnostic pass found a screw's value not taken).
         bool took = made.ModifyDefinition(data, _doc, null);
-        string? released = access == "accessed" && !took ? Late(data, "ReleaseSelectionAccess") : null;
         _doc.EditRebuild3();
         string? dims = SetByDimensions(made, spec);
-        return (took ? "definition set" : "ModifyDefinition returned false")
-            + (access == null ? "" : $"; AccessSelections {access}") + (released == null ? "" : $"; ReleaseSelectionAccess {released}")
-            + (dims == null ? "" : $"; {dims}");
+        return (took ? "definition set" : "ModifyDefinition returned false") + (dims == null ? "" : $"; {dims}");
     }
 
     /// <summary>
-    /// 12.B's diagnostic passes found a mechanical mate's numbers (gear ratio, screw advance, slot distance and percent)
-    /// not taken through its definition, while its flags and options were. The fourth pass tries the mate's own driving
-    /// dimensions: each number still held at another value is set on the dimension that shows the held value, by
-    /// IDimension.SetSystemValue3 (a scalar; no selection or entity is set). Returns every dimension and what was done.
+    /// A number the definition write leaves at another value, set on the mate's own dimension that shows the held value,
+    /// by IDimension.SetSystemValue3 (a scalar; no selection or entity is set). 12.B's diagnostic passes (SOLIDWORKS 2027
+    /// SP0, 2026-12-02): a screw's advance is taken only this way (D1 0.001 set to 0.0015, then read back and driven at
+    /// 1.5 mm a turn, run 20261202-111717-382); a gear's ratio and a slot's distance are taken by the definition; a
+    /// slot's percentage by neither (#72). The definition's setters returned true throughout, and the mate definitions
+    /// have no AccessSelections. Returns every dimension and what was done, for the selection log.
     /// </summary>
     string? SetByDimensions(IFeature made, AdvancedMateSpec spec)
     {
@@ -651,20 +645,6 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
         }
         _doc.EditRebuild3();
         return string.Join("; ", said);
-    }
-
-    /// <summary>Calls a method the interop does not declare on <paramref name="target"/> through IDispatch; "accessed" or why not.</summary>
-    static string Late(object target, string method, params object?[] args)
-    {
-        try
-        {
-            object? r = target.GetType().InvokeMember(method, System.Reflection.BindingFlags.InvokeMethod, null, target, args);
-            return r is bool ok && !ok ? "returned false" : "accessed";
-        }
-        catch (Exception e) when (e is COMException || e is MissingMethodException || e is System.Reflection.TargetInvocationException)
-        {
-            return $"failed: {(e.InnerException ?? e).Message}";
-        }
     }
 
     /// <summary>

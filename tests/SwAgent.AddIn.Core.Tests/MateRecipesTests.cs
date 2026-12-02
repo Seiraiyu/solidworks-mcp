@@ -39,6 +39,14 @@ public class MateRecipesTests
     }
 
     [Fact]
+    public void A_slot_percent_is_a_value_gap_and_its_distance_is_not()
+    {
+        Assert.Contains("#72", MateRecipes.ValueGap(MateKind.Slot, "percent"));
+        Assert.Null(MateRecipes.ValueGap(MateKind.Slot, "distance"));
+        Assert.Null(MateRecipes.ValueGap(MateKind.Screw, "distance_per_turn_mm"));
+    }
+
+    [Fact]
     public void A_group_past_the_marks_takes_the_last_mark()
     {
         var r = new MateRecipe(true, 1, 2);

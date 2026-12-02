@@ -166,10 +166,20 @@ public class MateSlotTests : MechanicalMateTestBase
     }
 
     [Fact]
-    public void Free_is_the_default_and_percent_reads_back()
+    public void Free_is_the_default_and_distance_reads_back()
     {
         Assert.Equal(WidthOption.Free, Slot().Mate.Option);
-        Assert.Equal(25, Slot(WidthOption.Percent, percent: 25).Mate.Percent);
+        Assert.Equal(5, Slot(WidthOption.Distance, distance: 5).Mate.DistanceMm);
+    }
+
+    [Fact]
+    public void Percent_is_refused_with_its_gap_before_anything_is_made()
+    {
+        var e = Fails(() => Slot(WidthOption.Percent, percent: 25));
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.Contains("#72", e.Error.Message);
+        Assert.Equal("/option", e.Error.Details!["field"]);
+        Assert.DoesNotContain(Asm.Calls, c => c.StartsWith("mate", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -180,12 +190,12 @@ public class MateSlotTests : MechanicalMateTestBase
     }
 
     [Fact]
-    public void A_slot_that_holds_another_percent_fails_and_is_deleted()
+    public void A_slot_that_holds_another_distance_fails_and_is_deleted()
     {
-        Asm.HeldValues = f => f.Percent = 0;
-        var e = Fails(() => Slot(WidthOption.Percent, percent: 25));
+        Asm.HeldValues = f => f.DistanceMm = 0;
+        var e = Fails(() => Slot(WidthOption.Distance, distance: 5));
         Assert.Equal(ErrorCode.VerificationFailed, e.Code);
-        Assert.Equal("percent", e.Error.Details!["check"]);
+        Assert.Equal("distance_mm", e.Error.Details!["check"]);
         Assert.Empty(Asm.MateItems);
     }
 
@@ -194,6 +204,6 @@ public class MateSlotTests : MechanicalMateTestBase
     {
         Assert.Equal("/distance_mm", Fails(() => Slot(WidthOption.Centred, distance: 5)).Error.Details!["field"]);
         Assert.Equal("/distance_mm", Fails(() => Slot(WidthOption.Distance)).Error.Details!["field"]);
-        Assert.Equal("/percent", Fails(() => Slot(WidthOption.Percent, percent: 150)).Error.Details!["field"]);
+        Assert.Equal("/percent", Fails(() => Slot(WidthOption.Centred, percent: 25)).Error.Details!["field"]);
     }
 }
