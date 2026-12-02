@@ -1,0 +1,173 @@
+{
+  "type": "object",
+  "description": "Crops a view to a circle or a rectangle. The add-in draws the closed profile in the view's own sketch, through where the view draws its points, selects it and crops (IView.Crop). A circle is its centre and radius_mm in model mm, drawn at the view's scale; a rectangle is two opposite corners, square to the sheet. Give exactly one of circle and rectangle. Their points are model points, or entities whose position is taken, as view.detail takes its centre. It takes a model, projected, auxiliary or section view. A broken view is refused (SOLIDWORKS crops none), and so is one already cropped (take its crop off with view.set cropped: false first), a profile drawn outside what the view draws, and one holding all of it. Checked by measuring: the view reads cropped; it draws edges, every point of which lies inside the profile as the view draws it now, within 0.01 mm; what it draws is smaller than before; and the model is unchanged. Otherwise the crop is taken off again (rolled back). On SOLIDWORKS 2027 SP0 it is refused with operation_failed: no call takes a crop off again, so a failed crop could not be rolled back (#94). Waits, changing nothing (busy, user_editing), while the user edits a view's sketch or the sheet format (sheet_format: true) or has a command open. After the user exits a view's sketch, SOLIDWORKS keeps that view activated and changes keep waiting until the user lets go of it: ask them to double-click the sheet outside every view.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The drawing: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "view": {
+      "type": "string",
+      "description": "The view to crop: a reference (r1.view.…) or its name (Drawing View1). A model, projected, auxiliary or section view."
+    },
+    "circle": {
+      "type": "object",
+      "properties": {
+        "centre": {
+          "type": "object",
+          "properties": {
+            "point": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "description": "X, mm."
+                },
+                "y": {
+                  "type": "number",
+                  "description": "Y, mm."
+                },
+                "z": {
+                  "type": "number",
+                  "description": "Z, mm."
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "z"
+              ],
+              "additionalProperties": false,
+              "description": "A point in the view's model, model mm (the model's own coordinates, not the sheet's). One of point, reference or entity."
+            },
+            "reference": {
+              "type": "string",
+              "description": "A reference issued in the view's model (model.find, view.entities), alone. One of point, reference or entity."
+            },
+            "component": {
+              "type": "string",
+              "description": "With entity in an assembly view: the component, by reference or name; entity is then a reference issued in the component's own part, or a name there."
+            },
+            "entity": {
+              "type": "string",
+              "description": "A name in the view's model (Axis1, Point1, or with component an entity of that component). One of point, reference or entity."
+            }
+          },
+          "additionalProperties": false,
+          "description": "The circle's centre: a point in the view's model (model mm) or an entity whose position is taken (a vertex, a straight edge's midpoint, a circular edge's centre, an axis), as view.detail takes its centre."
+        },
+        "radius_mm": {
+          "type": "number",
+          "description": "Its radius, model mm (drawn at the view's scale), more than 0."
+        }
+      },
+      "required": [
+        "centre",
+        "radius_mm"
+      ],
+      "additionalProperties": false,
+      "description": "A circular profile. One of circle and rectangle."
+    },
+    "rectangle": {
+      "type": "object",
+      "properties": {
+        "corner_a": {
+          "type": "object",
+          "properties": {
+            "point": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "description": "X, mm."
+                },
+                "y": {
+                  "type": "number",
+                  "description": "Y, mm."
+                },
+                "z": {
+                  "type": "number",
+                  "description": "Z, mm."
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "z"
+              ],
+              "additionalProperties": false,
+              "description": "A point in the view's model, model mm (the model's own coordinates, not the sheet's). One of point, reference or entity."
+            },
+            "reference": {
+              "type": "string",
+              "description": "A reference issued in the view's model (model.find, view.entities), alone. One of point, reference or entity."
+            },
+            "component": {
+              "type": "string",
+              "description": "With entity in an assembly view: the component, by reference or name; entity is then a reference issued in the component's own part, or a name there."
+            },
+            "entity": {
+              "type": "string",
+              "description": "A name in the view's model (Axis1, Point1, or with component an entity of that component). One of point, reference or entity."
+            }
+          },
+          "additionalProperties": false,
+          "description": "One corner: a point in the view's model (model mm) or an entity whose position is taken."
+        },
+        "corner_b": {
+          "type": "object",
+          "properties": {
+            "point": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "description": "X, mm."
+                },
+                "y": {
+                  "type": "number",
+                  "description": "Y, mm."
+                },
+                "z": {
+                  "type": "number",
+                  "description": "Z, mm."
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "z"
+              ],
+              "additionalProperties": false,
+              "description": "A point in the view's model, model mm (the model's own coordinates, not the sheet's). One of point, reference or entity."
+            },
+            "reference": {
+              "type": "string",
+              "description": "A reference issued in the view's model (model.find, view.entities), alone. One of point, reference or entity."
+            },
+            "component": {
+              "type": "string",
+              "description": "With entity in an assembly view: the component, by reference or name; entity is then a reference issued in the component's own part, or a name there."
+            },
+            "entity": {
+              "type": "string",
+              "description": "A name in the view's model (Axis1, Point1, or with component an entity of that component). One of point, reference or entity."
+            }
+          },
+          "additionalProperties": false,
+          "description": "The opposite corner, in the same forms."
+        }
+      },
+      "required": [
+        "corner_a",
+        "corner_b"
+      ],
+      "additionalProperties": false,
+      "description": "A rectangular profile. One of circle and rectangle."
+    }
+  },
+  "required": [
+    "view"
+  ],
+  "additionalProperties": false
+}

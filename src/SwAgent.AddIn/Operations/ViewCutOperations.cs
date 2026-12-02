@@ -24,10 +24,10 @@ static class ViewCuts
         return (facts, model, t);
     }
 
-    /// <summary>Every section's and detail's label in the drawing, as SOLIDWORKS reads them.</summary>
+    /// <summary>Every section's, detail's and auxiliary view's label in the drawing, as SOLIDWORKS reads them.</summary>
     public static List<string> LabelsInUse(ISwDrawing drawing) =>
         drawing.SheetNames().SelectMany(drawing.ViewNames)
-            .Select(v => drawing.ReadSection(v)?.Label ?? drawing.ReadDetail(v)?.Label)
+            .Select(v => drawing.ReadSection(v)?.Label ?? drawing.ReadDetail(v)?.Label ?? drawing.ReadAuxiliary(v)?.Label)
             .Where(l => !string.IsNullOrEmpty(l)).Select(l => l!).ToList();
 
     /// <summary>The label asked (letters and digits, up to 4, not another section's or detail's), or the next free one.</summary>

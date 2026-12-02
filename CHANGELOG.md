@@ -5,6 +5,14 @@ tools and their parameters.
 
 ## Unreleased
 
+### Auxiliary, break and crop views
+
+- `sw_view_auxiliary` makes an auxiliary view square to a straight edge a view shows, aligned on its projection line or placed freely; checked by its facing (square to the edge, in its parent's view plane, 0.01°), its place, what it draws and no command left open (SOLIDWORKS 2027 leaves its Auxiliary View command open; the add-in ends it). On SOLIDWORKS 2027 SP0 `label` (#91) and `flip` (#92) do not read back and are refused.
+- `sw_view_break` breaks a model, projected or auxiliary view across a band of its model, in a style; checked by the break's positions and style read back and its dimensions keeping their values. A broken view's drawn edges do not read on 2027, so its drawn length is not measured; `gap_mm` is refused (#93). One break per view (#95). `sw_view_set` takes a break out (`broken: false`).
+- `sw_view_crop` and `sw_view_set` `cropped: false` are refused on SOLIDWORKS 2027 SP0: nothing takes a crop off again, so a failed crop could not be rolled back (#94).
+- A view's type reads `auxiliary`, and views read `broken` and `cropped`. The default drawing template is Letter (279.4 x 215.9 mm); views are placed against the sheet's real size.
+- The add-in and swmcp speak protocol 39.
+
 ### Pack and Go
 
 - `sw_document_pack_and_go` copies a saved part, assembly or drawing, with every document it uses, into a folder with SOLIDWORKS' Pack and Go: `include_drawings`, `prefix` and `suffix`; Toolbox parts stay where they are (`kept_outside`).

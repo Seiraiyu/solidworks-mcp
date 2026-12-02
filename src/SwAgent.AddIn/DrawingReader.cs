@@ -55,6 +55,8 @@ public static class DrawingReader
         SheetScale = facts.SheetScale,
         Display = facts.Display,
         Exploded = facts.Exploded,
+        Broken = facts.Broken,
+        Cropped = facts.Cropped,
         Extents = Extents(drawing, facts),
         Annotations = facts.Annotations,
         Tables = facts.Tables,

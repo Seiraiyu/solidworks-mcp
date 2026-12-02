@@ -1,0 +1,284 @@
+{
+  "type": "object",
+  "description": "Live testing only (plan 12.E's diagnostic pass): one auxiliary view, break, crop or uncrop with one recipe (the add-in's ViewExtraRecipes), logged before SOLIDWORKS is asked so that a crash names it. What it made is read back raw: the view's type, transform, position and drawn extents; its break lines as SOLIDWORKS gives them and as model mm in each frame; its gap; whether it is broken or cropped; an auxiliary view's arrow label, flip and alignment. Then it is undone unless keep: an auxiliary view deleted, a break taken out and the gap put back, a crop taken off with undo_recipe. A recipe that crashed SOLIDWORKS before is refused. Refused unless diagnostics are on.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The drawing: its title, its full path, or its file name with the extension. The active document when absent."
+    },
+    "view": {
+      "type": "string",
+      "description": "The view: the parent of an auxiliary view, or the view to break, crop or uncrop; a reference or a name."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "auxiliary",
+        "break",
+        "crop",
+        "uncrop"
+      ],
+      "description": "auxiliary, break, crop or uncrop."
+    },
+    "recipe": {
+      "type": "integer",
+      "description": "The recipe's index (ViewExtraRecipes)."
+    },
+    "edge": {
+      "type": "object",
+      "properties": {
+        "view": {
+          "type": "string",
+          "description": "The view: a reference (r1.view.…) or its name (Drawing View1)."
+        },
+        "reference": {
+          "type": "string",
+          "description": "A reference issued in the view's model (model.find, view.entities), alone. One of reference or entity."
+        },
+        "component": {
+          "type": "string",
+          "description": "With entity in an assembly view: the component, by reference or name; entity is then a reference issued in the component's own part, or a name there."
+        },
+        "entity": {
+          "type": "string",
+          "description": "A name in the view's model (Boss-Extrude1, front, Axis1@pin-1), or with component an entity of that component. One of reference or entity."
+        }
+      },
+      "required": [
+        "view"
+      ],
+      "additionalProperties": false,
+      "description": "auxiliary: the straight edge, shown by view."
+    },
+    "at": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "description": "Mm to the right of the sheet's lower-left corner."
+        },
+        "y": {
+          "type": "number",
+          "description": "Mm above the sheet's lower-left corner."
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "additionalProperties": false,
+      "description": "auxiliary: where the view's centre goes, sheet mm."
+    },
+    "aligned": {
+      "type": "boolean",
+      "description": "auxiliary: false to ask for a view that is not aligned. True when absent."
+    },
+    "flip": {
+      "type": "boolean",
+      "description": "auxiliary: true to ask for the view flipped."
+    },
+    "label": {
+      "type": "string",
+      "description": "auxiliary: the arrow's label. A when absent."
+    },
+    "orientation": {
+      "type": "string",
+      "enum": [
+        "horizontal",
+        "vertical"
+      ],
+      "description": "break: which way it shortens the view."
+    },
+    "from_mm": {
+      "type": "number",
+      "description": "break: the band's start, model mm along the view's axis."
+    },
+    "to_mm": {
+      "type": "number",
+      "description": "break: the band's end, model mm along the view's axis."
+    },
+    "gap_mm": {
+      "type": "number",
+      "description": "break: the gap given to IView.BreakLineGap as this many thousandths (mm read as sheet metres); the view's own when absent."
+    },
+    "style": {
+      "type": "string",
+      "enum": [
+        "straight",
+        "zigzag",
+        "curve",
+        "small_zigzag"
+      ],
+      "description": "break: its lines' style. Straight when absent."
+    },
+    "circle": {
+      "type": "object",
+      "properties": {
+        "centre": {
+          "type": "object",
+          "properties": {
+            "point": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "description": "X, mm."
+                },
+                "y": {
+                  "type": "number",
+                  "description": "Y, mm."
+                },
+                "z": {
+                  "type": "number",
+                  "description": "Z, mm."
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "z"
+              ],
+              "additionalProperties": false,
+              "description": "A point in the view's model, model mm (the model's own coordinates, not the sheet's). One of point, reference or entity."
+            },
+            "reference": {
+              "type": "string",
+              "description": "A reference issued in the view's model (model.find, view.entities), alone. One of point, reference or entity."
+            },
+            "component": {
+              "type": "string",
+              "description": "With entity in an assembly view: the component, by reference or name; entity is then a reference issued in the component's own part, or a name there."
+            },
+            "entity": {
+              "type": "string",
+              "description": "A name in the view's model (Axis1, Point1, or with component an entity of that component). One of point, reference or entity."
+            }
+          },
+          "additionalProperties": false,
+          "description": "The circle's centre: a point in the view's model (model mm) or an entity whose position is taken (a vertex, a straight edge's midpoint, a circular edge's centre, an axis), as view.detail takes its centre."
+        },
+        "radius_mm": {
+          "type": "number",
+          "description": "Its radius, model mm (drawn at the view's scale), more than 0."
+        }
+      },
+      "required": [
+        "centre",
+        "radius_mm"
+      ],
+      "additionalProperties": false,
+      "description": "crop: a circle."
+    },
+    "rectangle": {
+      "type": "object",
+      "properties": {
+        "corner_a": {
+          "type": "object",
+          "properties": {
+            "point": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "description": "X, mm."
+                },
+                "y": {
+                  "type": "number",
+                  "description": "Y, mm."
+                },
+                "z": {
+                  "type": "number",
+                  "description": "Z, mm."
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "z"
+              ],
+              "additionalProperties": false,
+              "description": "A point in the view's model, model mm (the model's own coordinates, not the sheet's). One of point, reference or entity."
+            },
+            "reference": {
+              "type": "string",
+              "description": "A reference issued in the view's model (model.find, view.entities), alone. One of point, reference or entity."
+            },
+            "component": {
+              "type": "string",
+              "description": "With entity in an assembly view: the component, by reference or name; entity is then a reference issued in the component's own part, or a name there."
+            },
+            "entity": {
+              "type": "string",
+              "description": "A name in the view's model (Axis1, Point1, or with component an entity of that component). One of point, reference or entity."
+            }
+          },
+          "additionalProperties": false,
+          "description": "One corner: a point in the view's model (model mm) or an entity whose position is taken."
+        },
+        "corner_b": {
+          "type": "object",
+          "properties": {
+            "point": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "description": "X, mm."
+                },
+                "y": {
+                  "type": "number",
+                  "description": "Y, mm."
+                },
+                "z": {
+                  "type": "number",
+                  "description": "Z, mm."
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "z"
+              ],
+              "additionalProperties": false,
+              "description": "A point in the view's model, model mm (the model's own coordinates, not the sheet's). One of point, reference or entity."
+            },
+            "reference": {
+              "type": "string",
+              "description": "A reference issued in the view's model (model.find, view.entities), alone. One of point, reference or entity."
+            },
+            "component": {
+              "type": "string",
+              "description": "With entity in an assembly view: the component, by reference or name; entity is then a reference issued in the component's own part, or a name there."
+            },
+            "entity": {
+              "type": "string",
+              "description": "A name in the view's model (Axis1, Point1, or with component an entity of that component). One of point, reference or entity."
+            }
+          },
+          "additionalProperties": false,
+          "description": "The opposite corner, in the same forms."
+        }
+      },
+      "required": [
+        "corner_a",
+        "corner_b"
+      ],
+      "additionalProperties": false,
+      "description": "crop: a rectangle."
+    },
+    "undo_recipe": {
+      "type": "integer",
+      "description": "crop: the uncrop recipe that undoes it. 0 when absent."
+    },
+    "keep": {
+      "type": "boolean",
+      "description": "True to leave what was made (a crop for an uncrop to take off)."
+    }
+  },
+  "required": [
+    "view",
+    "kind",
+    "recipe"
+  ],
+  "additionalProperties": false
+}

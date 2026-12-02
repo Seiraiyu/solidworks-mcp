@@ -174,9 +174,10 @@
                   "section",
                   "detail",
                   "flat_pattern",
+                  "auxiliary",
                   "other"
                 ],
-                "description": "model, projected, section, detail, flat_pattern or other."
+                "description": "model, projected, section, detail, flat_pattern, auxiliary or other."
               },
               "model": {
                 "type": "string",
@@ -251,6 +252,14 @@
                 "type": "boolean",
                 "description": "True when it shows its assembly exploded."
               },
+              "broken": {
+                "type": "boolean",
+                "description": "True when it is broken (view.break): it draws its model with a band left out."
+              },
+              "cropped": {
+                "type": "boolean",
+                "description": "True when it is cropped (view.crop): it draws only what lies inside a closed profile."
+              },
               "extents": {
                 "type": "object",
                 "properties": {
@@ -317,6 +326,8 @@
               "scale",
               "sheet_scale",
               "exploded",
+              "broken",
+              "cropped",
               "annotations",
               "tables"
             ],

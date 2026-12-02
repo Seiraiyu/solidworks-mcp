@@ -91,6 +91,18 @@ sealed class FakeView
     public int BendLines { get; set; }
 
     public bool BendNotes { get; set; }
+
+    /// <summary>An auxiliary view's arrow, flip and alignment, or null.</summary>
+    public AuxiliaryFacts? Auxiliary { get; set; }
+
+    /// <summary>The breaks it holds, each as SOLIDWORKS gives its line.</summary>
+    public List<BreakLineFacts> Breaks { get; } = new List<BreakLineFacts>();
+
+    /// <summary>Its break-line gap as SOLIDWORKS holds it, metres; the template's when null.</summary>
+    public double? BreakGapRaw { get; set; }
+
+    /// <summary>The profile it is cropped to, sheet mm, or null.</summary>
+    public CropProfile? Crop { get; set; }
 }
 
 /// <summary>

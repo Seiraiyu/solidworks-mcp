@@ -1,0 +1,76 @@
+{
+  "type": "object",
+  "description": "Makes an auxiliary view: the parent's model seen square to one of its straight edges, as a draftsman shows an inclined face at its true size (IDrawingDoc.CreateAuxiliaryViewAt2, the edge selected through the parent). edge is a ViewEntity the parent shows, drawn as a line; an edge seen end on is refused. The view goes off the edge on the side at (sheet mm) names, or, when at is absent, away from the parent: 20 mm past what the parent draws. aligned (true when absent) keeps it on its projection line, where SOLIDWORKS keeps it, so only at's distance along that line is taken. Checked by measuring: an auxiliary view of the parent at its scale; the model direction it faces (from its transform) is square to the edge and lies in the parent's view plane within 0.01°, facing the side it went on; aligned, it shares the parent's projection line within 0.01 mm and sits at the distance along it asked, otherwise its centre is where asked within 0.01 mm; what it draws lies within the model's box projected through its transform (an oblique box is larger than most parts, so this is not an equality); and the model is unchanged. Otherwise the view is deleted again (rolled back). Not offered on SOLIDWORKS 2027 SP0: label, since the label asked does not read back (#91), so SOLIDWORKS' own next label is used and none is reported; and flip, since IView.FlipView does not read back (#92). Each is refused when given. Waits, changing nothing (busy, user_editing), while the user edits a view's sketch or the sheet format (sheet_format: true) or has a command open. After the user exits a view's sketch, SOLIDWORKS keeps that view activated and changes keep waiting until the user lets go of it: ask them to double-click the sheet outside every view.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The drawing: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "parent": {
+      "type": "string",
+      "description": "The view to look from: a reference (r1.view.…) or its name (Drawing View1). A model or projected view."
+    },
+    "edge": {
+      "type": "object",
+      "properties": {
+        "view": {
+          "type": "string",
+          "description": "The view: a reference (r1.view.…) or its name (Drawing View1)."
+        },
+        "reference": {
+          "type": "string",
+          "description": "A reference issued in the view's model (model.find, view.entities), alone. One of reference or entity."
+        },
+        "component": {
+          "type": "string",
+          "description": "With entity in an assembly view: the component, by reference or name; entity is then a reference issued in the component's own part, or a name there."
+        },
+        "entity": {
+          "type": "string",
+          "description": "A name in the view's model (Boss-Extrude1, front, Axis1@pin-1), or with component an entity of that component. One of reference or entity."
+        }
+      },
+      "required": [
+        "view"
+      ],
+      "additionalProperties": false,
+      "description": "The straight edge the view looks square to, as the parent shows it (its view is the parent)."
+    },
+    "at": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "description": "Mm to the right of the sheet's lower-left corner."
+        },
+        "y": {
+          "type": "number",
+          "description": "Mm above the sheet's lower-left corner."
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "additionalProperties": false,
+      "description": "Where the view's centre goes, sheet mm, to one side of the edge's drawn line: the side it names is the side the view goes on. Away from the parent when absent."
+    },
+    "label": {
+      "type": "string",
+      "description": "The arrow's label. Not offered on SOLIDWORKS 2027 SP0, where the label asked does not read back (#91): refused when given."
+    },
+    "flip": {
+      "type": "boolean",
+      "description": "True to look from the other side of the edge. Not offered on SOLIDWORKS 2027 SP0, where IView.FlipView does not read back (#92): refused when given."
+    },
+    "aligned": {
+      "type": "boolean",
+      "description": "False to place it freely, off its projection line. True when absent."
+    }
+  },
+  "required": [
+    "parent",
+    "edge"
+  ],
+  "additionalProperties": false
+}

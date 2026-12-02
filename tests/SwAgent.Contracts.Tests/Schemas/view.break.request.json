@@ -1,0 +1,51 @@
+{
+  "type": "object",
+  "description": "Breaks a long view: it leaves out the band of its model from from_mm to to_mm and closes the two sides up to a gap. from_mm and to_mm are model mm along the view's horizontal axis (orientation horizontal) or its vertical axis (vertical): the coordinates the view's transform draws along the sheet's x or y, which for a front view are the model's x or y. The lines are drawn in style (straight when absent), and the view keeps its own gap. It calls IView.InsertBreak3, then IDrawingDoc.BreakView with the view selected. It takes a model, projected or auxiliary view. A view already broken is refused: there is one break per view here, so take it out with view.set broken: false and break once across the wider band. A cropped view is refused too. The band must lie inside the model's extent along that axis, with some of the model left on both sides. Checked by measuring: the view reads broken, with one break whose two positions read back as from_mm and to_mm within 0.01 mm and in the style asked; every dimension in the view still reads its value (a 200 mm length across the break still reads 200); and the model is unchanged. Otherwise the break is taken out (rolled back). On SOLIDWORKS 2027 SP0 a broken view's drawn edges do not read (neither IView.GetPolylines5 nor IView.GetOutline shows the band left out), so the length it draws is not measured: length_after_mm is the length it should draw. Not offered on SOLIDWORKS 2027 SP0: gap_mm, since the gap's unit cannot be measured (#93); refused when given. Waits, changing nothing (busy, user_editing), while the user edits a view's sketch or the sheet format (sheet_format: true) or has a command open. After the user exits a view's sketch, SOLIDWORKS keeps that view activated and changes keep waiting until the user lets go of it: ask them to double-click the sheet outside every view.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The drawing: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "view": {
+      "type": "string",
+      "description": "The view to break: a reference (r1.view.…) or its name (Drawing View1). A model, projected or auxiliary view."
+    },
+    "orientation": {
+      "type": "string",
+      "enum": [
+        "horizontal",
+        "vertical"
+      ],
+      "description": "horizontal (shortened along the sheet's x) or vertical (along its y)."
+    },
+    "from_mm": {
+      "type": "number",
+      "description": "Where the band left out starts, model mm along the view's axis."
+    },
+    "to_mm": {
+      "type": "number",
+      "description": "Where it ends, model mm along the view's axis; more than from_mm."
+    },
+    "gap_mm": {
+      "type": "number",
+      "description": "The gap the two sides close up to, sheet mm. Not offered on SOLIDWORKS 2027 SP0, where its unit cannot be measured (#93): refused when given; the view keeps its own gap."
+    },
+    "style": {
+      "type": "string",
+      "enum": [
+        "straight",
+        "zigzag",
+        "curve",
+        "small_zigzag"
+      ],
+      "description": "straight, zigzag, curve or small_zigzag. Straight when absent."
+    }
+  },
+  "required": [
+    "view",
+    "orientation",
+    "from_mm",
+    "to_mm"
+  ],
+  "additionalProperties": false
+}

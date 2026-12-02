@@ -117,6 +117,7 @@ public sealed class ViewSetOperation : DrawingChangeOperation<ViewSetRequest, Vi
     SheetPoint _at = new SheetPoint();
     SheetBox? _drawn;
     (ISwDocument Model, ISwAssembly Assembly, System.Collections.Generic.IReadOnlyList<string> Views)? _exploding;
+    bool _removed;
 
     protected override string? DocumentOf(ViewSetRequest request) => request.Document;
 
@@ -129,16 +130,31 @@ public sealed class ViewSetOperation : DrawingChangeOperation<ViewSetRequest, Vi
         var old = drawing.ReadView(name)!;
         _old = old;
         _exploding = null;
-        if (request.At == null && request.Scale == null && request.SheetScale == null && request.Display == null && request.Configuration == null && request.Exploded == null)
-            throw ViewRequests.Invalid("/view", "view.set changes nothing: give at, scale, sheet_scale, display, configuration or exploded");
+        if (request.At == null && request.Scale == null && request.SheetScale == null && request.Display == null && request.Configuration == null && request.Exploded == null
+            && request.Broken == null && request.Cropped == null)
+            throw ViewRequests.Invalid("/view", "view.set changes nothing: give at, scale, sheet_scale, display, configuration, exploded, broken or cropped");
+        if (request.Broken == true) throw ViewRequests.Invalid("/broken", "/broken: only false, which takes a view's break out; view.break makes one");
+        if (request.Cropped == true) throw ViewRequests.Invalid("/cropped", "/cropped: only false, which takes a view's crop off; view.crop makes one");
+        if (request.Broken == false && !old.Broken) throw ViewRequests.Invalid("/broken", $"/broken: {name} is not broken");
+        if (request.Cropped == false && !old.Cropped) throw ViewRequests.Invalid("/cropped", $"/cropped: {name} is not cropped");
+        int uncrop = 0;
+        if (request.Cropped == false)
+        {
+            if (ViewExtraRecipes.Gap(ViewExtraKind.Uncrop) is string gap)
+                throw new SwAgentException(ErrorCode.OperationFailed, $"the add-in takes no crop off: {gap}. Nothing was changed", new JsonObject { ["gap"] = "uncrop" });
+            uncrop = ViewExtraRecipes.Use(ViewExtraKind.Uncrop)
+                ?? throw new SwAgentException(ErrorCode.OperationFailed, "the add-in has no way left to take a crop off: every recipe crashed SOLIDWORKS. Nothing was changed", new JsonObject { ["gap"] = "uncrop" });
+        }
+        _removed = request.Broken == false || request.Cropped == false;
         if (request.Scale != null && request.SheetScale != null) throw ViewRequests.Invalid("/sheet_scale", "/sheet_scale: give scale or sheet_scale, not both");
         if (request.SheetScale == false) throw ViewRequests.Invalid("/sheet_scale", "/sheet_scale: false is not a scale; give scale for the view's own");
         ViewRequests.Scale(request.Scale, "/scale");
         bool projected = Aligned(old);
         if (projected && (request.Scale != null || request.SheetScale != null))
             throw ViewRequests.Invalid(request.Scale != null ? "/scale" : "/sheet_scale", $"{name} is {(old.Type == ViewType.Section ? "cut" : "projected")} from {old.Parent} and drawn at its scale; rescale {old.Parent}");
-        // An exploded view kept exploded draws what it drew, moved and rescaled, as a section does: its model's box is collapsed.
-        _drawn = (old.Type == ViewType.Model || old.Type == ViewType.Projected) && !(old.Exploded && request.Exploded != false) ? null : DrawingReader.Extents(drawing, old);
+        // An exploded view kept exploded, or a view that stays broken or cropped, draws what it drew, moved and rescaled, as a section does.
+        _drawn = (old.Type == ViewType.Model || old.Type == ViewType.Projected) && !(old.Exploded && request.Exploded != false) && !old.Broken && !old.Cropped
+            ? null : DrawingReader.Extents(drawing, old);
         if (old.Type != ViewType.Model && request.Configuration != null)
             throw ViewRequests.Invalid("/configuration", $"/configuration: {name} is a {WireNames.ForEnum(old.Type)} view and shows its parent's configuration; change {old.Parent ?? "its parent"}'s");
         if (request.Configuration != null && request.Configuration.Trim().Length == 0) throw ViewRequests.Invalid("/configuration", "/configuration: give a configuration's name");
@@ -164,6 +180,34 @@ public sealed class ViewSetOperation : DrawingChangeOperation<ViewSetRequest, Vi
             }
         }
 
+        if (request.Broken == false)
+        {
+            var t0 = drawing.Transform(name)!;
+            var p0 = old.Position;
+            var lines = drawing.BreakLines(name);
+            double gap = drawing.BreakGap(name);
+            if (!drawing.Unbreak(name))
+                throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not take the break out of {name}; it is left as it was", new JsonObject { ["view"] = name });
+            tx.Edited(new ChangedItem { Name = name, Property = "broken", Before = "true", After = "false" }, () =>
+            {
+                int frame = ViewExtraRecipes.Use(ViewExtraKind.Break)
+                    ?? throw new SwAgentException(ErrorCode.OperationFailed, $"{name}'s break cannot be made again: SOLIDWORKS 2027 breaks no view by any recipe the add-in has");
+                foreach (var line in lines)
+                {
+                    var o = ViewExtraRecipes.OrientationOf(line.Orientation) ?? BreakOrientation.Horizontal;
+                    double a = ViewExtraRecipes.FromSolidWorks(frame, line.Position1, t0, o, p0), b = ViewExtraRecipes.FromSolidWorks(frame, line.Position2, t0, o, p0);
+                    var spec = new BreakSpec { Orientation = o, FromMm = Math.Min(a, b), ToMm = Math.Max(a, b), Style = ViewExtraRecipes.StyleOf(line.Style) ?? BreakStyle.Straight, GapRaw = gap, Frame = frame };
+                    if (!drawing.Break(name, spec)) throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not break {name} again");
+                }
+            });
+        }
+        if (request.Cropped == false)
+        {
+            if (!drawing.Uncrop(name, uncrop))
+                throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not take the crop off {name}; it is left as it was", new JsonObject { ["view"] = name });
+            tx.Edited(new ChangedItem { Name = name, Property = "cropped", Before = "true", After = "false" }, () =>
+                throw new SwAgentException(ErrorCode.OperationFailed, $"the crop taken off {name} cannot be put back: SOLIDWORKS gives the add-in no crop profile to draw again"));
+        }
         if (request.Configuration != null && !string.Equals(request.Configuration, old.Configuration, StringComparison.Ordinal))
         {
             drawing.SetConfiguration(name, request.Configuration);
@@ -236,7 +280,15 @@ public sealed class ViewSetOperation : DrawingChangeOperation<ViewSetRequest, Vi
         if (!DrawingReader.SameScale(facts.Scale, scale) || (request.Scale != null && facts.SheetScale) || (request.SheetScale == true && !facts.SheetScale))
             throw ViewCreateOperation.Failed(name, "scale", request.SheetScale == true ? $"the sheet's, {scale}" : scale.ToString(), $"{facts.Scale}{(facts.SheetScale ? " (the sheet's)" : "")}");
         string? standard = facts.Orientation != null && ViewGeometry.Standard.Contains(facts.Orientation) && facts.Type == ViewType.Model ? facts.Orientation : null;
-        if (_exploding is { } exploding)
+        if (_removed)
+        {
+            // Its break taken out or its crop taken off: it draws its model's whole box again (design 1142).
+            if (facts.Broken) throw ViewCreateOperation.Failed(name, "broken", "not broken", "broken");
+            if (facts.Cropped) throw ViewCreateOperation.Failed(name, "cropped", "not cropped", "cropped");
+            if (request.Broken == false && drawing.BreakLines(name).Count > 0) throw ViewCreateOperation.Failed(name, "break_lines", "none", $"{drawing.BreakLines(name).Count}");
+            ViewChecks.Drawn(drawing, name, DrawingReader.Ratio(scale), standard);
+        }
+        else if (_exploding is { } exploding)
         {
             // Shown exploded now: each component where the assembly's exploded view puts it (ExplodedViewChecks).
             ViewChecks.Turned(drawing, name, DrawingReader.Ratio(scale), standard);
@@ -244,7 +296,7 @@ public sealed class ViewSetOperation : DrawingChangeOperation<ViewSetRequest, Vi
             result.ExplodedView = shown;
             result.Images = images;
         }
-        else if ((facts.Type == ViewType.Model || facts.Type == ViewType.Projected) && !facts.Exploded)
+        else if ((facts.Type == ViewType.Model || facts.Type == ViewType.Projected) && !facts.Exploded && !facts.Broken && !facts.Cropped)
         {
             ViewChecks.Drawn(drawing, name, DrawingReader.Ratio(scale), standard);
         }

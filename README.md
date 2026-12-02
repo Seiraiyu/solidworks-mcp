@@ -177,6 +177,7 @@ What each change is checked against, by measuring what SOLIDWORKS drew rather th
 - **Notes, centre marks and lines, datums and tolerance frames**: each must read back attached to the entity it was given, and a tolerance frame its symbol, tolerance, datums and material condition. A tolerance frame's datums must already be on the drawing.
 - **Bills of materials**: one row per component file and configuration, with the quantity `sw_assembly_components` counts; a bill with no rows is refused. **Balloons**: one per item, each numbered as the view's bill numbers its row.
 - **Exploded views**: each component's drawn image must lie inside its exploded box projected through the view.
+- **Auxiliary and broken views**: an auxiliary view (`sw_view_auxiliary`) must face square to its edge and lie in its parent's view plane within 0.01°, on the side it went on, sharing its parent's projection line when aligned (or centred where asked when not), and draw within its model's box projected through its transform. SOLIDWORKS 2027 SP0 leaves its Auxiliary View command open after making one; the add-in ends it (the selection cleared and the sheet activated again) and the check fails, deleting the view, if a command stays open. A break (`sw_view_break`, one per view) must read broken, with one break line whose two positions read back as the band asked within 0.01 mm and in the style asked; every dimension in the view must keep its value. `sw_view_set` with `broken: false` takes a break out and checks the view draws its whole box again.
 
 Drawing changes (sheets, views, annotations, `sw_drawing_properties`) are guarded as part changes are: each one waits, changing nothing, while you are in the middle of something in the drawing. It answers `busy` with `reason: user_editing` while you edit a view's sketch or have a command open, and adds `sheet_format: true` while you edit the sheet format; finish what you are doing, then the agent tries again. After you exit a view's sketch, SOLIDWORKS 2026 SP4 kept that view activated (its border stayed highlighted; 2027 SP0 did not when tried by hand), and while a view stays activated drawing changes keep answering `busy` until you let go of it: double-click the sheet outside every view. A view the add-in activates for its own work (a note in a view, a line in its sketch) is let go of when the change ends; if SOLIDWORKS keeps it activated anyway, or letting go of it fails, the result says so in `change.not_at_rest` (or a failed change in its error's `not_at_rest`), and the change itself stands. A drawing change never edits, rebuilds or marks a model as changed; one that does is rolled back. A centre mark sits on its circle's centre and cannot be moved: SOLIDWORKS keeps it there whatever position it is given (measured on 2026 SP4; the same refusal on 2027 SP0), so `sw_annotation_set` refuses `at` for one (`invalid_argument`).
 
@@ -186,7 +187,10 @@ Drawing changes (sheets, views, annotations, `sw_drawing_properties`) are guarde
 - A bill of materials with a component the user excluded from it is refused as a row short: exclusions are not read.
 - Projected, section and detail views are not shown exploded, and which of several exploded views a drawing view shows is not chosen (the API names none).
 - A DWG's contents are not read: it is checked by its header and size only. A DXF is checked against its sheet and its largest view.
-- Sheet formats and title-block geometry, automatic dimensioning, broken-out, half and aligned sections, auxiliary, crop and break views, hole, revision and weldment tables, and surface-finish and weld symbols are not offered; `sw_api_call` reaches them.
+- A view takes one break (take it out with `sw_view_set` `broken: false` and break once across the wider band; #95). A broken view is not cropped, nor a cropped view broken. On SOLIDWORKS 2027 SP0 a broken view's drawn edges do not read (neither its polylines nor its outline show the band left out), so a break is checked by its read-back line and the view's dimensions, and its drawn length is the one it should draw, not a measured one. Its gap's unit cannot be measured either, so `gap_mm` is refused and the view keeps its own gap (#93).
+- On SOLIDWORKS 2027 SP0 an auxiliary view's arrow label does not read back as asked, so `label` is refused and SOLIDWORKS' own next label is used (#91); a flipped view does turn, but `FlipView` does not read back, so `flip` is refused (#92).
+- On SOLIDWORKS 2027 SP0 nothing takes a crop off again (deleting its profile and undo leave it cropped, and cropping with nothing selected opens the interactive Crop View command), so a failed crop could not be rolled back: `sw_view_crop` and `sw_view_set` `cropped: false` are refused with `operation_failed` (#94).
+- Sheet formats and title-block geometry, automatic dimensioning, broken-out, half and aligned sections, hole, revision and weldment tables, and surface-finish and weld symbols are not offered; `sw_api_call` reaches them.
 
 ### Custom properties
 
@@ -581,7 +585,7 @@ In your running SOLIDWORKS, an agent can:
 - read the feature tree, dimensions, mass properties, bounding box and rebuild errors, and measure;
 - export parts and assemblies as STEP, Parasolid, STL and 3MF, and find interference between components;
 - make sheet-metal parts with flanges, hems and bends, change their thickness, radius and allowance, flatten them, cut across bends, and write their flat patterns as DXF or DWG checked against the flat size;
-- make drawings of parts and assemblies: sheets, model, projected, section, detail and flat-pattern views, exploded assembly views, dimensions, notes, centre marks and lines, datums and tolerance frames, bills of materials and balloons, and the drawing's custom properties (see **Drawings**);
+- make drawings of parts and assemblies: sheets, model, projected, section, detail, auxiliary and flat-pattern views, broken views, exploded assembly views, dimensions, notes, centre marks and lines, datums and tolerance frames, bills of materials and balloons, and the drawing's custom properties (see **Drawings**);
 - export drawings as PDF, DXF and DWG, each file checked on disk;
 - see a part, an assembly or a drawing sheet as a picture, with chosen entities highlighted (`sw_document_screenshot`);
 - import STEP and IGES files as native parts and assemblies, and DXF profiles into sketches, each checked against the file (see **Import**);
@@ -595,7 +599,7 @@ In this release it cannot:
 - mirror components (SOLIDWORKS 2027 SP0 makes no mirror through its API, #76 and #77), edit a component in the assembly's context, or use the mates listed under Known gaps (see **Assemblies**);
 - make teardrop or rolled hems: `sw_sheetmetal_hem` makes closed and open hems and refuses the other two kinds (SOLIDWORKS 2027 makes a rolled hem through its API, and a later release adds it, #42);
 - make sheet-metal corners, jogs, lofted bends, cross breaks, rips, gussets, tabs and slots, vents or forming tools, use bend or gauge tables, or put more than one sheet-metal body in a part;
-- edit sheet formats or title blocks' geometry, dimension a drawing automatically, or make broken-out, half or aligned sections, auxiliary, crop or break views, or hole, revision or weldment tables (see **Drawings**); a DWG's contents are not checked;
+- edit sheet formats or title blocks' geometry, dimension a drawing automatically, or make broken-out, half or aligned sections, cropped views (SOLIDWORKS 2027 SP0 gives no way to take a crop off again, #94), or hole, revision or weldment tables (see **Drawings**); a DWG's contents are not checked;
 - set materials, appearances, equations, design tables or custom properties, except through `sw_api_call`;
 - make variable-radius fillets or chamfers other than distance-angle and distance-distance, or do surface, multibody, weldment or direct-editing work;
 - set a custom STL or 3MF mesh resolution, or write STEP AP242 on a seat without SOLIDWORKS MBD (see **Export**);
@@ -737,7 +741,7 @@ dotnet test tests/SwAgent.Live.Tests -c Release --filter "FullyQualifiedName~SwA
 Remove-Item env:SWMCP_LIVE
 ```
 
-For 12.D it packs the mechanisms with their drawing into a new folder, refuses unsaved changes, `flatten: false` and an existing target, and opens the copies with the originals closed.
+For 12.D it packs the mechanisms with their drawing into a new folder, refuses unsaved changes, `flatten: false` and an existing target, and opens the copies with the originals closed. For 12.E it builds a chamfered block and a bar, makes an auxiliary view of the inclined face and measures it at true size, breaks the bar's view with a dimension across the break and takes the break out again, and checks that crops, `label`, `flip` and `gap_mm` are refused naming their issues.
 
 Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-assembly-drawing-extras-suite\report.md`.
 
@@ -762,6 +766,14 @@ Remove-Item env:SWMCP_LIVE
 ```powershell
 $env:SWMCP_LIVE = "1"
 dotnet test tests/SwAgent.Live.Tests -c Release --filter "FullyQualifiedName~SwAgent.Live.Tests.PackAndGoDiagnostics|FullyQualifiedName~SwAgent.Live.Tests.PackAndGoFolderDiagnostics"
+Remove-Item env:SWMCP_LIVE
+```
+
+`ViewExtrasDiagnostics` (needs diagnostics on) asks `diag.view_extras` for auxiliary views, breaks, crops and uncrops one recipe at a time; it is how 12.E's findings were measured:
+
+```powershell
+$env:SWMCP_LIVE = "1"
+dotnet test tests/SwAgent.Live.Tests -c Release --filter "FullyQualifiedName~SwAgent.Live.Tests.ViewExtrasDiagnostics"
 Remove-Item env:SWMCP_LIVE
 ```
 
