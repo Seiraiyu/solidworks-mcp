@@ -311,3 +311,64 @@ public sealed class SurfaceRevolveOperation : SurfaceOperation<SurfaceRevolveReq
         if (!_full) SurfaceFacts.Bounded(doc, result, What, made, _profile, "the profile");
     }
 }
+
+/// <summary>surface.sweep (design 1135, Surfaces): a sketch's profile swept along a path into a surface, checked by its boundary and, along one line on its normal, its area.</summary>
+public sealed class SurfaceSweepOperation : SurfaceOperation<SurfaceSweepRequest>
+{
+    List<ModelCurve> _profile = new List<ModelCurve>();
+    double? _expected;
+    string _why = "";
+    bool _closedPath;
+
+    public SurfaceSweepOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "surface sweep";
+
+    protected override string Type => SurfaceFacts.SweepType;
+
+    protected override string? DocumentOf(SurfaceSweepRequest request) => request.Document;
+
+    protected override object Make(ISwDocument doc, SurfaceSweepRequest request)
+    {
+        var references = Services.References;
+        var (profile, _) = references.Resolve(doc, request.Profile, "profile", ReferenceKind.Sketch);
+        var contents = CurveFacts.Sketch2d(doc, profile, "profile", What);
+        var (path, kind) = CurveFacts.PathOrGuide(references, doc, request.Path, "path", edges: true);
+        if (ReferenceEquals(path, profile)) throw FeatureFacts.Invalid("path", "path: the path must be another sketch, a curve or an edge, not the profile itself");
+        var spec = new SurfaceSweepSpec { Path = path };
+        var guides = CurveFacts.Guides(references, doc, request.Guides);
+        for (int i = 0; i < guides.Count; i++)
+        {
+            if (ReferenceEquals(guides[i], profile) || ReferenceEquals(guides[i], path))
+                throw FeatureFacts.Invalid($"/guides/{i}", $"/guides/{i} is the profile or the path; a guide is a sketch or curve of its own");
+        }
+        spec.Guides.AddRange(guides);
+        _profile = SurfaceFacts.Drawn(doc, contents);
+        var pathCurves = kind == ReferenceKind.Sketch
+            ? SurfaceFacts.Drawn(doc, doc.ReadSketch(path))
+            : kind == ReferenceKind.Feature
+                ? doc.CurveEdges(path).SelectMany(e => doc.CurvesOf(e)).ToList()
+                : doc.CurvesOf(path).ToList();
+        _closedPath = SurfaceAreas.Closed(pathCurves);
+        _expected = null;
+        var line = kind == ReferenceKind.Sketch && guides.Count == 0 ? FeatureFacts.OnlyLine(doc.ReadSketch(path)) : null;
+        if (line != null && SketchCurves.Parallel(line.Value.Direction, contents.Normal))
+        {
+            double length = SurfaceAreas.Length(_profile);
+            _expected = length * line.Value.LengthMm;
+            _why = FormattableString.Invariant($"the profile's {length:0.######} mm × the path's {line.Value.LengthMm:0.######} mm along its normal");
+        }
+        return doc.SurfaceSweep(profile, spec)
+            ?? throw FeatureFacts.NotMade(doc, What, $"of {contents.Name}", "check that the path starts on the profile's plane and that the profile does not cross itself as it follows the path");
+    }
+
+    /// <summary>The area along one line on the normal; unless the path is closed, the profile on the open edges.</summary>
+    protected override void Measure(ISwDocument doc, SurfaceSweepRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made)
+    {
+        if (_expected is double expected) SurfaceFacts.AreaIs(result, What, expected, made.Sum(b => b.AreaMm2), _why);
+        if (!_closedPath) SurfaceFacts.Bounded(doc, result, What, made, _profile, "the profile");
+    }
+}

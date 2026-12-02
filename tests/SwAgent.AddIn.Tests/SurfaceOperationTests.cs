@@ -14,6 +14,8 @@ public abstract class SurfaceTestBase : FeatureTestBase
 
     internal FeatureResult RevolveSurface(SurfaceRevolveRequest request) => Run(new SurfaceRevolveOperation(Services), request);
 
+    internal FeatureResult SweepSurface(SurfaceSweepRequest request) => Run(new SurfaceSweepOperation(Services), request);
+
     /// <summary>An open line from (x0, y0) to (x1, y1), the next sketch.</summary>
     internal SketchCreateResult Line(double x0, double y0, double x1, double y1, string on = "front") =>
         Sketch(new SketchGeometry { Lines = new List<SketchLine> { new SketchLine { Id = "l", Start = P(x0, y0), End = P(x1, y1) } } }, on);
@@ -247,5 +249,78 @@ public class SurfaceRevolveTests : SurfaceTestBase
         Assert.Equal("axis", F(new SurfaceRevolveRequest { Sketch = hole.Sketch.Name, Axis = Ref(hole, "hole") }));
         Assert.Equal("sketch", F(new SurfaceRevolveRequest { Sketch = lone.Sketch.Name, Axis = Ref(lone, "a") }));
         Assert.Empty(doc.SurfaceRevolves);
+    }
+}
+
+public class SurfaceSweepTests : SurfaceTestBase
+{
+    /// <summary>The profile, a 10 mm line on front (Sketch2), and the path, a line on top from its start 50 mm along +z (Sketch3: on top, y runs along -z).</summary>
+    void RungAndRail()
+    {
+        Line(0, 0, 10, 0);
+        Line(0, 0, 0, -50, on: "top");
+    }
+
+    [Fact]
+    public void A_line_swept_50_mm_along_its_normal_is_500_mm2_bounded_by_the_line()
+    {
+        var doc = Part();
+        RungAndRail();
+        var made = SweepSurface(new SurfaceSweepRequest { Profile = "Sketch2", Path = "Sketch3" });
+        Assert.Equal("Surface-Sweep1", made.Feature.Name);
+        Assert.Contains("its area is 500 mm²: the profile's 10 mm × the path's 50 mm along its normal = 500 mm², to 1e-6 relative", made.Checks);
+        Assert.Contains("the profile lies on its open edges, to 1e-6 mm", made.Checks);
+        Assert.Same(doc.FeatureByName("Sketch3"), doc.SurfaceSweeps.Single().Spec.Path);
+    }
+
+    [Fact]
+    public void Along_a_slanted_path_or_with_guides_only_the_boundary_is_checked()
+    {
+        var doc = Part();
+        Line(0, 0, 10, 0);
+        Line(0, 0, 50, -50, on: "top");
+        Line(10, 0, 10, -50, on: "top");
+        var slanted = SweepSurface(new SurfaceSweepRequest { Profile = "Sketch2", Path = "Sketch3" });
+        Assert.DoesNotContain(slanted.Checks, c => c.StartsWith("its area is"));
+        Assert.Contains("the profile lies on its open edges, to 1e-6 mm", slanted.Checks);
+        var guided = SweepSurface(new SurfaceSweepRequest { Profile = "Sketch2", Path = "Sketch3", Guides = new List<string> { "Sketch4" } });
+        Assert.DoesNotContain(guided.Checks, c => c.StartsWith("its area is"));
+        Assert.Single(doc.SurfaceSweeps.Last().Spec.Guides);
+    }
+
+    [Fact]
+    public void Along_a_closed_path_the_profile_is_not_a_boundary()
+    {
+        Part();
+        Line(0, 0, 10, 0);
+        var made = SweepSurface(new SurfaceSweepRequest { Profile = "Sketch2", Path = "Sketch1" });
+        Assert.DoesNotContain(made.Checks, c => c.Contains("open edges"));
+    }
+
+    [Fact]
+    public void A_sweep_of_the_wrong_area_or_off_its_profile_is_rolled_back()
+    {
+        var doc = Part();
+        RungAndRail();
+        doc.SurfaceAreaError = 1;
+        Assert.Equal("surface_area", Check(Fails(() => SweepSurface(new SurfaceSweepRequest { Profile = "Sketch2", Path = "Sketch3" }))));
+        doc.SurfaceAreaError = 0;
+        doc.SurfaceEdgeMissMm = 0.001;
+        Assert.Equal("boundary", Check(Fails(() => SweepSurface(new SurfaceSweepRequest { Profile = "Sketch2", Path = "Sketch3" }))));
+        Assert.Equal((0, 0.0), doc.SurfaceSummary());
+    }
+
+    [Fact]
+    public void Requests_that_cannot_make_a_surface_sweep_name_their_field()
+    {
+        var doc = Part();
+        Block();
+        RungAndRail();
+        string F(SurfaceSweepRequest r) => Field(Fails(() => SweepSurface(r)));
+        Assert.Equal("path", F(new SurfaceSweepRequest { Profile = "Sketch2", Path = "Sketch2" }));
+        Assert.Equal("path", F(new SurfaceSweepRequest { Profile = "Sketch2", Path = "Boss-Extrude1" }));
+        Assert.Equal("/guides/0", F(new SurfaceSweepRequest { Profile = "Sketch2", Path = "Sketch3", Guides = new List<string> { "Sketch2" } }));
+        Assert.Equal("/guides/1", F(new SurfaceSweepRequest { Profile = "Sketch2", Path = "Sketch3", Guides = new List<string> { "Sketch1", "Sketch1" } }));
+        Assert.Empty(doc.SurfaceSweeps);
     }
 }
