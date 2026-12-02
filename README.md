@@ -16,6 +16,7 @@ It offers these tools:
 - Inspection of parts: `sw_model_tree`, `sw_model_mass`, `sw_model_bounding_box`, `sw_model_rebuild_status` and `sw_model_find`.
 - Custom properties: `sw_property_list`, `sw_property_set` and `sw_property_delete` read and write the typed custom properties of parts, assemblies and drawings, the file's own and each configuration's. See **Custom properties**.
 - Materials: `sw_material_list` lists the materials of SOLIDWORKS' material databases with their densities, `sw_material_get` reads a part's material per configuration and per body, and `sw_material_set` sets it, checked by the mass it gives. See **Materials**.
+- Bodies: `sw_body_list` lists a part's solid and surface bodies with references, volumes and centres; `sw_body_combine` (add, subtract, common), `sw_body_split`, `sw_body_move_copy` and `sw_body_delete` change them, each checked by the bodies' measured volumes and centres. Extrudes, revolves, sweeps and lofts take `bodies`, the bodies they act on. See **Bodies**.
 - Assemblies: `sw_assembly_insert` puts a part or subassembly in as a component, `sw_assembly_components` lists them with their placement and state, `sw_component_place` moves one, `sw_component_set` fixes, floats, suppresses, resolves, hides it or changes its configuration, and `sw_component_delete` deletes components (and component patterns). `sw_model_find`, `sw_model_measure`, `sw_model_mass`, `sw_model_bounding_box`, `sw_model_rebuild_status`, `sw_selection_get` and the configuration tools take assemblies too. See **Assemblies**.
 - `sw_selection_get` reads what is selected in a part.
 - Sketches: `sw_sketch_create` draws a whole sketch in one call (lines, centerlines, arcs, circles, rectangles, polygons, slots, splines and points, then relations, then named driving dimensions), `sw_sketch_read` reads one back and `sw_sketch_modify` adds to or removes from one.
@@ -42,7 +43,7 @@ Lengths are millimetres and angles degrees everywhere except in `sw_api_call`, w
 
 ### References
 
-Faces, edges, vertices, features, planes, sketches, sketch entities and dimensions are named by references: strings such as `r1.face.AQAAAB…`, given in results (`sw_model_find`, `sw_model_tree`, `sw_selection_get`, `sw_sketch_create`). The part after `r1.` says what kind of thing it names; the rest is opaque. A reference survives rebuilds, saving under a new name, and closing and opening the part again. When the thing it named is gone (deleted, suppressed, or in another part), the operation answers `reference_unresolved` with what the thing was, and never picks something nearby instead. Feature names (`Boss-Extrude1`) work too, and `front`, `top`, `right` and `origin` name the template's own planes and origin in any language.
+Faces, edges, vertices, bodies, features, planes, sketches, sketch entities and dimensions are named by references: strings such as `r1.face.AQAAAB…`, given in results (`sw_model_find`, `sw_model_tree`, `sw_selection_get`, `sw_sketch_create`, `sw_body_list`). The part after `r1.` says what kind of thing it names; the rest is opaque. A reference survives rebuilds, saving under a new name, and closing and opening the part again. When the thing it named is gone (deleted, suppressed, or in another part), the operation answers `reference_unresolved` with what the thing was, and never picks something nearby instead. Feature names (`Boss-Extrude1`) work too, and `front`, `top`, `right` and `origin` name the template's own planes and origin in any language.
 
 ### Changing a part
 
@@ -153,6 +154,14 @@ A drawing has only its own properties, which its title block shows. `sw_drawing_
 `sw_material_set` sets a part's material in every configuration, or in those named in `configurations`, without changing which configuration is active. With `bodies` it gives the named bodies their own material instead. An empty `material` removes it. A material must be in one of SOLIDWORKS' databases: a name in none is refused with the nearest names, and a name in two needs `database`. Each configuration and body must read its material back. In the active configuration the mass must also equal each body's volume times its material's density from the database. SOLIDWORKS gives mass properties for the active configuration only, so a configuration that is not active is checked by its material's name and database: activate it and call `sw_model_mass` to weigh it. On any failure every old material is put back. The part is rebuilt, not saved.
 
 A material belongs to a part. An assembly is refused with its part files: open one with `sw_document_open` and set its material there. Making or editing materials and databases, overriding mass properties, and changing the appearance a material brings are not offered.
+
+### Bodies
+
+A part can hold several bodies: a boss extruded with `merge: false`, a split, a copy. `sw_body_list` lists them, solid then surface, hidden ones included, each with its name, reference, kind, faces, volume, area, centre, exact box and cut-list item. SOLIDWORKS names a body after the feature that last changed it, so names change; references do not. `sw_model_find` takes `body` to search one body's faces, edges or vertices.
+
+`sw_feature_extrude`, `sw_feature_revolve`, `sw_feature_sweep` and `sw_feature_loft` take `bodies`: a cut cuts only those bodies, a merging boss merges only into those. Every other body must keep its volume, or the feature is rolled back.
+
+`sw_body_combine` adds bodies into one, subtracts bodies from `main`, or keeps what they share. Its volume is checked against what SOLIDWORKS' modeller gives for the same boolean on temporary copies of the bodies, and against the boolean's bounds. `sw_body_split` splits bodies with planes, planar faces, sketches or surface bodies and keeps every piece; the pieces must hold the volume the bodies did, and with `bodies` no other body may change. `sw_body_move_copy` moves or copies bodies by a translation, or by a rotation about the part's x, y or z axis through a point, one per call; each body must land where the transform puts it. `sw_body_delete` deletes bodies, or with `keep` every other body. Each makes one feature, which `sw_feature_delete` takes back.
 
 ### Closing documents
 
@@ -558,5 +567,17 @@ Remove-Item env:SWMCP_LIVE
 ```
 
 Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-platform-suite\report.md`. It gives the probe's results by shape, with ids, tenant and addresses replaced. The probe's raw result, `platform-probe.raw.json` beside it, holds the tenant's data. It stays on the machine and is never attached to a pull request.
+
+#### Advanced-modelling suite
+
+`AdvancedModellingSuite` checks multibody parts (and, from plans 11.B to 11.F, 3D sketches, curves, threads, surfaces and weldments). Its part holds two 20 mm cubes overlapping by 10 mm. Their references survive a forced rebuild. A 3 mm hole through both, scoped to one cube, takes 565.487 mm³ from it and nothing from the other. Adding the cubes gives 12000 mm³, subtracting one from the other 4000 mm³, their common part 4000 mm³. A plane at half height splits them into four bodies of 4000 mm³. A copy moved 50 mm along x is centred at x 70, and a cube turned 90° about z is centred at (-10, 10, 10). Deleting a cube leaves the other, keeping one deletes the other, and wrong requests change nothing. Every change is deleted again before the next case.
+
+```powershell
+$env:SWMCP_LIVE = "1"
+dotnet test tests/SwAgent.Live.Tests -c Release --filter "FullyQualifiedName~SwAgent.Live.Tests.AdvancedModellingSuite"
+Remove-Item env:SWMCP_LIVE
+```
+
+Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-advanced-modelling-suite\report.md`.
 
 The canary, `Canary`, checks that a sketch call made through COM from outside SOLIDWORKS still crashes it. It is expected to crash SOLIDWORKS. It crashed SOLIDWORKS 2027 SP0 as it did 2026 SP4 (7.C). It never runs by default: it needs `SWMCP_CANARY=1` as well, and is run on its own with `--filter "FullyQualifiedName~Canary"`, after a SOLIDWORKS update.

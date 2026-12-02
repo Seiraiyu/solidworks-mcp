@@ -43,6 +43,16 @@ tools and their parameters.
   unavailable; finding another route is plan 8.B's first task.
 - The add-in and swmcp speak protocol 22.
 
+### Bodies
+
+- `sw_body_list`, `sw_body_combine`, `sw_body_split`, `sw_body_move_copy` and `sw_body_delete`: a part's solid and
+  surface bodies listed with references, volumes and centres, and combined, split, moved, copied and deleted, each
+  checked by the bodies' measured volumes and centres and rolled back on failure.
+- Bodies are references (`r1.body.…`). `sw_model_find` takes `body`; `sw_feature_extrude`, `sw_feature_revolve`,
+  `sw_feature_sweep` and `sw_feature_loft` take `bodies`, the bodies they act on.
+- Every model change reports surface bodies before and after, and their area.
+- The add-in and swmcp speak protocol 24.
+
 ## 0.5.0 (2026-11-28)
 
 The SOLIDWORKS 2027 release: solidworks-mcp now runs on SOLIDWORKS 2027, on any service pack, and no longer on
