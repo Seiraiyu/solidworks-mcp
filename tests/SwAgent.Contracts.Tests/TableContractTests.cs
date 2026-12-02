@@ -87,4 +87,13 @@ public class TableContractTests
         Assert.Equal(json, JsonCodec.Serialize(JsonCodec.Deserialize<ExplodedImage>(json)));
         Assert.Contains("\"moved\":{\"x\":0,\"y\":40}", json);
     }
+
+    [Fact]
+    public void Revision_and_hole_tables_have_their_kinds()
+    {
+        string json = SwAgent.Contracts.Serialization.JsonCodec.Serialize(new TableInfo { Name = "t", Sheet = "Sheet1", Kind = TableKind.Revision, CurrentRevision = "B" });
+        Assert.Contains("\"kind\":\"revision\"", json);
+        Assert.Contains("\"current_revision\":\"B\"", json);
+        Assert.Contains("\"kind\":\"hole\"", SwAgent.Contracts.Serialization.JsonCodec.Serialize(new TableInfo { Kind = TableKind.Hole }));
+    }
 }

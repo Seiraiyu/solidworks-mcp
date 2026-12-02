@@ -1,6 +1,6 @@
 {
   "type": "object",
-  "description": "Reads a drawing's tables (IView.GetTableAnnotations): the one named, every one on a sheet, or every one of the drawing. Each with its reference, sheet, the view it is anchored to, its column titles and its rows' cells as shown, and for a bill of materials its kind and configuration and each row's item number, quantity (its quantity cell), component file and configuration, and components (IBomTableAnnotation.GetComponents2, read only). Changes nothing.",
+  "description": "Reads a drawing's tables (IView.GetTableAnnotations): the one named, every one on a sheet, or every one of the drawing. Each with its reference, sheet, the view it is anchored to, its column titles and its rows' cells as shown, and its kind (bom, revision, hole or other), for a revision table its current revision, for a bill of materials its kind and configuration and each row's item number, quantity (its quantity cell), component file and configuration, and components (IBomTableAnnotation.GetComponents2, read only). Changes nothing.",
   "properties": {
     "document": {
       "type": "string",

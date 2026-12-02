@@ -38,7 +38,8 @@ public static class DrawingTables
         Reference = references.IssueTable(doc, t),
         Sheet = t.Sheet,
         View = t.View,
-        Kind = t.Bom ? TableKind.Bom : TableKind.Other,
+        Kind = t.Bom ? TableKind.Bom : t.Revision ? TableKind.Revision : t.Hole ? TableKind.Hole : TableKind.Other,
+        CurrentRevision = t.Revision ? t.CurrentRevision : null,
         BomKind = t.BomKind,
         Configuration = t.Configuration,
         Feature = t.Feature,
@@ -46,4 +47,11 @@ public static class DrawingTables
         Columns = new List<string>(t.Columns),
         Rows = t.Copy().Rows,
     };
+
+    /// <summary>A row's cell under the first column of type <paramref name="columnType"/> (swTableColumnTypes_e); null when the table has none.</summary>
+    public static string? Cell(TableFacts t, TableRow row, int columnType)
+    {
+        int c = t.ColumnTypes.IndexOf(columnType);
+        return c >= 0 && c < row.Cells.Count ? row.Cells[c] : null;
+    }
 }

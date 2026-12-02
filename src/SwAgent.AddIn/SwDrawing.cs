@@ -592,6 +592,24 @@ public sealed class TableFacts
     /// <summary>True for a bill of materials (swTableAnnotation_BillOfMaterials).</summary>
     public bool Bom { get; set; }
 
+    /// <summary>True for a revision table (swTableAnnotation_RevisionBlock).</summary>
+    public bool Revision { get; set; }
+
+    /// <summary>True for a hole table (swTableAnnotation_HoleChart).</summary>
+    public bool Hole { get; set; }
+
+    /// <summary>Each column's type (ITableAnnotation.GetColumnType2, swTableColumnTypes_e), left to right.</summary>
+    public List<int> ColumnTypes { get; set; } = new List<int>();
+
+    /// <summary>A revision table's current revision (IRevisionTableAnnotation.CurrentRevision).</summary>
+    public string? CurrentRevision { get; set; }
+
+    /// <summary>A revision table's row ids (GetIdForRowNumber), by row below the header.</summary>
+    public List<int> RevisionIds { get; set; } = new List<int>();
+
+    /// <summary>A hole table's location decimals (IHoleTable.GetHoleLocationPrecision); null when it uses the drawing's.</summary>
+    public int? HolePrecision { get; set; }
+
     /// <summary>A bill of materials' model (IBomFeature.GetReferencedModelName), full path; null when SOLIDWORKS gives none.</summary>
     public string? Model { get; set; }
 
@@ -612,7 +630,8 @@ public sealed class TableFacts
 
     public TableFacts Copy() => new TableFacts
     {
-        Name = Name, Sheet = Sheet, View = View, Model = Model, Bom = Bom, BomKind = BomKind, Configuration = Configuration, Feature = Feature,
+        Name = Name, Sheet = Sheet, View = View, Model = Model, Bom = Bom, Revision = Revision, Hole = Hole, BomKind = BomKind, Configuration = Configuration, Feature = Feature,
+        CurrentRevision = CurrentRevision, HolePrecision = HolePrecision, ColumnTypes = new List<int>(ColumnTypes), RevisionIds = new List<int>(RevisionIds),
         Position = Position == null ? null : new SheetPoint(Position.X, Position.Y), Columns = new List<string>(Columns),
         Rows = Rows.Select(r => new TableRow { Cells = new List<string>(r.Cells), ItemNumber = r.ItemNumber, Quantity = r.Quantity, Path = r.Path, Configuration = r.Configuration, Components = new List<string>(r.Components) }).ToList(),
     };
