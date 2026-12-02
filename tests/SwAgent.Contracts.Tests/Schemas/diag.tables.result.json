@@ -1,0 +1,141 @@
+{
+  "type": "object",
+  "description": "What one table call made, read back raw.",
+  "properties": {
+    "recipe": {
+      "type": "string",
+      "description": "The recipe, in words."
+    },
+    "made": {
+      "type": "boolean",
+      "description": "True when SOLIDWORKS made something."
+    },
+    "table": {
+      "type": "string",
+      "description": "The table's name."
+    },
+    "kind": {
+      "type": "string",
+      "description": "bom, revision, hole or other, as read."
+    },
+    "columns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Its column titles."
+    },
+    "column_types": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "description": "Its column types (swTableColumnTypes_e)."
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Each row's cells as shown, joined by ' | '."
+    },
+    "current_revision": {
+      "type": "string",
+      "description": "A revision table's current revision."
+    },
+    "revision_ids": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "description": "A revision table's row ids."
+    },
+    "revision_property": {
+      "type": "string",
+      "description": "revision: the property the table drives."
+    },
+    "property_before": {
+      "type": "string",
+      "description": "revision: its value before."
+    },
+    "property_after": {
+      "type": "string",
+      "description": "revision: its value straight after."
+    },
+    "property_after_rebuild": {
+      "type": "string",
+      "description": "revision: its value after the drawing was rebuilt."
+    },
+    "command_open": {
+      "type": "string",
+      "description": "The command SOLIDWORKS left open after the call; absent when none."
+    },
+    "command_after_end": {
+      "type": "string",
+      "description": "The command open after the end-command recipe ran (none when it ended it); absent when none was open."
+    },
+    "position": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "description": "Mm to the right of the sheet's lower-left corner."
+        },
+        "y": {
+          "type": "number",
+          "description": "Mm above the sheet's lower-left corner."
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "additionalProperties": false,
+      "description": "Where SOLIDWORKS says the table is, sheet mm."
+    },
+    "unit": {
+      "type": "integer",
+      "description": "The drawing's length unit (swLengthUnit_e)."
+    },
+    "decimals": {
+      "type": "integer",
+      "description": "The drawing's length decimals."
+    },
+    "notes": {
+      "type": "string",
+      "description": "The table's notes: template, precision, combine flags, datum origin."
+    },
+    "expected": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "hole_table: the rows the add-in works out from the model."
+    },
+    "said": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Anything else seen."
+    },
+    "undone": {
+      "type": "string",
+      "description": "How it was undone."
+    }
+  },
+  "required": [
+    "recipe",
+    "made",
+    "columns",
+    "column_types",
+    "rows",
+    "revision_ids",
+    "unit",
+    "decimals",
+    "expected",
+    "said",
+    "undone"
+  ],
+  "additionalProperties": false
+}
