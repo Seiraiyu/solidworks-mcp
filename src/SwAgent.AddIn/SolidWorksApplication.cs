@@ -252,7 +252,7 @@ internal sealed class SolidWorksApplication : ISolidWorksApplication
         _sw.VersionHistory(path) is object[] versions ? versions.OfType<string>().Where(v => v.Length > 0).ToList() : new List<string>();
 
     /// <summary>
-    /// The full paths in a dependency answer, each once: pairs of file name and full path, in turns (4.A live run;
+    /// The full paths in a dependency answer, each once: pairs of file name (without extension on 2027) and full path, in turns (4.A live run, 10.C diagnostic pass;
     /// GetDocumentDependencies2 and IModelDoc2.GetDependencies2 answer the same way).
     /// </summary>
     internal static List<string> Paths(object[] pairs)

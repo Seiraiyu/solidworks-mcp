@@ -66,6 +66,22 @@ public class FileReferencesOperationTests : DocumentTestBase
     }
 
     [Fact]
+    public void An_open_document_is_read_in_memory_only_so_a_substitution_reads_as_found()
+    {
+        // 10.C diagnostic pass on SOLIDWORKS 2027 SP0: once the assembly is open, GetDocumentDependencies2 on its own
+        // file answers what the open document loaded (moved\p), not what the file stores (moved\parts\p).
+        string beside = PathOf("p.SLDPRT");
+        File.WriteAllText(beside, "p");
+        string asm = OnDisk("asm.SLDASM", PathOf(@"parts\p.SLDPRT"));
+        var doc = Sw.Track(FakeDocument.NewAssembly("asm", asm));
+        doc.MemoryReferences.Add(beside);
+        doc.Asm!.AddComponent("p-1", beside);
+        var result = References(new FileReferencesRequest { Document = "asm" });
+        var p = Assert.Single(result.References);
+        Assert.Equal((beside, FileReferenceState.Found), (p.Stored, p.State));
+    }
+
+    [Fact]
     public void A_cycle_is_listed_once()
     {
         string a = OnDisk("a.SLDPRT", PathOf("b.SLDPRT"));
@@ -76,7 +92,7 @@ public class FileReferencesOperationTests : DocumentTestBase
     }
 
     [Fact]
-    public void An_open_assembly_is_read_in_memory_against_its_file_and_checked_against_its_components()
+    public void An_open_assembly_is_read_in_memory_not_from_its_file_and_checked_against_its_components()
     {
         string plate = OnDisk("plate.SLDPRT");
         string asm = OnDisk("asm.SLDASM", plate);
@@ -92,7 +108,7 @@ public class FileReferencesOperationTests : DocumentTestBase
         var r = Assert.Single(result.References);
         Assert.Equal((FileReferenceKind.Component, FileReferenceState.Found, true, true), (r.Kind, r.State, r.Loaded, r.Dirty));
         Assert.Contains(result.Checks, c => c.Contains("on disk"));
-        Assert.Contains(Sw.DirectReads, x => x == (asm, false));
+        Assert.DoesNotContain(Sw.DirectReads, x => x.Item1 == asm);
     }
 
     [Fact]

@@ -137,7 +137,7 @@ public sealed partial class ModelIoSuite
     }));
 
     [SkippableFact, Step(24)]
-    public Task A_part_moved_away_is_missing_then_substituted_beside_the_assembly() => _run.CaseAsync(24, "moved\\parts\\p.SLDPRT renamed away: file.references of moved\\asm.SLDASM lists it missing; moved beside the assembly: substituted by moved\\p.SLDPRT, on disk and once the assembly is open; closed", () => ClosingImports(async () =>
+    public Task A_part_moved_away_is_missing_then_substituted_beside_the_assembly() => _run.CaseAsync(24, "moved\\parts\\p.SLDPRT renamed away: file.references of moved\\asm.SLDASM lists it missing; moved beside the assembly: substituted by moved\\p.SLDPRT on disk; once the assembly is open, found at moved\\p.SLDPRT (SOLIDWORKS answers the loaded path); closed", () => ClosingImports(async () =>
     {
         string asm = Refs(@"moved\asm.SLDASM"), stored = Refs(@"moved\parts\p.SLDPRT"), beside = Refs(@"moved\p.SLDPRT");
         File.Move(stored, stored + ".away");
@@ -153,7 +153,10 @@ public sealed partial class ModelIoSuite
         await Call<DocumentOpenRequest, DocumentOpenResult>(new DocumentOpenRequest { Path = asm });
         var open = await Call<FileReferencesRequest, FileReferencesResult>(new FileReferencesRequest { Document = asm });
         var inMemory = Assert.Single(open.References, r => r.Level == 1);
-        Assert.Equal((FileReferenceState.Substituted, true), (inMemory.State, inMemory.Loaded));
+        // Once open, SOLIDWORKS 2027 SP0 answers the loaded path for the file's stored one too (10.C diagnostic pass):
+        // the substitution is document.open's to report, and the open assembly's reference reads as found.
+        Assert.Equal((FileReferenceState.Found, true), (inMemory.State, inMemory.Loaded));
+        Assert.Equal(beside, inMemory.Stored, StringComparer.OrdinalIgnoreCase);
         await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = asm, Discard = true });
         return $"missing: {Listed(missing)}; on disk: {Listed(moved)}; open: {Listed(open)}";
     }));

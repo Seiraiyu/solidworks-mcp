@@ -30,8 +30,8 @@ static class LoadedFiles
 /// <summary>
 /// file.references (design 1125, What a document uses): the files an open document or a file on disk uses, each with
 /// the path it stores, where SOLIDWORKS finds it and whether that is found, substituted or missing. An open document is
-/// read in memory (what it has loaded) against what its file stores, since once open SOLIDWORKS holds the paths it found
-/// (4.A live run, case 7); a file on disk is read twice without opening it, stored and searched. Never-saved documents
+/// read in memory only: once open, SOLIDWORKS holds the paths it found (4.A live run, case 7) and answers them even for
+/// its file (10.C diagnostic pass), so a substitution reads as found there; a file on disk is read twice without opening it, stored and searched. Never-saved documents
 /// are listed as unsaved by title, never by the path SOLIDWORKS gives them (10.B live run). Changes nothing.
 /// </summary>
 public sealed class FileReferencesOperation : Operation<FileReferencesRequest, FileReferencesResult>
@@ -103,7 +103,10 @@ public sealed class FileReferencesOperation : Operation<FileReferencesRequest, F
         if (node.Doc != null)
         {
             var resolved = node.Doc.DirectReferences(search: true).ToList();
-            var stored = (node.Path != null ? _services.SolidWorks.DirectReferences(node.Path, search: false) : null)?.ToList() ?? node.Doc.DirectReferences(search: false).ToList();
+            // In memory only: on SOLIDWORKS 2027 SP0 GetDocumentDependencies2 on an open document's own file answers
+            // what the document loaded, not what the file stores (10.C diagnostic pass), so a substitution is not
+            // visible once the document is open; document.open reports it as it opens.
+            var stored = node.Doc.DirectReferences(search: false).ToList();
             // A never-saved component is named by its title: the path SOLIDWORKS gives it may be another file's (10.B live run).
             if (node.Doc.Assembly() is ISwAssembly asm)
             {
