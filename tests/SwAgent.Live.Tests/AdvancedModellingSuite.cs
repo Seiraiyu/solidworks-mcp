@@ -476,7 +476,7 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
     public Task A_circle_swept_along_the_helix_is_a_spring() => _run.CaseAsync(21, "a 1 mm circle swept along the helix: a spring of π × 0.5² × 2π × 10 × 4 mm³", async () =>
     {
         Skip.If(_helix == null, "case 20 made no helix");
-        // The helix starts at (-20, 10, 0) <MEASURED in Task 11>; its profile goes on the plane through its axis and start,
+        // The helix starts at (-20, 10, 0), as plan 11.C's diagnostic pass measured; its profile goes on the plane through its axis and start,
         // 10 mm from top, where the sketch's x is x and its y is -z.
         var plane = await Call<RefgeomPlaneRequest, FeatureResult>(new RefgeomPlaneRequest { Document = _curves, Mode = PlaneMode.Offset, From = "top", DistanceMm = 10 });
         var wire = await Call<SketchCreateRequest, SketchCreateResult>(new SketchCreateRequest

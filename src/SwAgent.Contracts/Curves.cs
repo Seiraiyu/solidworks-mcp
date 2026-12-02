@@ -13,7 +13,7 @@ public enum HelixMode
 }
 
 [Operation("curve.helix", typeof(FeatureResult))]
-[Description("Makes a helix, or a flat spiral, from a sketch that holds exactly one circle: the curve starts on the circle and winds about its centre, rising along the sketch's normal (a helix) or moving out in its plane (a spiral). A curve is a feature: feature.sweep takes it as a path or guide, feature.loft as a guide. Lengths in mm, angles in degrees. Checked: the feature exists as a helix and rebuilds without error; its ends are where the parameters put them, to 1e-6 mm (its start on the circle at start_angle_deg); a helix without taper is revolutions × √((2πr)² + pitch²) long, to 1e-6 relative; and the part's volume is unchanged. Otherwise the curve is deleted and the part is as it was (rolled back); the sketch stays. Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
+[Description("Makes a helix, or a flat spiral, from a sketch that holds exactly one circle: the curve starts on the circle and winds about its centre, rising along the sketch's normal (a helix) or moving out in its plane (a spiral). A curve is a feature: feature.sweep takes it as a path or guide, feature.loft as a guide. Lengths in mm, angles in degrees. Checked: the feature exists as a helix and rebuilds without error; its ends are where the parameters put them, to 1e-6 mm (its start on the circle at start_angle_deg); a helix without taper is revolutions × √((2πr)² + pitch²) long, to 5e-5 relative (SOLIDWORKS 2027 builds helices a few parts in 100,000 short of the formula); and the part's volume is unchanged. Otherwise the curve is deleted and the part is as it was (rolled back); the sketch stays. Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
 public sealed class CurveHelixRequest
 {
     [Description("The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
@@ -38,7 +38,7 @@ public sealed class CurveHelixRequest
     [Description("Where on the circle it starts, degrees, 0 (the default) to less than 360, measured from the sketch's x axis.")]
     public double? StartAngleDeg { get; set; }
 
-    [Description("Wind clockwise instead of counterclockwise, as SOLIDWORKS' Clockwise option does. Default false.")]
+    [Description("Wind clockwise, seen from the side the sketch's normal points to; by default it winds counterclockwise about the normal. SOLIDWORKS' Clockwise option. Default false.")]
     public bool? Clockwise { get; set; }
 
     [Description("A taper, degrees, more than 0 and less than 90: the radius changes by the height × tan(taper). A helix only.")]

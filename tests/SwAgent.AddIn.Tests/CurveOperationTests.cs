@@ -68,7 +68,7 @@ public class CurveHelixTests : FeatureTestBase
     {
         var doc = Part();
         Circle();
-        doc.HelixLengthError = 0.01;
+        doc.HelixLengthError = 0.1; // 4e-4 of 252 mm: past the 5e-5 SOLIDWORKS 2027 needs (Q1587)
         var e = Fails(() => Helix(new CurveHelixRequest { Sketch = "Sketch2", PitchMm = 5, Revolutions = 4 }));
         Assert.Equal(ErrorCode.VerificationFailed, e.Code);
         Assert.Equal("curve_length", e.Error.Details!["check"]);

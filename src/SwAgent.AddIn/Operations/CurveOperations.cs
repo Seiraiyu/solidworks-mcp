@@ -13,7 +13,7 @@ public static class CurveFacts
     // SOLIDWORKS' type names (IFeature.GetTypeName2), as plan 11.C's diagnostic pass (Task 11) read them on 2027.
     public const string HelixType = "Helix";
     public const string ThroughPointsType = "CurveInFile";
-    public const string ProjectedType = "ProjCurve";
+    public const string ProjectedType = "RefCurve";
     public const string CompositeType = "CompositeCurve";
     public const string CosmeticThreadType = "CosmeticThread";
 
@@ -119,8 +119,12 @@ public sealed class CurveHelixOperation : ModelChangeOperation<CurveHelixRequest
     {
     }
 
-    /// <summary>A helix's length to its formula, relative (design 1135). Q1587: if plan 11.C's Task 11 measures SOLIDWORKS' helix further off, Task 12 sets this to the measured error, at most 1e-4.</summary>
-    public const double LengthTolerance = 1e-6;
+    /// <summary>
+    /// A helix's length to its formula, relative. Design 1135 asked 1e-6; plan 11.C's diagnostic pass measured SOLIDWORKS
+    /// 2027's helix 3.4e-5 short (252.1132 mm for 4 turns of a 10 mm radius at pitch 5, against 252.1219 mm) and 4.3e-5 short
+    /// on a quarter turn, so under Q1587 this is 5e-5 (at most 1e-4).
+    /// </summary>
+    public const double LengthTolerance = 5e-5;
 
     public const double MaxRevolutions = 1000;
 
@@ -151,8 +155,8 @@ public sealed class CurveHelixOperation : ModelChangeOperation<CurveHelixRequest
 
     /// <summary>
     /// The curve the parameters define: start angle 0 along the sketch's x axis, angles counterclockwise about the
-    /// sketch's normal unless clockwise, rising along the normal unless reversed. <MEASURED: Task 12 writes here what
-    /// Task 11 measured on SOLIDWORKS 2027, and changes the zero direction or the turn if it differs.>
+    /// sketch's normal unless clockwise, rising along the normal unless reversed: as plan 11.C's diagnostic pass measured
+    /// SOLIDWORKS 2027 make it, on front (start (-20, 10, 0) for a 10 mm circle at (-30, 10)) and on right (x along -z).
     /// </summary>
     internal static HelixShape Shape(SketchContents c, Point2 center, double radius, HelixSpec spec) =>
         new HelixShape(CurveFacts.ToModel(c, center), c.Normal, c.XAxis, radius)
