@@ -98,6 +98,12 @@ sealed partial class FakeSolidWorks
         var outcome = ImportWith?.Invoke(path) ?? new OpenOutcome(Imports.Part(Path.GetFileNameWithoutExtension(path), solids: 1), 0, 0);
         if (outcome.Document is FakeDocument doc)
         {
+            // An imported assembly's parts are open too, loaded for it, without windows of their own.
+            foreach (var part in doc.Asm?.Items.Select(c => c.Model).OfType<FakeDocument>() ?? Enumerable.Empty<FakeDocument>())
+            {
+                Track(part);
+                part.Document.Visible = false;
+            }
             Track(doc);
             doc.Document.Visible = true;
             CurrentDoc = doc;
