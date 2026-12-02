@@ -614,6 +614,8 @@ public sealed class DocumentCloseOperation : Operation<DocumentCloseRequest, Doc
         if (usedBy.Count > 0 && info.Dirty) doc.MarkDirty();
         _services.Runtime.Owned.Remove(key);
         foreach (var gone in unloaded) _services.Runtime.Owned.Remove(DocumentKeys.Of(gone));
+        // An imported part closed with its assembly is gone: its title must not mark a later part of that name never saved.
+        _services.Runtime.ImportedParts.KeepOnly(sw.Documents().Select(d => d.Info().Title));
         context.Log.Info($"document.close: {key}{(lost.Count > 0 ? $", unsaved changes discarded ({string.Join(", ", lost.Select(l => l.Title))})" : "")}"
             + $"{(unloaded.Count > 0 ? $", unloaded {string.Join(", ", unloaded.Select(u => u.Title))}" : "")}{(usedBy.Count > 0 ? $", still used by {string.Join(", ", usedBy)}" : "")}{(owned ? "" : ", the user's document, as asked")}");
         return new DocumentCloseResult { Closed = info, Discarded = lost.Count > 0, Unloaded = unloaded, StillUsedBy = usedBy };

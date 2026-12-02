@@ -133,4 +133,11 @@ public sealed class ImportedParts
     {
         lock (_gate) _titles.Remove(title);
     }
+
+    /// <summary>Forgets every title not among <paramref name="open"/>: a part no longer loaded is no longer the import's.</summary>
+    public void KeepOnly(IEnumerable<string> open)
+    {
+        var still = new HashSet<string>(open, StringComparer.OrdinalIgnoreCase);
+        lock (_gate) _titles.RemoveWhere(t => !still.Contains(t));
+    }
 }

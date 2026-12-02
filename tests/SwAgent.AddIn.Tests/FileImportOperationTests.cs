@@ -251,6 +251,77 @@ public class FileImportOperationTests : DocumentTestBase
         Assert.Equal(PathOf("pair.SLDASM"), SaveAs("pair", PathOf("pair.SLDASM")).Path);
     }
 
+    [Fact]
+    public void Closing_an_unsaved_import_forgets_its_parts_so_a_saved_reimport_can_be_saved_as()
+    {
+        // PR #71 review: import without save_as, close and discard, import again with save_as and folder, then save_as the
+        // saved assembly elsewhere. The first import's titles must not make the second's saved parts count as never saved.
+        Sw.ImportWith = _ => new OpenOutcome(Imports.Assembly("pair", components: 2), 0, 0);
+        Import(new FileImportRequest { Path = Step("pair.step", solids: 2, occurrences: 2) });
+        Assert.True(Services.Runtime.ImportedParts.Contains("pair_part1"));
+        Run(new DocumentCloseOperation(Services), new DocumentCloseRequest { Document = "pair", Discard = true });
+        Assert.False(Services.Runtime.ImportedParts.Contains("pair_part1"));
+        Assert.False(Services.Runtime.ImportedParts.Contains("pair_part2"));
+
+        string parts = PathOf("parts");
+        Directory.CreateDirectory(parts);
+        var saved = Import(new FileImportRequest { Path = Step("pair.step", solids: 2, occurrences: 2), SaveAs = PathOf("pair.SLDASM"), Folder = parts });
+        Assert.Equal(PathOf("pair2.SLDASM"), SaveAs(saved.Document.Title, PathOf("pair2.SLDASM")).Path);
+    }
+
+    [Fact]
+    public void Save_as_forgets_the_titles_of_the_parts_it_saves()
+    {
+        // A title left from an earlier import must not outlive the part file.import itself saves under that title.
+        Services.Runtime.ImportedParts.Add("pair_part1");
+        Services.Runtime.ImportedParts.Add("pair_part2");
+        Sw.ImportWith = _ => new OpenOutcome(Imports.Assembly("pair", components: 2), 0, 0);
+        Import(new FileImportRequest { Path = Step("pair.step", solids: 2, occurrences: 2), SaveAs = PathOf("pair.SLDASM") });
+        Assert.False(Services.Runtime.ImportedParts.Contains("pair_part1"));
+        Assert.False(Services.Runtime.ImportedParts.Contains("pair_part2"));
+    }
+
+    [Fact]
+    public void A_failed_save_deletes_the_part_files_it_wrote_so_a_retry_into_the_folder_is_not_taken()
+    {
+        string parts = PathOf("parts");
+        Directory.CreateDirectory(parts);
+        FakeDocument? second = null;
+        Sw.ImportWith = _ =>
+        {
+            var asm = Imports.Assembly("pair", components: 2);
+            second = (FakeDocument)asm.Asm!.Items[1].Model!;
+            second.FailNextSave = new SaveOutcome(false, 1, 0);
+            return new OpenOutcome(asm, 0, 0);
+        };
+        var request = new FileImportRequest { Path = Step("pair.step", solids: 2, occurrences: 2), SaveAs = PathOf("pair.SLDASM"), Folder = parts };
+        var e = Fails(() => Import(request));
+        Assert.Contains("closed without saving", e.Message);
+        Assert.False(File.Exists(Path.Combine(parts, "pair_part1.SLDPRT")));
+        Assert.False(File.Exists(Path.Combine(parts, "pair_part2.SLDPRT")));
+        Assert.False(File.Exists(PathOf("pair.SLDASM")));
+        Assert.Equal(new object?[] { Path.Combine(parts, "pair_part1.SLDPRT") }, ((System.Collections.Generic.IEnumerable<object?>)e.Error.Details!["deleted"]!).ToArray());
+
+        Sw.ImportWith = _ => new OpenOutcome(Imports.Assembly("pair", components: 2), 0, 0);
+        Assert.Equal(3, Import(request).Saved.Count);
+    }
+
+    [Fact]
+    public void Parts_given_one_untrusted_path_still_count_their_bodies_each()
+    {
+        // Live fix 8: SOLIDWORKS can give a never-saved imported part the path of an unrelated file. Two parts given the
+        // same such path are still two parts, each with its body.
+        Sw.ImportWith = _ =>
+        {
+            var asm = Imports.Assembly("pair", components: 2);
+            foreach (var part in asm.Asm!.Items.Select(c => c.Model).OfType<FakeDocument>())
+                part.Document.Path = Path.Combine(Path.GetTempPath(), "someone-elses", "block.SLDPRT");
+            return new OpenOutcome(asm, 0, 0);
+        };
+        var result = Import(new FileImportRequest { Path = Step("pair.step", solids: 2, occurrences: 2) });
+        Assert.Equal(2, result.SolidBodies);
+    }
+
     /// <summary>Two VERTEX_POINTs, at the origin and at (x, y, z) in the file's unit.</summary>
     static string Vertices(double x, double y, double z) => FormattableString.Invariant(
         $"#400 = CARTESIAN_POINT ( 'NONE', ( 0.0, 0.0, 0.0 ) ) ;\r\n#401 = CARTESIAN_POINT ( 'NONE', ( {x}, {y}, {z} ) ) ;\r\n#402 = VERTEX_POINT ( 'NONE', #400 ) ;\r\n#403 = VERTEX_POINT ( 'NONE', #401 ) ;\r\n");

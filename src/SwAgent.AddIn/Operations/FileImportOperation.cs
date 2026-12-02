@@ -80,28 +80,39 @@ public sealed class FileImportOperation : Operation<FileImportRequest, FileImpor
         context.Log.Info($"file.import: {path} ({expected.Described}) imported as {info.Title}");
         var result = new FileImportResult { Document = info, Format = format, File = expected.Facts };
         result.Preferences.AddRange(settings.Select(s => s.ToString()));
+        // The files save_as is to write, each checked absent before it is written: a failure deletes those that exist then.
+        var writing = new List<string>();
         try
         {
             Check(doc, expected, result);
-            if (saveAs != null) Save(doc, expected.Type, saveAs, folder!, result, context);
+            if (saveAs != null) Save(doc, expected.Type, saveAs, folder!, result, writing, context);
             else if (expected.Type == DocumentType.Assembly)
-                foreach (var part in Parts(doc)) _services.Runtime.ImportedParts.Add(part.Info().Title);
-            if (saveAs == null) result.Advice = expected.Type == DocumentType.Assembly
-                ? $"Not saved. Save each component's part with document.save_as (by its title: {string.Join(", ", Parts(doc).Select(p => p.Info().Title))}) before the assembly; or import again with save_as and folder"
-                : "Not saved. Save it with document.save_as and a .SLDPRT path";
+            {
+                var titles = Parts(doc).Select(p => p.Info().Title).ToList();
+                result.Advice = $"Not saved. Save each component's part with document.save_as (by its title: {string.Join(", ", titles)}) before the assembly; or import again with save_as and folder";
+                // Last, so nothing after it can fail and leave a title behind for a part that was closed.
+                foreach (var title in titles) _services.Runtime.ImportedParts.Add(title);
+            }
+            else result.Advice = "Not saved. Save it with document.save_as and a .SLDPRT path";
         }
         catch (Exception e)
         {
             string title = info.Title;
             _services.SolidWorks.Close(doc);
             _services.Runtime.Owned.Remove(DocumentKeys.Of(info));
+            _services.Runtime.ImportedParts.KeepOnly(_services.SolidWorks.Documents().Select(d => d.Info().Title));
+            var (deleted, left) = DeleteWritten(writing);
             context.Log.Warn($"file.import: {title} was closed without saving: {e.Message}");
             var known = e as SwAgentException;
             var details = known?.Error.Details ?? new JsonObject { ["exception"] = e.GetType().FullName };
             details["closed"] = title;
             details["file"] = expected.Described;
+            if (deleted.Count > 0) details["deleted"] = deleted.Select(d => (object?)d).ToList();
+            if (left.Count > 0) details["left"] = left.Select(d => (object?)d).ToList();
+            string files = (deleted.Count > 0 ? $"; the {deleted.Count} file(s) it had saved were deleted (details.deleted)" : "")
+                + (left.Count > 0 ? $"; {string.Join(", ", left)} could not be deleted and must be removed before saving into {folder} again (details.left)" : "");
             throw new SwAgentException(known?.Code ?? ErrorCode.OperationFailed,
-                $"{known?.Error.Message ?? e.Message}; the imported document {title} was closed without saving", details);
+                $"{known?.Error.Message ?? e.Message}; the imported document {title} was closed without saving{files}", details);
         }
         result.Document = doc.Info();
         return result;
@@ -291,6 +302,7 @@ public sealed class FileImportOperation : Operation<FileImportRequest, FileImpor
                 throw Failed("components", $"{info.Title} has {components.Count} components, nested ones included, where the file places {expected.Facts.Occurrences}", expected.Facts.Occurrences.ToString(), components.Count.ToString());
             // Each part's bodies count once, however many components use it: a STEP file holds a product's B-reps once and
             // places them by each occurrence (10.B live run, SOLIDWORKS 2027 SP0: the pair's two blocks, one B-rep, one part).
+            // By title, as Parts and save_as go: an unsaved imported part's path cannot be trusted (live fix 8).
             var counted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var c in components)
             {
@@ -300,7 +312,7 @@ public sealed class FileImportOperation : Operation<FileImportRequest, FileImpor
                 var own = model.BodyChecks();
                 if (own.Count == 0) throw Failed("component_bodies", $"the component {read.Name} has no body", "at least one body", "none");
                 var part = model.Info();
-                if (counted.Add(part.Path ?? part.Title)) bodies.AddRange(own.Select(b => (part.Title, b)));
+                if (counted.Add(part.Title)) bodies.AddRange(own.Select(b => (part.Title, b)));
             }
             result.Checks.Add($"{components.Count} components, nested ones included, as the file's {expected.Facts.Occurrences} NEXT_ASSEMBLY_USAGE_OCCURRENCE; each part has a body");
         }
@@ -357,23 +369,51 @@ public sealed class FileImportOperation : Operation<FileImportRequest, FileImpor
     }
 
     /// <summary>save_as: an assembly's parts first, each to folder by its title (refused if one exists now), then the document.</summary>
-    void Save(ISwDocument doc, DocumentType type, string saveAs, string folder, FileImportResult result, IOperationContext context)
+    void Save(ISwDocument doc, DocumentType type, string saveAs, string folder, FileImportResult result, List<string> writing, IOperationContext context)
     {
         if (type == DocumentType.Assembly)
         {
-            var parts = Parts(doc).Select(p => (Doc: p, Path: ComponentPath(folder, p.Info().Title))).ToList();
+            var parts = Parts(doc).Select(p => (Doc: p, Title: p.Info().Title, Path: ComponentPath(folder, p.Info().Title))).ToList();
             var taken = parts.Select(p => p.Path).Where(File.Exists).ToList();
             if (taken.Count > 0) throw Taken(taken);
-            foreach (var (part, path) in parts)
+            foreach (var (part, title, path) in parts)
             {
+                writing.Add(path);
                 var one = Saving.Save(part, path, () => part.SaveAs(path), context);
+                // Saved by the agent: no longer a never-saved import, whatever an earlier import left under its title.
+                _services.Runtime.ImportedParts.Remove(title);
                 result.Saved.Add(new SavedFile { Document = one.Document, Path = one.Path, Bytes = one.Bytes });
             }
         }
+        if (File.Exists(saveAs)) throw new SwAgentException(ErrorCode.InvalidArgument, $"save_as: {saveAs} exists now; nothing was overwritten", new JsonObject { ["field"] = "save_as" });
+        writing.Add(saveAs);
         var saved = Saving.Save(doc, saveAs, () => doc.SaveAs(saveAs), context);
         _services.Runtime.DocumentRenamed(DocumentKeys.Of(result.Document), saveAs);
         result.Saved.Add(new SavedFile { Document = saved.Document, Path = saved.Path, Bytes = saved.Bytes });
         result.Checks.Add($"saved to {saveAs}{(result.Saved.Count > 1 ? $" after its {result.Saved.Count - 1} parts in {folder}" : "")}");
+    }
+
+    /// <summary>
+    /// Deletes the files a failed save_as had written, once the import is closed (each was checked absent before it was
+    /// written, so each is this call's): a retry into the same folder is then not refused as taken (PR #71 review).
+    /// </summary>
+    static (List<string> Deleted, List<string> Left) DeleteWritten(IEnumerable<string> writing)
+    {
+        var deleted = new List<string>();
+        var left = new List<string>();
+        foreach (var path in writing.Where(File.Exists))
+        {
+            try
+            {
+                File.Delete(path);
+                deleted.Add(path);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                left.Add(path);
+            }
+        }
+        return (deleted, left);
     }
 
     static SwAgentException Failed(string check, string message, string expected, string measured) =>
