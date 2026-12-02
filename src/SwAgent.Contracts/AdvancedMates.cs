@@ -57,6 +57,9 @@ public sealed class AdvancedMateResult : IAssemblyChangeResult
     [Description("Each condition the mate imposes, as measured after the solve.")]
     public List<MateMeasurement> Measured { get; set; } = new List<MateMeasurement>();
 
+    [Description("For a mechanical mate, how its coupling was checked: 'driven: …' with the steps (their measurements are in measured), or 'not driven: …' and why, when it was checked statically. Absent for the advanced mates.")]
+    public string? Drive { get; set; }
+
     [Required]
     [Description("What changed in the assembly; moved lists the components the solve moved.")]
     public AssemblyChange Change { get; set; } = new AssemblyChange();

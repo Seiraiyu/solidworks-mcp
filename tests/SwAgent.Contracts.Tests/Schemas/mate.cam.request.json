@@ -1,0 +1,59 @@
+{
+  "type": "object",
+  "description": "Adds a cam mate: a follower kept on a cam. cam_faces are the tangent faces of the cam's closed profile (or one of them; SOLIDWORKS takes the chain); follower a vertex, face or cylinder. Checked: it exists without an error and nothing is newly over defined; the follower touches the cam (0 mm to 0.001 mm) after the solve. Driven through the mate solver, not by dragging (on SOLIDWORKS 2027 IDragOperator ignores mates): the driving component is turned 10 degrees and then 5 back by a temporary angle mate solved by rebuilding, the other's motion measured at each step to 0.01 degrees and 0.001 mm, and then the temporary mate is deleted and both are put back. drive says how, or why it was not driven (a driver its other mates hold, or no standard plane containing its axis), in which case the mate is checked statically. The cam is turned about its first cylindrical face's axis, and the follower must still touch it at each step (where it moves to depends on the profile and is not predicted). Otherwise the mate is deleted and every component the solve moved is put back. The user's selection is put back after the change. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The assembly: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "cam_faces": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "One side of a mate.",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "description": "A face, edge, vertex, plane, axis or point: a reference issued in the assembly (model.find), name@component for a component's own plane, axis or point (front@bracket-1, Axis1@sub-1/pin-1), or front, top, right or origin for the assembly's own. For lock, a component: its reference or name. With component, a reference issued in that component's own part, or a name there."
+          },
+          "component": {
+            "type": "string",
+            "description": "Only when entity is a reference issued in a component's own part (or a name there): that component, by reference or name (bracket-1, sub-1/pin-1)."
+          }
+        },
+        "required": [
+          "entity"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The cam's profile faces, at least one."
+    },
+    "follower": {
+      "type": "object",
+      "properties": {
+        "entity": {
+          "type": "string",
+          "description": "A face, edge, vertex, plane, axis or point: a reference issued in the assembly (model.find), name@component for a component's own plane, axis or point (front@bracket-1, Axis1@sub-1/pin-1), or front, top, right or origin for the assembly's own. For lock, a component: its reference or name. With component, a reference issued in that component's own part, or a name there."
+        },
+        "component": {
+          "type": "string",
+          "description": "Only when entity is a reference issued in a component's own part (or a name there): that component, by reference or name (bracket-1, sub-1/pin-1)."
+        }
+      },
+      "required": [
+        "entity"
+      ],
+      "additionalProperties": false,
+      "description": "The follower: a vertex, a face or a cylinder of another component."
+    },
+    "name": {
+      "type": "string",
+      "description": "A name for the mate; SOLIDWORKS names it when absent."
+    }
+  },
+  "required": [
+    "cam_faces",
+    "follower"
+  ],
+  "additionalProperties": false
+}

@@ -395,6 +395,10 @@
       },
       "description": "Each condition the mate imposes, as measured after the solve."
     },
+    "drive": {
+      "type": "string",
+      "description": "For a mechanical mate, how its coupling was checked: 'driven: …' with the steps (their measurements are in measured), or 'not driven: …' and why, when it was checked statically. Absent for the advanced mates."
+    },
     "change": {
       "type": "object",
       "properties": {
