@@ -20,7 +20,8 @@ public static class Protocol
     /// 16: assembly drawings: table.bom, table.read, table.delete, annotation.balloons; view.create and view.set show exploded views; view.entities reads assembly views; table references.
     /// 17: drawing export: export.drawing.
     /// 18: the add-in is activated through SwAgent.AddIn.Loader; addin.state reports sw_revision, interop_built and interop_loaded; sw_unsupported_version and elevation_mismatch.
-    public const int Version = 18;
+    /// 19: screenshots: document.screenshot.
+    public const int Version = 19;
 
     public const string PipeNamePrefix = "solidworks-mcp-";
 

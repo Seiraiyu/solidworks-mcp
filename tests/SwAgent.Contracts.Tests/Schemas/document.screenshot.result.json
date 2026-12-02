@@ -1,0 +1,136 @@
+{
+  "type": "object",
+  "description": "The picture document.screenshot wrote, as read back from disk.",
+  "properties": {
+    "document": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The document's title as SOLIDWORKS shows it."
+        },
+        "path": {
+          "type": "string",
+          "description": "The full path, absent while the document has never been saved."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "part",
+            "assembly",
+            "drawing"
+          ],
+          "description": "Part, assembly or drawing."
+        },
+        "dirty": {
+          "type": "boolean",
+          "description": "True when the document has unsaved changes."
+        },
+        "visible": {
+          "type": "boolean",
+          "description": "False for a document SOLIDWORKS loaded only because an open assembly uses it: it has no window of its own."
+        }
+      },
+      "required": [
+        "title",
+        "type",
+        "dirty",
+        "visible"
+      ],
+      "additionalProperties": false,
+      "description": "The document pictured, as it is afterwards: same path; its unsaved-changes flag the same unless marked_dirty."
+    },
+    "path": {
+      "type": "string",
+      "description": "The PNG written."
+    },
+    "width_px": {
+      "type": "integer",
+      "description": "Its width in pixels."
+    },
+    "height_px": {
+      "type": "integer",
+      "description": "Its height in pixels."
+    },
+    "bytes": {
+      "type": "integer",
+      "description": "Its size in bytes."
+    },
+    "orientation": {
+      "type": "string",
+      "description": "A part or assembly: the orientation pictured (front … trimetric, a named view, or current). Absent for a drawing."
+    },
+    "display": {
+      "type": "string",
+      "enum": [
+        "shaded",
+        "shaded_with_edges",
+        "hidden_lines_removed",
+        "hidden_lines_visible",
+        "wireframe"
+      ],
+      "description": "A part or assembly: the display style pictured. Absent for a drawing, and for current when the user's style is not one of these."
+    },
+    "sheet": {
+      "type": "string",
+      "description": "A drawing: the sheet pictured."
+    },
+    "zoomed_to_fit": {
+      "type": "boolean",
+      "description": "True when the picture was zoomed to fit."
+    },
+    "background": {
+      "type": "string",
+      "description": "The background the check compared against, read down the left edge: #rrggbb, or #rrggbb-#rrggbb from top to bottom for a gradient."
+    },
+    "content_share": {
+      "type": "number",
+      "description": "The share of the picture's pixels that differ from the background, 0 to 1."
+    },
+    "span_share": {
+      "type": "number",
+      "description": "The larger of the width and height shares of the box those pixels fill, 0 to 1."
+    },
+    "highlighted": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The references shown selected, as given."
+    },
+    "marked_dirty": {
+      "type": "boolean",
+      "description": "True when taking the picture marked a document that had no unsaved changes as having them. It was not saved to clear it."
+    },
+    "restored": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What was changed for the picture and put back afterwards (view, display, sheet, selection, active document)."
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Each check made on the file and the document, and what it found."
+    }
+  },
+  "required": [
+    "document",
+    "path",
+    "width_px",
+    "height_px",
+    "bytes",
+    "zoomed_to_fit",
+    "background",
+    "content_share",
+    "span_share",
+    "highlighted",
+    "marked_dirty",
+    "restored",
+    "checks"
+  ],
+  "additionalProperties": false
+}
