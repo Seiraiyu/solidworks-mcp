@@ -71,6 +71,7 @@ sealed partial class FakeAssembly
     public object? AddMate(MateSpec spec, out string? error)
     {
         Calls.Add($"mate {WireNames.ForEnum(spec.Type)}");
+        _doc.ClearSelection();
         error = AddMateError;
         if (error != null && !AddMateKeepsMate) return null;
         string name = spec.Name ?? spec.Type.ToString() + ++_mateCount;
