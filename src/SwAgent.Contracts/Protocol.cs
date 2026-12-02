@@ -21,7 +21,8 @@ public static class Protocol
     /// 17: drawing export: export.drawing.
     /// 18: the add-in is activated through SwAgent.AddIn.Loader; addin.state reports sw_revision, interop_built and interop_loaded; sw_unsupported_version and elevation_mismatch.
     /// 19: custom properties: property.list, property.set, property.delete; drawing.properties deprecated.
-    public const int Version = 19;
+    /// 20: materials: material.list, material.get, material.set.
+    public const int Version = 20;
 
     public const string PipeNamePrefix = "solidworks-mcp-";
 

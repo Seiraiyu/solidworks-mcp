@@ -14,6 +14,13 @@ tools and their parameters.
   removed in a later release.
 - The add-in and swmcp speak protocol 19.
 
+### Materials
+
+- `sw_material_list`, `sw_material_get` and `sw_material_set`: materials from SOLIDWORKS' material databases, with
+  their densities, set on a part's configurations or on its bodies. Each change is checked by reading it back and by
+  the mass it gives, and rolled back on failure. An assembly is refused with its part files.
+- The add-in and swmcp speak protocol 20.
+
 ## 0.5.0 (2026-11-28)
 
 The SOLIDWORKS 2027 release: solidworks-mcp now runs on SOLIDWORKS 2027, on any service pack, and no longer on
