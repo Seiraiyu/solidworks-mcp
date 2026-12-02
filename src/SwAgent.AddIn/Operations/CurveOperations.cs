@@ -69,6 +69,17 @@ public static class CurveFacts
         }
         result.Checks.Add($"it runs from {start} to {end}, to 1e-6 mm");
     }
+
+    /// <summary>A 2D sketch's drawn curves in its own plane (the frame they are seen in, along its normal), and whether they are exact: lines, arcs and circles.</summary>
+    public static (SketchFrame Frame, List<SketchCurve2> Chain, bool Exact) Shadow(ISwDocument doc, SketchContents c)
+    {
+        var frame = new SketchFrame(c.Origin, c.XAxis, c.YAxis, c.Normal);
+        var chain = c.Segments.Where(s => !s.Construction)
+            .SelectMany(s => doc.CurvesOf(s.Entity))
+            .SelectMany(m => SketchCurves.InSketch(m, frame))
+            .ToList();
+        return (frame, chain, SketchCurves.Exact(chain));
+    }
 }
 
 /// <summary>curve.helix (design 1135, Curves): a helix or spiral from a sketch's one circle, checked by its ends and, without taper, its length.</summary>
@@ -279,6 +290,100 @@ public sealed class CurveThroughPointsOperation : ModelChangeOperation<CurveThro
         else
         {
             CurveFacts.EndsAt(result, What, chain, points[0], points[points.Count - 1]);
+        }
+        FeatureFacts.VolumeChanged(result, What, VolumeBefore, Volume(doc, doc.SolidBodyCount()), 0);
+    }
+}
+
+/// <summary>curve.projected (design 1135, Curves): a sketch projected onto faces or onto another sketch, checked point by point.</summary>
+public sealed class CurveProjectedOperation : ModelChangeOperation<CurveProjectedRequest, FeatureResult>
+{
+    const string What = "projected curve";
+
+    /// <summary>How close a point must lie over a sketch of curves that are not lines, arcs or circles, mm (measured along samples).</summary>
+    public const double SampledToleranceMm = 0.01;
+
+    object? _feature;
+    List<object> _faces = new List<object>();
+    SketchContents? _first;
+    SketchContents? _second;
+
+    public CurveProjectedOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string? DocumentOf(CurveProjectedRequest request) => request.Document;
+
+    protected override FeatureResult Change(ISwDocument doc, CurveProjectedRequest request, ModelTransaction tx, IOperationContext context)
+    {
+        var references = Services.References;
+        bool toFaces = request.OntoFaces != null, toSketch = request.OntoSketch != null;
+        if (toFaces == toSketch) throw FeatureFacts.Invalid("onto_faces", "give onto_faces or onto_sketch, one of them: the faces or the sketch to project onto");
+        var (sketch, _) = references.Resolve(doc, request.Sketch, "sketch", ReferenceKind.Sketch);
+        var first = _first = CurveFacts.Sketch2d(doc, sketch, "sketch", What);
+        object? onto = null;
+        _second = null;
+        _faces = new List<object>();
+        if (toFaces)
+        {
+            if (request.OntoFaces!.Count == 0) throw FeatureFacts.Invalid("onto_faces", "onto_faces names no face; give at least one");
+            _faces = FeatureFacts.Entities(references, doc, request.OntoFaces, "onto_faces", ReferenceKind.Face);
+        }
+        else
+        {
+            if (request.Reverse != null) throw FeatureFacts.Invalid("reverse", "reverse is for a projection onto faces; onto a sketch, the curve is where the two sketches meet");
+            (onto, _) = references.Resolve(doc, request.OntoSketch!, "onto_sketch", ReferenceKind.Sketch);
+            if (ReferenceEquals(onto, sketch)) throw FeatureFacts.Invalid("onto_sketch", "onto_sketch is the sketch itself; give another sketch");
+            var second = _second = CurveFacts.Sketch2d(doc, onto, "onto_sketch", What);
+            if (SketchCurves.Parallel(first.Normal, second.Normal))
+                throw FeatureFacts.Invalid("onto_sketch", $"onto_sketch: {second.Name} is on a plane parallel to {first.Name}'s, so the two never meet in a curve; use sketches on planes at an angle");
+        }
+        var feature = _feature = doc.ProjectedCurve(sketch, _faces, onto, request.Reverse == true)
+            ?? throw FeatureFacts.NotMade(doc, What, $"of {first.Name}", toFaces
+                ? "check that the sketch's shadow along its normal (against it, with reverse) falls on the faces"
+                : "check that the two sketches' shadows cross");
+        return FeatureFacts.Made(references, doc, feature, tx);
+    }
+
+    /// <summary>The feature is a projected curve with length, every sampled point on a face named or over both sketches, and the volume is unchanged.</summary>
+    protected override void Check(ISwDocument doc, CurveProjectedRequest request, FeatureResult result)
+    {
+        FeatureFacts.ExpectType(doc, result, CurveFacts.ProjectedType, What);
+        var curves = CurveFacts.Curves(doc, result, _feature!, What);
+        double length = curves.Sum(c => c.LengthMm);
+        if (!(length > 0))
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the {What} {result.Feature.Name} has no length", new JsonObject { ["check"] = "curve", ["measured"] = length });
+        var points = curves.SelectMany(c => CurveChains.Samples(c)).ToList();
+        if (_second == null)
+        {
+            foreach (var p in points)
+            {
+                double off = _faces.Min(f => doc.DistanceMm(f, p));
+                if (off > CurveFacts.PointToleranceMm)
+                {
+                    throw new SwAgentException(ErrorCode.VerificationFailed,
+                        FormattableString.Invariant($"{result.Feature.Name} passes {p}, {off:0.######} mm off every face named"),
+                        new JsonObject { ["check"] = "on_faces", ["expected"] = 0.0, ["measured"] = off });
+                }
+            }
+            result.Checks.Add(FormattableString.Invariant($"{points.Count} points along its {length:0.###} mm lie on the faces, to 1e-6 mm"));
+        }
+        else
+        {
+            foreach (var sketch in new[] { _first!, _second })
+            {
+                var (frame, chain, exact) = CurveFacts.Shadow(doc, sketch);
+                double tolerance = exact ? CurveFacts.PointToleranceMm : SampledToleranceMm;
+                double worst = points.Max(p => SketchCurves.Distance(frame.ToSketch(p), chain));
+                if (worst > tolerance)
+                {
+                    throw new SwAgentException(ErrorCode.VerificationFailed,
+                        FormattableString.Invariant($"{result.Feature.Name} strays {worst:0.######} mm from {sketch.Name}'s curves seen along its normal"),
+                        new JsonObject { ["check"] = "over_sketch", ["expected"] = 0.0, ["measured"] = worst });
+                }
+                result.Checks.Add($"it lies over {sketch.Name} seen along its normal, to {(exact ? "1e-6" : "0.01")} mm");
+            }
         }
         FeatureFacts.VolumeChanged(result, What, VolumeBefore, Volume(doc, doc.SolidBodyCount()), 0);
     }

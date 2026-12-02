@@ -177,3 +177,87 @@ public class CurveThroughPointsTests : FeatureTestBase
         Assert.Empty(doc.PointCurves);
     }
 }
+
+public class CurveProjectedTests : FeatureTestBase
+{
+    internal FeatureResult Project(CurveProjectedRequest request) => Run(new CurveProjectedOperation(Services), request);
+
+    internal void Line(double x1, double y1, double x2, double y2, string on = "front") =>
+        Sketch(new SketchGeometry { Lines = new List<SketchLine> { new SketchLine { Id = "l", Start = P(x1, y1), End = P(x2, y2) } } }, on);
+
+    /// <summary>The block's top face, every point asked about on it (DistanceMm 0).</summary>
+    internal string Top(FakeDocument doc, double distance = 0) =>
+        Services.References.Describe(doc, doc.Add(ReferenceKind.Face, new EntityInfo { Geometry = GeometryType.Plane, AreaMm2 = 800, Normal = new Vector3(0, 0, 1), DistanceMm = distance, Feature = "Boss-Extrude1" })).Reference!;
+
+    [Fact]
+    public void A_sketch_projected_onto_a_face_lies_on_it()
+    {
+        var doc = Part();
+        Block();
+        var top = Top(doc);
+        Line(5, 5, 35, 15);
+        var made = Project(new CurveProjectedRequest { Sketch = "Sketch2", OntoFaces = new List<string> { top } });
+        Assert.Equal("Curve1", made.Feature.Name);
+        Assert.Contains(made.Checks, c => c.StartsWith("17 points along its 31.623 mm lie on the faces"));
+        var (_, faces, onto, reverse) = doc.Projections.Single();
+        Assert.Equal((1, false), (faces.Count, reverse));
+        Assert.Null(onto);
+    }
+
+    [Fact]
+    public void A_curve_off_the_face_is_rolled_back()
+    {
+        var doc = Part();
+        Block();
+        var top = Top(doc, distance: 0.001);
+        Line(5, 5, 35, 15);
+        var e = Fails(() => Project(new CurveProjectedRequest { Sketch = "Sketch2", OntoFaces = new List<string> { top } }));
+        Assert.Equal("on_faces", e.Error.Details!["check"]);
+        Assert.DoesNotContain(doc.Tree, f => f.Type == CurveFacts.ProjectedType);
+    }
+
+    [Fact]
+    public void A_sketch_projected_onto_a_sketch_lies_over_both()
+    {
+        var doc = Part();
+        // On front, y = 10 from x 0 to 30; on top (its y along -z), z = 2x/3. They meet along (x, 10, 2x/3).
+        Line(0, 10, 30, 10);
+        Line(0, 0, 30, -20, on: "top");
+        doc.ProjectionCurves = new List<SwAgent.AddIn.Core.ModelCurve> { SwAgent.AddIn.Core.ModelCurve.Line(new Point3(0, 10, 0), new Point3(30, 10, 20)) };
+        var made = Project(new CurveProjectedRequest { Sketch = "Sketch2", OntoSketch = "Sketch3" });
+        Assert.Contains("it lies over Sketch2 seen along its normal, to 1e-6 mm", made.Checks);
+        Assert.Contains("it lies over Sketch3 seen along its normal, to 1e-6 mm", made.Checks);
+        Assert.Empty(doc.Projections.Single().Faces);
+    }
+
+    [Fact]
+    public void A_curve_not_over_the_second_sketch_is_rolled_back()
+    {
+        var doc = Part();
+        Line(0, 10, 30, 10);
+        Line(0, 0, 30, -20, on: "top");
+        doc.ProjectionCurves = new List<SwAgent.AddIn.Core.ModelCurve> { SwAgent.AddIn.Core.ModelCurve.Line(new Point3(0, 10, 0.5), new Point3(30, 10, 20.5)) };
+        var e = Fails(() => Project(new CurveProjectedRequest { Sketch = "Sketch2", OntoSketch = "Sketch3" }));
+        Assert.Equal("over_sketch", e.Error.Details!["check"]);
+        Assert.Contains("Sketch3", e.Message);
+    }
+
+    [Fact]
+    public void Requests_that_cannot_project_name_their_field()
+    {
+        var doc = Part();
+        Block();
+        var top = Top(doc);
+        Line(5, 5, 35, 15);
+        Line(0, 0, 10, 10);
+        string Field(CurveProjectedRequest r) => (string)Fails(() => Project(r)).Error.Details!["field"]!;
+        Assert.Equal("onto_faces", Field(new CurveProjectedRequest { Sketch = "Sketch2" }));
+        Assert.Equal("onto_faces", Field(new CurveProjectedRequest { Sketch = "Sketch2", OntoFaces = new List<string> { top }, OntoSketch = "Sketch3" }));
+        Assert.Equal("onto_faces", Field(new CurveProjectedRequest { Sketch = "Sketch2", OntoFaces = new List<string>() }));
+        Assert.Equal("reverse", Field(new CurveProjectedRequest { Sketch = "Sketch2", OntoSketch = "Sketch3", Reverse = true }));
+        Assert.Equal("onto_sketch", Field(new CurveProjectedRequest { Sketch = "Sketch2", OntoSketch = "Sketch2" }));
+        // Sketch2 and Sketch3 are both on front: parallel planes never meet.
+        Assert.Equal("onto_sketch", Field(new CurveProjectedRequest { Sketch = "Sketch2", OntoSketch = "Sketch3" }));
+        Assert.Empty(doc.Projections);
+    }
+}
