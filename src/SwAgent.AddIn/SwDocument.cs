@@ -212,6 +212,23 @@ public interface ISwDocument
     /// <summary>Deletes a configuration that is not active; false when SOLIDWORKS refused.</summary>
     bool DeleteConfiguration(string name);
 
+    /// <summary>
+    /// The custom properties of the file (<paramref name="configuration"/> "") or of one configuration, in SOLIDWORKS'
+    /// order: each as written and resolved (ICustomPropertyManager.Get2, which resolves links where Get5 does not) and
+    /// typed (GetType2; double reads as number, equation and unknown as text). Design 1123, Custom properties.
+    /// </summary>
+    System.Collections.Generic.IReadOnlyList<CustomPropertyFacts> CustomProperties(string configuration);
+
+    /// <summary>
+    /// Writes one custom property of the file ("") or a configuration: Set2 when it has the name with the same type,
+    /// otherwise Add3 with delete-and-add, so the type changes. Null when SOLIDWORKS took it, else the name of the result
+    /// code it gave (swCustomInfoSetResult_e or swCustomInfoAddResult_e).
+    /// </summary>
+    string? WriteCustomProperty(string configuration, string name, CustomPropertyType type, string value);
+
+    /// <summary>Deletes one custom property (Delete2); null when deleted, else the swCustomInfoDeleteResult_e name.</summary>
+    string? DeleteCustomProperty(string configuration, string name);
+
     /// <summary>A constant-radius fillet on these edges and faces; the new feature, or null when SOLIDWORKS made none.</summary>
     object? Fillet(System.Collections.Generic.IReadOnlyList<object> edgesAndFaces, double radiusMm);
 
@@ -321,4 +338,24 @@ public sealed class OpenOutcome
     public ISwDocument? Document { get; }
     public int Errors { get; }
     public int Warnings { get; }
+}
+
+/// <summary>A custom property as SOLIDWORKS holds it: its name, type, value as written and value as resolved.</summary>
+public sealed class CustomPropertyFacts
+{
+    public CustomPropertyFacts(string name, CustomPropertyType type, string value, string resolved)
+    {
+        Name = name;
+        Type = type;
+        Value = value;
+        Resolved = resolved;
+    }
+
+    public string Name { get; }
+
+    public CustomPropertyType Type { get; }
+
+    public string Value { get; }
+
+    public string Resolved { get; }
 }

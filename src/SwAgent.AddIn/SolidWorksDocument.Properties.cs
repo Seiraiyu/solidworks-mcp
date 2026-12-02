@@ -1,0 +1,75 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using SolidWorks.Interop.sldworks;
+using SolidWorks.Interop.swconst;
+using SwAgent.Contracts;
+
+namespace SwAgent.AddIn;
+
+/// <summary>Custom properties of a part, assembly or drawing (design 1123, Custom properties; plan 9.A).</summary>
+internal sealed partial class SolidWorksDocument
+{
+    ICustomPropertyManager? PropertyManager(string configuration) => Doc.Extension.get_CustomPropertyManager(configuration);
+
+    public IReadOnlyList<CustomPropertyFacts> CustomProperties(string configuration)
+    {
+        var list = new List<CustomPropertyFacts>();
+        var cpm = PropertyManager(configuration);
+        if (cpm == null || !(cpm.GetNames() is object[] names)) return list;
+        foreach (string name in names.OfType<string>())
+        {
+            // Get2 resolves linked values where Get5 does not (CADapter, design 454); measured again on 2027 by plan 9.A's live run.
+            cpm.Get2(name, out string value, out string resolved);
+            list.Add(new CustomPropertyFacts(name, TypeOf(cpm.GetType2(name)), value ?? "", resolved ?? ""));
+        }
+        return list;
+    }
+
+    public string? WriteCustomProperty(string configuration, string name, CustomPropertyType type, string value)
+    {
+        var cpm = PropertyManager(configuration);
+        if (cpm == null) return "no_custom_property_manager";
+        bool has = cpm.GetNames() is object[] names && names.OfType<string>().Any(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+        if (has && TypeOf(cpm.GetType2(name)) == type)
+        {
+            int set = cpm.Set2(name, value);
+            return set == (int)swCustomInfoSetResult_e.swCustomInfoSetResult_OK ? null : ((swCustomInfoSetResult_e)set).ToString();
+        }
+        // A new property, or one whose type changes: delete and add, as the Custom tab does when the type is changed.
+        int added = cpm.Add3(name, SwType(type, value), value, (int)swCustomPropertyAddOption_e.swCustomPropertyDeleteAndAdd);
+        return added == (int)swCustomInfoAddResult_e.swCustomInfoAddResult_AddedOrChanged ? null : ((swCustomInfoAddResult_e)added).ToString();
+    }
+
+    public string? DeleteCustomProperty(string configuration, string name)
+    {
+        var cpm = PropertyManager(configuration);
+        if (cpm == null) return "no_custom_property_manager";
+        int deleted = cpm.Delete2(name);
+        return deleted == (int)swCustomInfoDeleteResult_e.swCustomInfoDeleteResult_OK ? null : ((swCustomInfoDeleteResult_e)deleted).ToString();
+    }
+
+    static CustomPropertyType TypeOf(int swType) => swType switch
+    {
+        (int)swCustomInfoType_e.swCustomInfoNumber => CustomPropertyType.Number,
+        (int)swCustomInfoType_e.swCustomInfoDouble => CustomPropertyType.Number,
+        (int)swCustomInfoType_e.swCustomInfoDate => CustomPropertyType.Date,
+        (int)swCustomInfoType_e.swCustomInfoYesOrNo => CustomPropertyType.YesNo,
+        _ => CustomPropertyType.Text,
+    };
+
+    /// <summary>
+    /// SOLIDWORKS' type for a write. A number with a fraction is written as a double, a whole one as a number. Which of
+    /// the two the Custom tab shows as Number is measured by plan 9.A's live run, and this follows that measurement.
+    /// </summary>
+    static int SwType(CustomPropertyType type, string value) => type switch
+    {
+        CustomPropertyType.Number => double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double n) && Math.Floor(n) != n
+            ? (int)swCustomInfoType_e.swCustomInfoDouble
+            : (int)swCustomInfoType_e.swCustomInfoNumber,
+        CustomPropertyType.Date => (int)swCustomInfoType_e.swCustomInfoDate,
+        CustomPropertyType.YesNo => (int)swCustomInfoType_e.swCustomInfoYesOrNo,
+        _ => (int)swCustomInfoType_e.swCustomInfoText,
+    };
+}
