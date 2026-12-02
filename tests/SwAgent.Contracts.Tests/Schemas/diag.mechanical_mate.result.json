@@ -1,0 +1,486 @@
+{
+  "type": "object",
+  "description": "What each selection made, and how the components moved when one was driven.",
+  "properties": {
+    "recipes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "One selection tried.",
+        "properties": {
+          "recipe": {
+            "type": "string",
+            "description": "The marks and order, and what SOLIDWORKS said."
+          },
+          "made": {
+            "type": "boolean",
+            "description": "True when SOLIDWORKS made a mate."
+          },
+          "error": {
+            "type": "string",
+            "description": "SOLIDWORKS' swAddMateError_e name, when it gave one."
+          },
+          "mate": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Its name as SOLIDWORKS shows it, for example Coincident1."
+              },
+              "reference": {
+                "type": "string",
+                "description": "Its persistent reference (r1.mate.…). References are opaque: pass one back exactly as it was given, and never build or change one."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "coincident",
+                  "parallel",
+                  "perpendicular",
+                  "tangent",
+                  "concentric",
+                  "lock",
+                  "distance",
+                  "angle"
+                ],
+                "description": "Its type, for the standard mates; absent for an advanced or mechanical mate (kind says which, solid_works_type gives SOLIDWORKS' name)."
+              },
+              "solid_works_type": {
+                "type": "string",
+                "description": "SOLIDWORKS' own name for its type (swMateType_e), for example swMateCOINCIDENT."
+              },
+              "entities": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "description": "A face, edge, vertex, feature, plane, axis or point, with its reference and a short geometric description. Lengths in mm, areas in mm².",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "face",
+                        "edge",
+                        "vertex",
+                        "feature",
+                        "sketch",
+                        "sketch_entity",
+                        "sketch_point",
+                        "plane",
+                        "axis",
+                        "point",
+                        "dimension",
+                        "component",
+                        "mate",
+                        "sheet",
+                        "view",
+                        "annotation",
+                        "table",
+                        "body"
+                      ],
+                      "description": "What it is."
+                    },
+                    "reference": {
+                      "type": "string",
+                      "description": "Its persistent reference (r1.<kind>.…), to pass to other operations; absent when SOLIDWORKS cannot give one. References are opaque: pass one back exactly as it was given, and never build or change one."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "Its name, for features, planes, axes and points."
+                    },
+                    "component": {
+                      "type": "string",
+                      "description": "In an assembly, the component it belongs to (bracket-1; sub-1/pin-1 inside a subassembly); absent for the assembly's own planes, axes and origin, and in a part. Its position, direction and box are in the assembly's coordinates."
+                    },
+                    "feature": {
+                      "type": "string",
+                      "description": "The feature that made it, for faces, edges and vertices. An edge or vertex where several features meet names the first; see features."
+                    },
+                    "features": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "For edges and vertices, every feature that made a face it lies on: the circular edge of a hole cut in a boss belongs to both."
+                    },
+                    "geometry": {
+                      "type": "string",
+                      "enum": [
+                        "plane",
+                        "cylinder",
+                        "cone",
+                        "sphere",
+                        "torus",
+                        "line",
+                        "circle",
+                        "ellipse",
+                        "spline",
+                        "point",
+                        "other"
+                      ],
+                      "description": "Its shape: plane, cylinder, cone, sphere, torus, line, circle, ellipse, spline, point or other."
+                    },
+                    "area_mm2": {
+                      "type": "number",
+                      "description": "Area of a face, mm²."
+                    },
+                    "length_mm": {
+                      "type": "number",
+                      "description": "Length of an edge, mm."
+                    },
+                    "normal": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "number",
+                          "description": "X component."
+                        },
+                        "y": {
+                          "type": "number",
+                          "description": "Y component."
+                        },
+                        "z": {
+                          "type": "number",
+                          "description": "Z component."
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "z"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Outward normal of a planar face, or the normal of a plane."
+                    },
+                    "axis": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "number",
+                          "description": "X component."
+                        },
+                        "y": {
+                          "type": "number",
+                          "description": "Y component."
+                        },
+                        "z": {
+                          "type": "number",
+                          "description": "Z component."
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "z"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Axis of a cylinder, cone, circle or axis; direction of a line."
+                    },
+                    "origin": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "number",
+                          "description": "X, mm."
+                        },
+                        "y": {
+                          "type": "number",
+                          "description": "Y, mm."
+                        },
+                        "z": {
+                          "type": "number",
+                          "description": "Z, mm."
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "z"
+                      ],
+                      "additionalProperties": false,
+                      "description": "A point on it: a planar face's or edge's centre, a circle's or cylinder's centre on its axis, a vertex or point itself."
+                    },
+                    "radius_mm": {
+                      "type": "number",
+                      "description": "Radius of a cylinder, cone base, sphere, torus or circle, mm."
+                    },
+                    "box": {
+                      "type": "object",
+                      "properties": {
+                        "min": {
+                          "type": "object",
+                          "properties": {
+                            "x": {
+                              "type": "number",
+                              "description": "X, mm."
+                            },
+                            "y": {
+                              "type": "number",
+                              "description": "Y, mm."
+                            },
+                            "z": {
+                              "type": "number",
+                              "description": "Z, mm."
+                            }
+                          },
+                          "required": [
+                            "x",
+                            "y",
+                            "z"
+                          ],
+                          "additionalProperties": false,
+                          "description": "The corner with the smallest coordinates."
+                        },
+                        "max": {
+                          "type": "object",
+                          "properties": {
+                            "x": {
+                              "type": "number",
+                              "description": "X, mm."
+                            },
+                            "y": {
+                              "type": "number",
+                              "description": "Y, mm."
+                            },
+                            "z": {
+                              "type": "number",
+                              "description": "Z, mm."
+                            }
+                          },
+                          "required": [
+                            "x",
+                            "y",
+                            "z"
+                          ],
+                          "additionalProperties": false,
+                          "description": "The corner with the largest coordinates."
+                        }
+                      },
+                      "required": [
+                        "min",
+                        "max"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Its axis-aligned bounding box, for faces only."
+                    },
+                    "distance_mm": {
+                      "type": "number",
+                      "description": "Distance from the point model.find was asked to be near, mm."
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "geometry"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Everything it joins, each in the assembly's coordinates and naming its component: two for most mates, the two sides then the plane for symmetric, the width faces then the tab for width (as SOLIDWORKS lists them)."
+              },
+              "alignment": {
+                "type": "string",
+                "enum": [
+                  "aligned",
+                  "anti_aligned",
+                  "closest"
+                ],
+                "description": "Which way its sides face, as SOLIDWORKS holds it."
+              },
+              "flipped": {
+                "type": "boolean",
+                "description": "True when its dimension is flipped to the other side."
+              },
+              "distance_mm": {
+                "type": "number",
+                "description": "A distance mate's distance, a width mate's distance from its first width face (option distance), a slot mate's distance from the slot's end (option distance), or a profile-centre mate's offset, mm."
+              },
+              "angle_deg": {
+                "type": "number",
+                "description": "An angle mate's angle, degrees."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "symmetric",
+                  "width",
+                  "profile_center",
+                  "gear",
+                  "rack_pinion",
+                  "screw",
+                  "cam",
+                  "hinge",
+                  "slot"
+                ],
+                "description": "Its kind, for an advanced or mechanical mate; absent for a standard mate."
+              },
+              "min_mm": {
+                "type": "number",
+                "description": "A limit distance mate's lower limit, mm."
+              },
+              "max_mm": {
+                "type": "number",
+                "description": "A limit distance mate's upper limit, mm."
+              },
+              "min_deg": {
+                "type": "number",
+                "description": "A limit angle mate's or a hinge's lower angle limit, degrees."
+              },
+              "max_deg": {
+                "type": "number",
+                "description": "A limit angle mate's or a hinge's upper angle limit, degrees."
+              },
+              "ratio": {
+                "type": "number",
+                "description": "A gear mate's ratio as SOLIDWORKS holds it, numerator over denominator."
+              },
+              "distance_per_turn_mm": {
+                "type": "number",
+                "description": "A rack and pinion's or a screw's travel per turn, mm."
+              },
+              "pinion_diameter_mm": {
+                "type": "number",
+                "description": "A rack and pinion's pinion pitch diameter, mm, when it was given by diameter (distance_per_turn_mm then reads pi times it)."
+              },
+              "reverse": {
+                "type": "boolean",
+                "description": "A gear, rack and pinion or screw mate's reverse: true when the coupled motion runs the other way."
+              },
+              "option": {
+                "type": "string",
+                "enum": [
+                  "centred",
+                  "free",
+                  "distance",
+                  "percent"
+                ],
+                "description": "A width or slot mate's option."
+              },
+              "percent": {
+                "type": "number",
+                "description": "A width or slot mate's position as a percentage of its free travel (option percent)."
+              },
+              "lock_rotation": {
+                "type": "boolean",
+                "description": "A profile-centre mate's rotation lock."
+              },
+              "suppressed": {
+                "type": "boolean",
+                "description": "True when it is suppressed in the active configuration."
+              },
+              "error": {
+                "type": "string",
+                "description": "SOLIDWORKS' error for it (swFeatureError_e), absent when it has none."
+              }
+            },
+            "required": [
+              "name",
+              "solid_works_type",
+              "entities",
+              "flipped",
+              "suppressed"
+            ],
+            "additionalProperties": false,
+            "description": "The mate as mate.list reads it, when one was made."
+          },
+          "raw": {
+            "type": "string",
+            "description": "The definition's raw scalar values (SOLIDWORKS' units), when one was made."
+          },
+          "moved": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The components the solve moved."
+          }
+        },
+        "required": [
+          "recipe",
+          "made",
+          "moved"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Each selection tried, in order."
+    },
+    "drive_note": {
+      "type": "string",
+      "description": "How the drive went, or why it did not; absent when no drive was asked."
+    },
+    "drive": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "One drive step.",
+        "properties": {
+          "target_deg": {
+            "type": "number",
+            "description": "The angle asked of the temporary angle mate, degrees."
+          },
+          "driver_turn_deg": {
+            "type": "number",
+            "description": "How far the driver turned about drive_axis, degrees."
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "How one component moved in a drive step.",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "The component."
+                },
+                "turn_deg": {
+                  "type": "number",
+                  "description": "Its turn about drive_axis, degrees, signed by the right-hand rule."
+                },
+                "moved": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number",
+                      "description": "X component."
+                    },
+                    "y": {
+                      "type": "number",
+                      "description": "Y component."
+                    },
+                    "z": {
+                      "type": "number",
+                      "description": "Z component."
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "z"
+                  ],
+                  "additionalProperties": false,
+                  "description": "How far its origin moved, mm."
+                }
+              },
+              "required": [
+                "name",
+                "turn_deg",
+                "moved"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Every watched component's turn about drive_axis and how far its origin moved."
+          }
+        },
+        "required": [
+          "target_deg",
+          "driver_turn_deg",
+          "components"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Each drive step."
+    }
+  },
+  "required": [
+    "recipes",
+    "drive"
+  ],
+  "additionalProperties": false
+}

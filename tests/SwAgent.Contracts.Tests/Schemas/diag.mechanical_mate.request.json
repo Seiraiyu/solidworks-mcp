@@ -1,0 +1,129 @@
+{
+  "type": "object",
+  "description": "Live testing only (plan 12.B's diagnostic pass): tries every selection the add-in knows for a mechanical mate's AddMate5 call, one at a time, on the entities given. Each mate made is read back (its values and SOLIDWORKS' raw definition values), then deleted with the components put back. Then, when drive_component and drive_axis are given, makes the mate again with the first selection that worked, turns drive_component through a temporary angle mate solved by rebuilding, reports how every component of the groups moved, and undoes it all. Leaves the assembly as it found it. Refused unless diagnostics are on.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The assembly: its title, its full path, or its file name with the extension. The active document when absent."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "symmetric",
+        "width",
+        "profile_center",
+        "gear",
+        "rack_pinion",
+        "screw",
+        "cam",
+        "hinge",
+        "slot"
+      ],
+      "description": "The mechanical kind to make: gear, rack_pinion, screw, cam, hinge or slot."
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "description": "One side of a mate.",
+          "properties": {
+            "entity": {
+              "type": "string",
+              "description": "A face, edge, vertex, plane, axis or point: a reference issued in the assembly (model.find), name@component for a component's own plane, axis or point (front@bracket-1, Axis1@sub-1/pin-1), or front, top, right or origin for the assembly's own. For lock, a component: its reference or name. With component, a reference issued in that component's own part, or a name there."
+            },
+            "component": {
+              "type": "string",
+              "description": "Only when entity is a reference issued in a component's own part (or a name there): that component, by reference or name (bracket-1, sub-1/pin-1)."
+            }
+          },
+          "required": [
+            "entity"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "description": "The entities in their groups, in the order the kind's operation selects them (gear {a} {b}; rack_pinion {rack} {pinion}; screw {a} {b}; cam {cam faces} {follower}; hinge {concentric pair} {coincident pair} [{angle pair}]; slot {slot face} {other}), each named as mate.add names entities."
+    },
+    "ratio_a": {
+      "type": "number",
+      "description": "A gear's ratio_a (AddMate5's numerator)."
+    },
+    "ratio_b": {
+      "type": "number",
+      "description": "A gear's ratio_b (AddMate5's denominator)."
+    },
+    "pinion_diameter_mm": {
+      "type": "number",
+      "description": "A rack and pinion's pinion pitch diameter, mm."
+    },
+    "distance_per_turn_mm": {
+      "type": "number",
+      "description": "A rack and pinion's or a screw's travel per turn, mm."
+    },
+    "reverse": {
+      "type": "boolean",
+      "description": "Reverse a gear, rack and pinion or screw."
+    },
+    "option": {
+      "type": "string",
+      "enum": [
+        "centred",
+        "free",
+        "distance",
+        "percent"
+      ],
+      "description": "A slot mate's option."
+    },
+    "distance_mm": {
+      "type": "number",
+      "description": "A slot mate's distance (option distance), mm."
+    },
+    "percent": {
+      "type": "number",
+      "description": "A slot mate's percent (option percent)."
+    },
+    "min_deg": {
+      "type": "number",
+      "description": "A hinge's lower angle limit, degrees."
+    },
+    "max_deg": {
+      "type": "number",
+      "description": "A hinge's upper angle limit, degrees."
+    },
+    "drive_component": {
+      "type": "string",
+      "description": "The component to turn after the selections are tried; with drive_axis."
+    },
+    "drive_axis": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "description": "X component."
+        },
+        "y": {
+          "type": "number",
+          "description": "Y component."
+        },
+        "z": {
+          "type": "number",
+          "description": "Z component."
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z"
+      ],
+      "additionalProperties": false,
+      "description": "The direction to turn drive_component about, in the assembly's coordinates."
+    }
+  },
+  "required": [
+    "kind",
+    "groups"
+  ],
+  "additionalProperties": false
+}
