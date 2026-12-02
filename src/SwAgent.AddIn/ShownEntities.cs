@@ -192,7 +192,11 @@ public sealed class ShownEntities
         // behind it are never taken for one another.
         var exact = seen.Select((p, i) => p == null ? new List<(object, EntityInfo Info)>() : forms[i].Where(c => At(c.Info, p, null)).ToList()).ToList();
         var facing = drawing.Transform(view) is Core.ViewTransform t ? Cross(Core.ViewGeometry.Right(t), Core.ViewGeometry.Up(t)) : null;
-        var offset = facing == null ? null : Offset(seen, forms, exact, facing);
+        // The shift SOLIDWORKS gives an activated view's proxies: the view's position on the sheet, in mm, added to the
+        // model's x and y whatever way the view faces (round 4: the front view at (130, 180); #102: a top view at
+        // (120, 200) read its corner (-20, 20, 15) at (100, 220, 15)).
+        var sheetShift = drawing.ReadView(view)?.Position is SheetPoint placed ? new Point3(placed.X, placed.Y, 0) : null;
+        var offset = facing == null ? null : Offset(seen, forms, exact, facing, sheetShift);
         var refs = new List<string?>();
         for (int i = 0; i < shown.Count; i++)
         {
@@ -215,8 +219,11 @@ public sealed class ShownEntities
     /// <summary>
     /// The offset the view's proxies share with the part, beyond none: the most common difference between a proxy's
     /// position and that of a part entity of its form, when more proxies agree on it than on any other; null otherwise.
+    /// A difference counts when it lies in the view's plane (so an edge is never taken for the one behind it along the
+    /// view's facing), or when it is exactly <paramref name="sheetShift"/>, the view's sheet position in the model's x and
+    /// y, which is the shift SOLIDWORKS gives an activated view's proxies whatever way the view faces (#102).
     /// </summary>
-    static Point3? Offset(IReadOnlyList<EntityInfo?> seen, IReadOnlyList<List<(object, EntityInfo Info)>> forms, IReadOnlyList<List<(object, EntityInfo Info)>> exact, Vector3 facing)
+    static Point3? Offset(IReadOnlyList<EntityInfo?> seen, IReadOnlyList<List<(object, EntityInfo Info)>> forms, IReadOnlyList<List<(object, EntityInfo Info)>> exact, Vector3 facing, Point3? sheetShift)
     {
         var votes = new List<(Point3 D, int Count)>();
         for (int i = 0; i < seen.Count; i++)
@@ -228,7 +235,7 @@ public sealed class ShownEntities
             {
                 if (c.Origin == null) continue;
                 var d = new Point3(p.X - c.Origin.X, p.Y - c.Origin.Y, p.Z - c.Origin.Z);
-                if (Zero(d) || !InPlane(d, facing) || mine.Any(m => Same(m, d))) continue;
+                if (Zero(d) || !(InPlane(d, facing) || (sheetShift != null && Same(d, sheetShift))) || mine.Any(m => Same(m, d))) continue;
                 mine.Add(d);
             }
             foreach (var d in mine)

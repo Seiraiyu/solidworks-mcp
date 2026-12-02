@@ -367,6 +367,51 @@ public class ViewEntitiesTests : DrawingTestBase
     }
 
     [Fact]
+    public void A_top_views_proxies_shifted_by_its_position_in_the_models_x_and_y_are_named_and_shown()
+    {
+        // #102 (v0.6.0 e2e agent journey, 2027 SP0): a projected top view at (120, 200) gave its proxies shifted by
+        // (120, 200, 0) in the model's x and y, as round 4's front view was, the corner (-20, 20, 15) reading
+        // (100, 220, 15). For a top view that shift is not in the view's plane (it faces y), so no offset was taken and
+        // nothing got a reference; table.hole then refused the corner as not shown.
+        var at = new SheetPoint(120, 200);
+        var top = Drw.AddView("Sheet1", Block, "top", at);
+        var shift = new Point3(at.X, at.Y, 0);
+        var shown = new List<FakeEntity>();
+        // The block's top face (y = 40) is what a top view shows; its bottom face's edges (y = 0) have the same forms,
+        // 40 mm behind them along the view's facing, and must never be taken for them.
+        // (The fixture's own top edge at (30, 40, 20), which has no persistent id, is left as it is.)
+        foreach (var y in new[] { 40.0, 0.0 })
+        {
+            foreach (var z in new[] { 0.0 })
+            {
+                var e = Block.Add(ReferenceKind.Edge, new EntityInfo { Geometry = GeometryType.Line, Origin = new Point3(30, y, z), Axis = new Vector3(1, 0, 0), LengthMm = 60 });
+                if (y == 40) shown.Add(e);
+            }
+            foreach (var x in new[] { 0.0, 60.0 })
+            {
+                var e = Block.Add(ReferenceKind.Edge, new EntityInfo { Geometry = GeometryType.Line, Origin = new Point3(x, y, 10), Axis = new Vector3(0, 0, 1), LengthMm = 20 });
+                if (y == 40) shown.Add(e);
+            }
+        }
+        var corner = Block.Add(ReferenceKind.Vertex, new EntityInfo { Geometry = GeometryType.Point, Origin = new Point3(0, 40, 20) });
+        Block.Add(ReferenceKind.Vertex, new EntityInfo { Geometry = GeometryType.Point, Origin = new Point3(0, 0, 20) });
+        foreach (var e in shown) Drw.ShowAsProxy(top, e, shiftedBy: shift);
+        var shownCorner = Drw.ShowAsProxy(top, corner, shiftedBy: shift);
+        var result = Entities(new ViewEntitiesRequest { View = top.Facts.Name });
+        Assert.All(result.Entities, e => Assert.True(e.Reference != null, $"no reference for the {e.Kind} {e.Entity?.Geometry} at {e.Entity?.Origin?.X},{e.Entity?.Origin?.Y},{e.Entity?.Origin?.Z}"));
+        var named = result.Entities.Select(e => Services.References.Resolve(Block, e.Reference!, "entity").Entity).ToList();
+        Assert.Equal(4, named.Count);
+        Assert.All(shown.Cast<object>().Append(corner), e => Assert.Contains(e, named));
+        var onCorner = Assert.Single(result.Entities, e => e.Kind == ReferenceKind.Vertex);
+        var drawn = ViewGeometry.Draw(Drw.Transform(top.Facts.Name)!, Block.Describe(corner), true);
+        Assert.Equal(drawn.Start!.X, onCorner.Start!.X, 9);
+        Assert.Equal(drawn.Start.Y, onCorner.Start.Y, 9);
+        var resolved = ViewEntities.ResolveShown(Services.References, Doc, Drw, new ViewEntity { View = top.Facts.Name, Reference = onCorner.Reference }, "/origin", ReferenceKind.Vertex);
+        Assert.Same(shownCorner, resolved.Entity);
+        Assert.Same(corner, resolved.Own);
+    }
+
+    [Fact]
     public void View_proxies_in_the_parts_frame_are_named_by_the_front_edges_not_the_identical_back_edges()
     {
         // The 5.C live run (round 5): the front and back edges differ only by z = 20, and an offset of (0, 0, 20) won a

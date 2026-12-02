@@ -269,6 +269,9 @@ the new add-in.
 - `sw_view_auxiliary` ends the Auxiliary View command SOLIDWORKS can leave open on every path, also when SOLIDWORKS
   makes no view, so a failed call no longer leaves later calls refused as the user's; a command that stays open is
   named in the error (`command_open`) (#100).
+- `sw_view_entities` names the edges and vertices of a projected top (or any non-front) view that SOLIDWORKS has
+  activated, so `sw_table_hole`, dimensions and notes accept them; SOLIDWORKS shifts an activated view's entities by
+  the view's place on the sheet, which was matched only for views facing the front (#102).
 
 ## 0.5.0 (2026-11-28)
 
