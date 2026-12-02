@@ -108,4 +108,69 @@ public class BodyOperationTests : FeatureTestBase
         Revolve(new FeatureRevolveRequest { Sketch = tube.Sketch.Name, Axis = tube.Ids.Single(i => i.Id == "axis").References[0], Bodies = new List<string> { "B" } });
         Assert.Equal(new List<string> { "B" }, _part.Scopes.Single().Bodies);
     }
+
+    BodyChangeResult Combine(BodyBoolean op, string? main, params string[] bodies) =>
+        Run(new BodyCombineOperation(Services), new BodyCombineRequest { Operation = op, Main = main, Bodies = bodies.ToList() });
+
+    [Fact]
+    public void Adding_two_bodies_gives_the_modellers_volume()
+    {
+        _part.Booleans = new BooleanOutcome(12000, 1);
+        var r = Combine(BodyBoolean.Add, null, "A", "B");
+        Assert.Equal("combine add A,B", _part.BodyCalls.Single());
+        Assert.Equal(12000, Assert.Single(r.Bodies).VolumeMm3);
+        Assert.Equal("Combine1", r.Feature.Name);
+        Assert.Equal((2, 1), (r.Change.BodiesBefore, r.Change.BodiesAfter));
+        Assert.Contains(r.Checks, c => c.Contains("the modeller's"));
+    }
+
+    [Fact]
+    public void Subtracting_takes_the_bodies_from_main()
+    {
+        _part.Booleans = new BooleanOutcome(4000, 1);
+        var r = Combine(BodyBoolean.Subtract, "A", "B");
+        Assert.Equal("combine subtract A,B", _part.BodyCalls.Single());
+        Assert.Equal(4000, Assert.Single(r.Bodies).VolumeMm3);
+    }
+
+    [Fact]
+    public void A_combine_that_differs_from_the_modeller_is_rolled_back()
+    {
+        _part.Booleans = new BooleanOutcome(4000, 1);
+        _part.CombineMakes = new BooleanOutcome(4100, 1);
+        var e = Fails(() => Combine(BodyBoolean.Common, null, "A", "B"));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Equal(new[] { "A", "B" }, _part.ListBodies().Select(b => b.Name));
+    }
+
+    [Fact]
+    public void Without_the_modeller_the_bounds_still_hold()
+    {
+        _part.Booleans = null;
+        _part.CombineMakes = new BooleanOutcome(17000, 1);
+        var e = Fails(() => Combine(BodyBoolean.Add, null, "A", "B"));
+        Assert.Contains("more than the bodies' sum", e.Message);
+        _part.CombineMakes = new BooleanOutcome(12000, 1);
+        Assert.Contains(Combine(BodyBoolean.Add, null, "A", "B").Checks, c => c.Contains("bounds only"));
+    }
+
+    [Theory]
+    [InlineData(BodyBoolean.Add, "A", "B", "main")]
+    [InlineData(BodyBoolean.Subtract, null, "B", "main")]
+    [InlineData(BodyBoolean.Subtract, "A", "A", "/bodies/0")]
+    [InlineData(BodyBoolean.Common, null, "A", "bodies")]
+    public void Combines_that_cannot_be_made_are_refused_before_anything_changes(BodyBoolean op, string? main, string body, string field)
+    {
+        var e = Fails(() => Combine(op, main, body));
+        Assert.Equal((ErrorCode.InvalidArgument, field), (e.Code, (string)e.Error.Details!["field"]!));
+        Assert.Empty(_part.BodyCalls);
+    }
+
+    [Fact]
+    public void A_combine_SOLIDWORKS_does_not_make_fails_with_nothing_changed()
+    {
+        _part.Booleans = new BooleanOutcome(12000, 1);
+        _part.BodyFeatureRefuses = true;
+        Assert.Equal(ErrorCode.OperationFailed, Fails(() => Combine(BodyBoolean.Add, null, "A", "B")).Code);
+    }
 }

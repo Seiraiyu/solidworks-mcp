@@ -123,3 +123,117 @@ public sealed class BodyScope
         result.Checks.Add($"the {Outside.Count} bodies outside the scope ({Names(Outside)}) kept their volumes");
     }
 }
+
+/// <summary>What the body changes share (design 1135, Bodies): resolving the bodies named, and recording the feature made.</summary>
+public static class BodyChanges
+{
+    /// <summary>The bodies named, each once, of <paramref name="kind"/> when given; fields /<paramref name="field"/>/i.</summary>
+    public static List<BodyFacts> Named(ReferenceService references, ISwDocument doc, IReadOnlyList<string>? texts, string field, BodyKind? kind)
+    {
+        if (texts == null || texts.Count == 0) throw FeatureFacts.Invalid(field, $"{field}: name at least one body (body.list lists them)");
+        var list = new List<BodyFacts>();
+        for (int i = 0; i < texts.Count; i++)
+        {
+            string at = $"/{field}/{i}";
+            var b = references.ResolveBody(doc, texts[i], at, kind);
+            if (list.Any(x => ReferenceEquals(x.Body, b.Body) || x.Name == b.Name)) throw FeatureFacts.Invalid(at, $"{at} names {b.Name} again");
+            list.Add(b);
+        }
+        return list;
+    }
+
+    /// <summary>Records the body feature in the transaction (deleting it takes the change back) and describes it.</summary>
+    public static EntityInfo Made(ReferenceService references, ISwDocument doc, object feature, ModelTransaction tx) =>
+        FeatureFacts.Made(references, doc, feature, tx).Feature;
+
+    /// <summary>Every body in <paramref name="before"/> not named in <paramref name="changed"/> is still there by name with its volume (or area) and centre.</summary>
+    public static void Untouched(IReadOnlyList<BodyFacts> before, IReadOnlyList<BodyFacts> now, ICollection<string> changed, BodyChangeResult result, string what)
+    {
+        var kept = before.Where(b => !changed.Contains(b.Name)).ToList();
+        foreach (var b in kept)
+        {
+            var same = now.FirstOrDefault(n => n.Name == b.Name && n.Kind == b.Kind);
+            if (same == null || BodyChecks.Match(new[] { b.Signature }, new[] { same.Signature }).Missing.Count > 0)
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed, $"the {what} changed {b.Name}, which it was not given",
+                    new JsonObject { ["check"] = "untouched", ["body"] = b.Name });
+            }
+        }
+        if (kept.Count > 0) result.Checks.Add($"the bodies not named ({string.Join(", ", kept.Select(b => b.Name))}) are as they were");
+    }
+
+    public static string Mm3(double v) => FormattableString.Invariant($"{v:0.###} mm³");
+}
+
+public sealed class BodyCombineOperation : ModelChangeOperation<BodyCombineRequest, BodyChangeResult>
+{
+    List<BodyFacts> _before = new List<BodyFacts>();
+    List<BodyFacts> _used = new List<BodyFacts>();
+    BooleanOutcome? _expected;
+
+    public BodyCombineOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string? DocumentOf(BodyCombineRequest request) => request.Document;
+
+    protected override BodyChangeResult Change(ISwDocument doc, BodyCombineRequest request, ModelTransaction tx, IOperationContext context)
+    {
+        var references = Services.References;
+        bool subtract = request.Operation == BodyBoolean.Subtract;
+        if (!subtract && request.Main != null) throw FeatureFacts.Invalid("main", "main is the body subtract takes from; add and common treat every body alike, so name them all in bodies");
+        if (subtract && request.Main == null) throw FeatureFacts.Invalid("main", "subtract needs main: the body the others are taken from");
+        var bodies = BodyChanges.Named(references, doc, request.Bodies, "bodies", BodyKind.Solid);
+        if (subtract)
+        {
+            var main = references.ResolveBody(doc, request.Main!, "main", BodyKind.Solid);
+            int again = bodies.FindIndex(b => b.Name == main.Name);
+            if (again >= 0) throw FeatureFacts.Invalid($"/bodies/{again}", $"/bodies/{again} is main, {main.Name}; bodies are what is taken from it");
+            bodies.Insert(0, main);
+        }
+        else if (bodies.Count < 2)
+        {
+            throw FeatureFacts.Invalid("bodies", $"{WireNames.ForEnum(request.Operation)} needs at least two bodies");
+        }
+        _used = bodies;
+        _before = doc.ListBodies().Where(b => b.Kind == BodyKind.Solid).ToList();
+        var tools = bodies.Skip(1).Select(b => b.Body).ToList();
+        _expected = doc.TryBoolean(request.Operation, bodies[0].Body, tools);
+        string what = $"{WireNames.ForEnum(request.Operation)} combine";
+        var feature = doc.Combine(request.Operation, bodies[0].Body, tools)
+            ?? throw FeatureFacts.NotMade(doc, what, $"of {string.Join(", ", bodies.Select(b => b.Name))}", "check that the bodies touch (add) or overlap (subtract, common)");
+        return new BodyChangeResult { Feature = BodyChanges.Made(references, doc, feature, tx) };
+    }
+
+    /// <summary>The bodies not named are untouched; the result's volume is the modeller's and within the boolean's bounds.</summary>
+    protected override void Check(ISwDocument doc, BodyCombineRequest request, BodyChangeResult result)
+    {
+        string what = $"{WireNames.ForEnum(request.Operation)} combine";
+        var now = doc.ListBodies().Where(b => b.Kind == BodyKind.Solid).ToList();
+        var usedNames = new HashSet<string>(_used.Select(b => b.Name), StringComparer.Ordinal);
+        BodyChanges.Untouched(_before, now, usedNames, result, what);
+        var untouched = new HashSet<string>(_before.Where(b => !usedNames.Contains(b.Name)).Select(b => b.Name), StringComparer.Ordinal);
+        var made = now.Where(b => !untouched.Contains(b.Name)).ToList();
+        if (made.Count == 0) throw new SwAgentException(ErrorCode.VerificationFailed, $"the {what} left no body", new JsonObject { ["check"] = "bodies" });
+        double volume = made.Sum(b => b.VolumeMm3);
+        string? outOfBounds = BodyChecks.CombineBounds(request.Operation, _used[0].VolumeMm3, _used.Skip(1).Select(b => b.VolumeMm3).ToList(), volume);
+        if (outOfBounds != null)
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the {what} is not what it should be: {outOfBounds}", new JsonObject { ["check"] = "bounds", ["measured"] = volume });
+        if (_expected != null)
+        {
+            if (!BodyChecks.SameVolume(_expected.VolumeMm3, volume) || made.Count != _expected.Pieces)
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    $"the {what} left {made.Count} bodies of {BodyChanges.Mm3(volume)}; the modeller gives {_expected.Pieces} of {BodyChanges.Mm3(_expected.VolumeMm3)}",
+                    new JsonObject { ["check"] = "volume", ["expected"] = _expected.VolumeMm3, ["measured"] = volume });
+            }
+            result.Checks.Add($"{made.Count} bodies of {BodyChanges.Mm3(volume)}, the modeller's {BodyChanges.Mm3(_expected.VolumeMm3)} for the same boolean on temporary copies");
+        }
+        else
+        {
+            result.Checks.Add($"{BodyChanges.Mm3(volume)} lies within the {WireNames.ForEnum(request.Operation)} bounds (the modeller gave no volume to compare; bounds only)");
+        }
+        result.Bodies = made.Select(b => BodyFactsInfo.Of(Services.References, doc, b)).ToList();
+    }
+}
