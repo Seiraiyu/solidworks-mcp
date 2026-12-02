@@ -82,6 +82,7 @@ public sealed class PlatformSuiteRun : LiveRun
     public PlatformFixture? Fixture { get; set; }
     public PlatformStatusResult? Status { get; set; }
     public DiagPlatformProbeResult? Probe { get; set; }
+    public PlatformExportResult? Export { get; set; }
 }
 
 /// <summary>
@@ -240,8 +241,142 @@ public sealed class PlatformSuite : IClassFixture<PlatformSuiteRun>
                "api.call Extension.SaveTo3DExperience: writes_platform; the platform part closed with discard";
     });
 
-    [SkippableFact, Step(6)]
-    public Task The_suite_leaves_nothing_open() => _run.CaseAsync(6, "every document the suite opened is closed", async () =>
+    [SkippableFact, Step(7)]
+    public Task An_item_is_read() => _run.CaseAsync(7, "platform.item on the fixture part", async () =>
+    {
+        var fixture = _run.Fixture ?? throw _run.Stop("case 1 read no fixture");
+        var item = await Call<PlatformItemRequest, PlatformItemResult>(new PlatformItemRequest { PlmId = fixture.Part });
+        Assert.Equal(fixture.Part, item.PlmId);
+        return $"open {item.Open}; title {(item.Title == null ? "unknown" : "known")}; revision {(item.Revision == null ? "absent" : "read")}; " +
+               $"maturity {item.Maturity ?? "absent"}; bookmarks {item.Bookmarks?.Count.ToString() ?? "absent"}; " +
+               (item.Unavailable == null ? "API readable" : "unavailable: " + Redact.Text(item.Unavailable, Secrets()));
+    });
+
+    [SkippableFact, Step(8)]
+    public Task Bookmarks_are_listed_or_unavailable() => _run.CaseAsync(8, "platform.bookmarks: the recent bookmarks", async () =>
+    {
+        try
+        {
+            var list = await Call<PlatformBookmarksRequest, PlatformBookmarksResult>(new PlatformBookmarksRequest());
+            Assert.True(list.Raw != null || list.Bookmarks.Any(b => b.Title == "swmcp-suites"), "swmcp-suites is not among the recent bookmarks: " + Redact.Shape(list.Raw));
+            return list.Raw == null ? $"{list.Bookmarks.Count} recent bookmark(s), swmcp-suites among them" : "raw text: " + Redact.Shape(list.Raw);
+        }
+        catch (SwAgentException e) when (e.Code == ErrorCode.PlatformUnavailable)
+        {
+            return "unavailable: " + Redact.Text(e.Message, Secrets());
+        }
+    });
+
+    [SkippableFact, Step(9)]
+    public Task The_assembly_exports_with_its_references_inside() => _run.CaseAsync(9, "platform.export of the fixture assembly and part", async () =>
+    {
+        var fixture = _run.Fixture ?? throw _run.Stop("case 1 read no fixture");
+        Skip.If(fixture.Assembly == null, "the fixture names no assembly");
+        await _run.RequireOnlyOwnDocumentsAsync();
+        var before = (await _run.AddinStateAsync()).Documents.Count;
+        string target = Path.Combine(_run.Guard.ScratchDirectory, "export");
+        var export = await Call<PlatformExportRequest, PlatformExportResult>(new PlatformExportRequest { PlmIds = new List<string> { fixture.Assembly!, fixture.Part }, Target = target });
+        _run.Export = export;
+        Assert.True(export.Complete);
+        Assert.All(export.Items, i => Assert.True(i.Outcome == PlatformExportStatus.Exported, $"{i.Title}: {i.Outcome} {Redact.Text(i.Reason, Secrets())}"));
+        Assert.Equal(before, (await _run.AddinStateAsync()).Documents.Count);
+        var asmFiles = export.Files.Where(f => f.Item == fixture.Assembly).ToList();
+        Assert.Contains(asmFiles, f => f.Type == DocumentType.Assembly);
+        return $"{export.Items.Count} item(s) exported; assembly folder: {asmFiles.Count} file(s) " +
+               $"({asmFiles.Count(f => f.Type == DocumentType.Part)} part(s), {asmFiles.Count(f => f.Type == DocumentType.Drawing)} drawing(s)); " +
+               $"{export.Files.Count(f => f.PlmId != null)}/{export.Files.Count} copies carry a PLM id; open documents unchanged";
+    });
+
+    [SkippableFact, Step(10)]
+    public Task The_copy_opens_without_the_platform() => _run.CaseAsync(10, "offline proof: the copied assembly opens with no missing references", async () =>
+    {
+        var export = _run.Export;
+        Skip.If(export == null, "case 9 exported nothing");
+        var folder = export!.Items.First(i => i.Outcome == PlatformExportStatus.Exported && export.Files.Any(f => f.Item == i.Item && f.Type == DocumentType.Assembly)).Folder!;
+        string copy = Path.Combine(_run.Guard.ScratchDirectory, "offline-copy");
+        Directory.CreateDirectory(copy);
+        foreach (var f in Directory.GetFiles(folder)) File.Copy(f, Path.Combine(copy, Path.GetFileName(f)));
+        var report = new List<string>();
+        foreach (var f in Directory.GetFiles(copy).Where(f => f.EndsWith(".SLDASM", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".SLDDRW", StringComparison.OrdinalIgnoreCase)))
+        {
+            _run.Guard.Created(f);
+            var opened = await Call<DocumentOpenRequest, DocumentOpenResult>(new DocumentOpenRequest { Path = f, ReadOnly = true });
+            Assert.Empty(opened.Missing);
+            report.Add($"{Path.GetFileName(f)}: opened, 0 missing, platform identity {(opened.Document.Platform == null ? "none" : "kept")}");
+            await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = f, Discard = true, UsersDocument = true });
+        }
+        Assert.NotEmpty(report);
+        return string.Join("; ", report);
+    });
+
+    [SkippableFact, Step(11)]
+    public Task A_bookmark_exports_or_is_reported_unavailable() => _run.CaseAsync(11, "platform.bookmark_export of swmcp-suites", async () =>
+    {
+        var fixture = _run.Fixture ?? throw _run.Stop("case 1 read no fixture");
+        string target = Path.Combine(_run.Guard.ScratchDirectory, "bookmark-any");
+        try
+        {
+            Skip.If(fixture.Bookmark == null && _run.Status?.Api != null, "the bridge binds but the fixture names no bookmark id yet (Task 15, Step 4)");
+            var any = await Call<PlatformBookmarkExportRequest, PlatformBookmarkExportResult>(new PlatformBookmarkExportRequest { BookmarkId = fixture.Bookmark ?? "0", Target = target });
+            Assert.True(any.Complete, $"code {any.Code}");
+            var released = await Call<PlatformBookmarkExportRequest, PlatformBookmarkExportResult>(new PlatformBookmarkExportRequest
+            {
+                BookmarkId = fixture.Bookmark!, Maturity = PlatformMaturity.ReleasedOnly, Target = Path.Combine(_run.Guard.ScratchDirectory, "bookmark-released"),
+            });
+            Assert.True(released.Files.Count <= any.Files.Count);
+            SwAgentException? stopped = null;
+            PlatformBookmarkExportResult? cut = null;
+            try
+            {
+                cut = await Sw.CallAsync<PlatformBookmarkExportRequest, PlatformBookmarkExportResult>(new PlatformBookmarkExportRequest
+                {
+                    BookmarkId = fixture.Bookmark!, Target = Path.Combine(_run.Guard.ScratchDirectory, "bookmark-cut"),
+                }, TimeSpan.FromSeconds(1));
+            }
+            catch (SwAgentException e)
+            {
+                stopped = e;
+            }
+            return $"any: {any.Files.Count} file(s) in {any.Steps} step(s); released_only: {released.Files.Count} file(s); " +
+                   $"one-second deadline: {(cut != null ? $"complete {cut.Complete}" : "answered " + WireNames.ForEnum(stopped!.Code))}; " +
+                   $"outside references {any.Outside.Count}";
+        }
+        catch (SwAgentException e) when (e.Code == ErrorCode.PlatformUnavailable)
+        {
+            Assert.Contains("platform.export", e.Message);
+            return "unavailable: " + Redact.Text(e.Message, Secrets());
+        }
+    });
+
+    [SkippableFact, Step(12)]
+    public Task A_local_assembly_using_a_dirty_platform_part_is_not_saved_by_the_escape_hatch() => _run.CaseAsync(12, "#54: api.call Save3 on a local assembly using a dirty platform part", async () =>
+    {
+        Skip.If(_run.Probe?.Opened?.Path == null, "the probe opened no platform part");
+        string part = _run.Probe!.Opened!.Path!;
+        var reopened = await Call<DocumentOpenRequest, DocumentOpenResult>(new DocumentOpenRequest { Path = part, ReadOnly = true });
+        Assert.NotNull(reopened.Document.Platform);
+        string asm = _run.Guard.NewScratchPath("local-assembly", ".SLDASM");
+        _run.Guard.Created(asm);
+        try
+        {
+            await Call<DocumentNewRequest, DocumentNewResult>(new DocumentNewRequest { Type = DocumentType.Assembly, Path = asm });
+            await Call<AssemblyInsertRequest, AssemblyInsertResult>(new AssemblyInsertRequest { Document = asm, Path = part });
+            await Call<ApiCallRequest, ApiCallResult>(new ApiCallRequest { Target = "document", Document = part, Member = "SetSaveFlag" });
+            var hatch = await Refused(() => Call<ApiCallRequest, ApiCallResult>(new ApiCallRequest { Target = "document", Document = asm, Member = "Save3", Args = new List<object?> { 1L, 0L, 0L } }));
+            Assert.Equal("writes_platform", hatch.Error.Details!["reason"]);
+            var save = await Refused(() => Call<DocumentSaveRequest, DocumentSaveResult>(new DocumentSaveRequest { Document = asm }));
+            Assert.Equal(ErrorCode.PlatformDocument, save.Code);
+            return "api.call Save3: writes_platform; document.save: platform_document; the platform part is read-only throughout, so nothing could have been uploaded";
+        }
+        finally
+        {
+            await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = asm, Discard = true, UsersDocument = true });
+            await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = part, Discard = true, UsersDocument = true });
+        }
+    });
+
+    [SkippableFact, Step(20)]
+    public Task The_suite_leaves_nothing_open() => _run.CaseAsync(20, "every document the suite opened is closed", async () =>
     {
         var state = await _run.AddinStateAsync();
         var ours = state.Documents.Where(d => d.Visible && d.Path != null &&
