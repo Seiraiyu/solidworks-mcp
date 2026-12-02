@@ -64,6 +64,9 @@ public class MateContractTests
     [InlineData("mate.edit", "mate", false)]
     [InlineData("mate.delete", "mate", false)]
     [InlineData("mate.list", "mate", true)]
+    [InlineData("mate.symmetric", "mate", false)]
+    [InlineData("mate.width", "mate", false)]
+    [InlineData("mate.profile_center", "mate", false)]
     [InlineData("assembly.dof", "assembly", true)]
     public void The_operations_are_catalogued_in_their_families(string method, string family, bool readOnly)
     {
