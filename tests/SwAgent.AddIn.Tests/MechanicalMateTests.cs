@@ -63,3 +63,48 @@ public class MateGearTests : MechanicalMateTestBase
     [Fact]
     public void Ratios_must_be_positive() => Assert.Equal("/ratio_b", Fails(() => Gear(rb: 0)).Error.Details!["field"]);
 }
+
+public class MateRackPinionTests : MechanicalMateTestBase
+{
+    AdvancedMateResult RackPinion(double? diameter = 20, double? perTurn = null, FakeEntity? rack = null) =>
+        Run(new MateRackPinionOperation(Services) { Planes = (_, _, p, c) => PlaneOf(p, c) }, new MateRackPinionRequest
+        {
+            Document = "stand.SLDASM", Rack = Side(Ref(rack ?? RackEdge)), Pinion = Side(Ref(Gear1Side)), PinionDiameterMm = diameter, DistancePerTurnMm = perTurn,
+        });
+
+    [Fact]
+    public void Ten_degrees_of_a_20_mm_pinion_slides_the_rack_pi_x_20_x_10_over_360()
+    {
+        Solve(Gear1, d => Move(Rack, -d * Math.PI * 20 / 360, 0, 0));
+        var r = RackPinion();
+        Assert.Equal(20, r.Mate.PinionDiameterMm);
+        Assert.Equal(Math.PI * 20 * 10 / 360, r.Measured.Single(m => m.Condition == "rack_slide_mm").Measured, 6);
+        Assert.Contains(r.Measured, m => m.Condition == "slide_sense" && m.Measured == 1);
+    }
+
+    [Fact]
+    public void A_rack_off_by_a_tenth_fails_and_is_deleted()
+    {
+        Solve(Gear1, d => Move(Rack, -d * Math.PI * 22 / 360, 0, 0));
+        Assert.Equal("rack_slide_mm", Fails(() => RackPinion()).Error.Details!["check"]);
+        Assert.Empty(Asm.MateItems);
+    }
+
+    [Fact]
+    public void Travel_per_turn_reads_back_as_given()
+    {
+        Solve(Gear1, d => Move(Rack, -d * 50.0 / 360, 0, 0));
+        var r = RackPinion(diameter: null, perTurn: 50);
+        Assert.Equal(50, r.Mate.DistancePerTurnMm);
+    }
+
+    [Fact]
+    public void Exactly_one_value()
+    {
+        Assert.Equal("/pinion_diameter_mm", Fails(() => RackPinion(diameter: 20, perTurn: 50)).Error.Details!["field"]);
+        Assert.Equal("/pinion_diameter_mm", Fails(() => RackPinion(diameter: null)).Error.Details!["field"]);
+    }
+
+    [Fact]
+    public void A_face_is_not_a_rack() => Assert.Equal(ErrorCode.InvalidArgument, Fails(() => RackPinion(rack: BlockFront)).Code);
+}

@@ -65,3 +65,65 @@ public sealed class MateGearOperation : MechanicalMateOperation<MateGearRequest>
         return note;
     }
 }
+
+/// <summary>mate.rack_pinion (design 1142, Mechanical mates): the rack slides the pinion's turn / 360 x its travel per turn.</summary>
+public sealed class MateRackPinionOperation : MechanicalMateOperation<MateRackPinionRequest>
+{
+    public MateRackPinionOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override MateKind Kind => MateKind.RackPinion;
+
+    protected override string? DocumentOf(MateRackPinionRequest request) => request.Document;
+
+    protected override string? NameOf(MateRackPinionRequest request) => request.Name;
+
+    static double PerTurn(MateRackPinionRequest request) => request.PinionDiameterMm is double d ? Math.PI * d : request.DistancePerTurnMm!.Value;
+
+    protected override IReadOnlyList<IReadOnlyList<PlacedSide>> Sides(ISwDocument doc, ISwAssembly asm, MateRackPinionRequest request)
+    {
+        if ((request.PinionDiameterMm == null) == (request.DistancePerTurnMm == null))
+            throw MateRequests.Invalid("/pinion_diameter_mm", "give exactly one of pinion_diameter_mm and distance_per_turn_mm");
+        if (request.PinionDiameterMm is double d) MechanicalRequests.Positive("/pinion_diameter_mm", d);
+        if (request.DistancePerTurnMm is double p) MechanicalRequests.Positive("/distance_per_turn_mm", p);
+        var rack = Place(doc, asm, request.Rack, "/rack");
+        var pinion = Place(doc, asm, request.Pinion, "/pinion");
+        RefuseFixed(asm, rack, "a rack coupled to a pinion must be free to slide");
+        RefuseFixed(asm, pinion, "a pinion must be free to turn; mate it concentric to a fixed shaft instead");
+        return new[] { (IReadOnlyList<PlacedSide>)new[] { rack }, new[] { pinion } };
+    }
+
+    protected override string? Refusal(MateRackPinionRequest request, IReadOnlyList<IReadOnlyList<EntityInfo>> groups) =>
+        MechanicalMateGeometry.RackPinionRefusal(groups[0][0], groups[1][0]);
+
+    protected override AdvancedMateSpec Spec(MateRackPinionRequest request) =>
+        new AdvancedMateSpec { PinionDiameterMm = request.PinionDiameterMm, DistancePerTurnMm = request.DistancePerTurnMm, Reverse = request.Reverse == true };
+
+    protected override IEnumerable<MateMeasurement> Measure(MateRackPinionRequest request, IReadOnlyList<IReadOnlyList<EntityInfo>> groups) => Array.Empty<MateMeasurement>();
+
+    protected override void CheckValues(MateRackPinionRequest request, MateFacts facts)
+    {
+        if (request.PinionDiameterMm is double d) MechanicalRequests.Value(facts, "pinion_diameter_mm", d, facts.PinionDiameterMm, MateGeometry.DistanceToleranceMm);
+        else MechanicalRequests.Value(facts, "distance_per_turn_mm", request.DistancePerTurnMm!.Value, facts.DistancePerTurnMm, MateGeometry.DistanceToleranceMm);
+        MechanicalRequests.Flag(facts, "reverse", request.Reverse == true, facts.Reverse);
+    }
+
+    protected override string? Drive(ISwDocument doc, ISwAssembly asm, MateRackPinionRequest request, IReadOnlyList<IReadOnlyList<PlacedSide>> sides, List<MateMeasurement> measured)
+    {
+        PlacedSide rack = sides[0][0], pinion = sides[1][0];
+        var along = Now(doc, rack).Info.Axis!;
+        string? rackComponent = rack.Side.Info.Component;
+        double per = PerTurn(request);
+        var ratios = new List<double>();
+        string note = Driven(doc, asm, pinion, Now(doc, pinion).Info.Axis!, new[] { rackComponent }, (step, i) =>
+        {
+            double slid = step.SlideMm(rackComponent, along);
+            ratios.Add(slid / step.DriverTurnDeg);
+            return new[] { MateDrive.Slide(Step("rack_slide_mm", i), step.DriverTurnDeg * per / 360, slid) };
+        }, measured);
+        if (ratios.Count == 2) measured.Add(MateDrive.Sense("slide_sense", ratios[0], ratios[1]));
+        return note;
+    }
+}
