@@ -53,6 +53,11 @@ public abstract class AdvancedMateOperation<TRequest> : AssemblyChangeOperation<
 
     protected abstract IEnumerable<MateMeasurement> Measure(TRequest request, IReadOnlyList<IReadOnlyList<EntityInfo>> groups);
 
+    /// <summary>The kind's values that read back from SOLIDWORKS rather than being measured (a profile-centre mate's lock).</summary>
+    protected virtual void CheckValues(TRequest request, MateFacts facts)
+    {
+    }
+
     protected PlacedSide Place(ISwDocument doc, ISwAssembly asm, MateEntity side, string pointer) =>
         new PlacedSide(MateEntities.ResolveAt(Services.References, doc, asm, side, pointer), pointer);
 
@@ -101,6 +106,7 @@ public abstract class AdvancedMateOperation<TRequest> : AssemblyChangeOperation<
             throw new SwAgentException(ErrorCode.VerificationFailed, $"{facts.Name} has the mate error {facts.Error}", new JsonObject { ["check"] = "mate_error", ["measured"] = facts.Error });
         if (facts.Kind != Kind)
             throw new SwAgentException(ErrorCode.VerificationFailed, $"{facts.Name} is a {facts.SolidWorksType} mate, not {WireNames.ForEnum(Kind)}", new JsonObject { ["check"] = "kind", ["measured"] = facts.SolidWorksType });
+        CheckValues(request, facts);
         var now = _groups!.Select(g => (IReadOnlyList<EntityInfo>)g.Select(s => MateChecks.Again(Services.References, doc, s.Side, s.Field + "/entity").Info).ToList()).ToList();
         result.Measured = Measure(request, now).ToList();
         MateChecks.Require(result.Measured, facts.Name);

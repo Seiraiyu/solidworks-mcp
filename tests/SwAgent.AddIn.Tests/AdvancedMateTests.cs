@@ -156,3 +156,44 @@ public class MateWidthTests : MateTestBase
         Assert.Equal("/tab/0", Fails(() => Width()).Error.Details!["field"]);
     }
 }
+
+public class MateProfileCenterTests : MateTestBase
+{
+    AdvancedMateResult Centre(double? offset = null, bool? lockRotation = null) =>
+        Run(new MateProfileCenterOperation(Services), new MateProfileCenterRequest
+        {
+            Document = "stand.SLDASM", Entities = { Side(Ref(PlateTop)), Side(Ref(BlockBottom)) }, OffsetMm = offset, LockRotation = lockRotation,
+        });
+
+    [Fact]
+    public void The_block_comes_down_centred_on_the_plate_top()
+    {
+        // plate-1's top centre (20, 10, 10); block-1's bottom centre (20, 50, 0): the solve brings it to (20, 10, 10).
+        Asm.OnMate = (_, _) => Move(Block, 0, -40, 10);
+        var r = Centre();
+        Assert.Equal(MateKind.ProfileCenter, r.Mate.Kind);
+        Assert.Null(MateGeometry.Failing(r.Measured));
+    }
+
+    [Fact]
+    public void An_offset_reads_along_the_normal()
+    {
+        Asm.OnMate = (_, _) => Move(Block, 0, -40, 13);
+        var r = Centre(offset: 3, lockRotation: true);
+        Assert.Equal(3, r.Measured.Single(m => m.Condition == "profile_offset_mm").Measured, 9);
+        Assert.True(r.Mate.LockRotation);
+    }
+
+    [Fact]
+    public void A_block_left_off_centre_fails_and_is_put_back()
+    {
+        Asm.OnMate = (_, _) => Move(Block, 1, -40, 10);
+        var e = Fails(() => Centre());
+        Assert.Equal("centre_offset_mm", e.Error.Details!["check"]);
+        Assert.Equal(40, Block.Info.Transform.Origin.Y, 9);
+    }
+
+    [Fact]
+    public void A_negative_offset_is_refused() =>
+        Assert.Equal("/offset_mm", Fails(() => Centre(offset: -1)).Error.Details!["field"]);
+}
