@@ -649,3 +649,84 @@ public sealed class SurfaceKnitOperation : SurfaceOperation<SurfaceKnitRequest>
         result.Checks.Add(FormattableString.Invariant($"the part's solid volume grew by exactly its volume: {VolumeBefore:0.###} -> {after:0.###} mm³"));
     }
 }
+
+/// <summary>
+/// surface.trim (design 1135, Surfaces; plan 11.E): a standard trim keeping the pieces at points on them. SOLIDWORKS
+/// names the trimmed bodies itself, so the trim is checked by the surfaces' total area falling and each keep point
+/// lying on a surface left.
+/// </summary>
+public sealed class SurfaceTrimOperation : SurfaceOperation<SurfaceTrimRequest>
+{
+    List<Point3> _keep = new List<Point3>();
+    double _areaBefore;
+
+    public SurfaceTrimOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "trim";
+
+    protected override string Type => SurfaceFacts.TrimType;
+
+    protected override string? DocumentOf(SurfaceTrimRequest request) => request.Document;
+
+    protected override SurfaceOutcome Outcome(SurfaceTrimRequest request) => SurfaceOutcome.Changed;
+
+    protected override object Make(ISwDocument doc, SurfaceTrimRequest request)
+    {
+        var references = Services.References;
+        var bodies = BodyChanges.Named(references, doc, request.Bodies, "bodies", BodyKind.Surface);
+        var tool = Tool(references, doc, request.Tool);
+        if (bodies.Any(b => ReferenceEquals(b.Body, tool)))
+            throw FeatureFacts.Invalid("tool", "tool: the tool is one of the bodies being trimmed; a standard trim cuts them with something else");
+        if (request.Keep.Count == 0) throw FeatureFacts.Invalid("keep", "keep names no point; give a point on each piece to keep");
+        for (int i = 0; i < request.Keep.Count; i++)
+        {
+            double off = Nearest(doc, bodies, request.Keep[i]);
+            if (off > SurfaceFacts.EdgeToleranceMm)
+                throw FeatureFacts.Invalid($"/keep/{i}", FormattableString.Invariant($"/keep/{i}, {request.Keep[i]}, is {off:0.######} mm off the bodies being trimmed; give a point on the piece to keep"));
+        }
+        _keep = request.Keep.ToList();
+        _areaBefore = doc.SurfaceSummary().AreaMm2;
+        return doc.SurfaceTrim(bodies.Select(b => b.Body).ToList(), tool, _keep)
+            ?? throw FeatureFacts.NotMade(doc, What, $"of {string.Join(", ", bodies.Select(b => b.Name))}", "check that the tool cuts each body and that each keep point is on a piece it cuts off");
+    }
+
+    /// <summary>The tool: a surface body by name or reference, else a plane, sketch or face.</summary>
+    static object Tool(ReferenceService references, ISwDocument doc, string text)
+    {
+        if (doc.ListBodies().Any(b => b.Kind == BodyKind.Surface && b.Name == text)) return references.ResolveBody(doc, text, "tool", BodyKind.Surface).Body;
+        var (entity, kind) = references.Resolve(doc, text, "tool", ReferenceKind.Plane, ReferenceKind.Sketch, ReferenceKind.Face, ReferenceKind.Body);
+        return kind == ReferenceKind.Body ? references.ResolveBody(doc, text, "tool", BodyKind.Surface).Body : entity;
+    }
+
+    /// <summary>How far <paramref name="p"/> is from the nearest face of <paramref name="bodies"/>, mm.</summary>
+    static double Nearest(ISwDocument doc, IEnumerable<BodyFacts> bodies, Point3 p) =>
+        bodies.SelectMany(b => doc.TopologyOf(b.Body, TopologyKind.Face)).Select(f => doc.DistanceMm(f, p)).DefaultIfEmpty(double.PositiveInfinity).Min();
+
+    /// <summary>Less surface than before, and every keep point on a surface left.</summary>
+    protected override void Measure(ISwDocument doc, SurfaceTrimRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made)
+    {
+        double after = doc.SurfaceSummary().AreaMm2;
+        if (!(after < _areaBefore))
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                FormattableString.Invariant($"the trim {result.Feature.Name} left {after:0.######} mm² of surface where there were {_areaBefore:0.######} mm²: it cut nothing off"),
+                new JsonObject { ["check"] = "trimmed", ["before"] = _areaBefore, ["measured"] = after });
+        }
+        result.Checks.Add(FormattableString.Invariant($"it cut the surfaces' area from {_areaBefore:0.######} to {after:0.######} mm²"));
+        var surfaces = doc.ListBodies().Where(b => b.Kind == BodyKind.Surface).ToList();
+        for (int i = 0; i < _keep.Count; i++)
+        {
+            double off = Nearest(doc, surfaces, _keep[i]);
+            if (off > SurfaceFacts.EdgeToleranceMm)
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    FormattableString.Invariant($"keep point {i}, {_keep[i]}, is {off:0.######} mm off every surface left: the trim kept another piece"),
+                    new JsonObject { ["check"] = "kept", ["point"] = i, ["measured"] = off });
+            }
+        }
+        result.Checks.Add($"each of the {_keep.Count} keep points lies on a surface it kept, to 1e-6 mm");
+    }
+}
