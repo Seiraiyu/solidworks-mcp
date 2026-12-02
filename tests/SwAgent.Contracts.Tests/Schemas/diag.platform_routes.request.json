@@ -7,8 +7,5 @@
       "description": "Also construct TaskPaneInfra.EnoSwInterfaceImpl, as Dassault's Batch Save to 3DEXPERIENCE add-in does. False by default."
     }
   },
-  "required": [
-    "construct"
-  ],
   "additionalProperties": false
 }

@@ -31,7 +31,7 @@ public sealed class DiagPlatformRoutesOperation : Operation<DiagPlatformRoutesRe
         Step("state", () => WireNames.ForEnum(_services.SolidWorks.ReadPlatformState()));
         Step("api_assembly_before", () => Loaded(PlatformMembers.AssemblyName));
         Step("add_in_folder_assemblies_before", () => FromFolder(folder));
-        foreach (var route in _services.PlatformRoutes(request.Construct))
+        foreach (var route in _services.PlatformRoutes(request.Construct == true))
         {
             object? entry = null;
             Step("route " + route.Name, () => (entry = route.Get()) == null ? null : PlatformApi.Describe(entry));

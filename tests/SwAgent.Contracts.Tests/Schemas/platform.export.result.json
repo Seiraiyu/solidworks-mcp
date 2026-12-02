@@ -1,0 +1,107 @@
+{
+  "type": "object",
+  "description": "What an export wrote and what happened to each item.",
+  "properties": {
+    "target": {
+      "type": "string",
+      "description": "The folder written to."
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "One item of an export.",
+        "properties": {
+          "item": {
+            "type": "string",
+            "description": "The item as asked: a PLM id or a document."
+          },
+          "plm_id": {
+            "type": "string",
+            "description": "Its PLM id."
+          },
+          "title": {
+            "type": "string",
+            "description": "Its title."
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "exported",
+              "skipped",
+              "failed",
+              "not_started"
+            ],
+            "description": "exported, skipped, failed or not_started."
+          },
+          "folder": {
+            "type": "string",
+            "description": "The subfolder of target it was written to."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it was skipped, failed or not started."
+          }
+        },
+        "required": [
+          "item",
+          "outcome"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Each item's outcome, in the order asked."
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "One file an export wrote.",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Its full path."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "part",
+              "assembly",
+              "drawing"
+            ],
+            "description": "part, assembly or drawing; absent for other files."
+          },
+          "plm_id": {
+            "type": "string",
+            "description": "The PLM id SOLIDWORKS reads from the file; absent for none."
+          },
+          "item": {
+            "type": "string",
+            "description": "The item it was exported for."
+          },
+          "bytes": {
+            "type": "integer",
+            "description": "Its size in bytes."
+          }
+        },
+        "required": [
+          "path",
+          "item",
+          "bytes"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Every file written."
+    },
+    "complete": {
+      "type": "boolean",
+      "description": "True when every item was tried; false when the deadline left some not_started."
+    }
+  },
+  "required": [
+    "target",
+    "items",
+    "files",
+    "complete"
+  ],
+  "additionalProperties": false
+}

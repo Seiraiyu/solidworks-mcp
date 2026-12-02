@@ -1,0 +1,104 @@
+{
+  "type": "object",
+  "description": "One 3DEXPERIENCE item.",
+  "properties": {
+    "plm_id": {
+      "type": "string",
+      "description": "Its PLM id."
+    },
+    "open": {
+      "type": "boolean",
+      "description": "True when it is open in SOLIDWORKS now."
+    },
+    "title": {
+      "type": "string",
+      "description": "Its title; absent when it is not open and the add-in's API cannot say."
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "part",
+        "assembly",
+        "drawing"
+      ],
+      "description": "part, assembly or drawing; absent when unknown."
+    },
+    "path": {
+      "type": "string",
+      "description": "Its local file (SOLIDWORKS' platform folder); absent when unknown."
+    },
+    "dirty": {
+      "type": "boolean",
+      "description": "True when it is open with unsaved changes; absent when it is not open."
+    },
+    "model_type": {
+      "type": "string",
+      "enum": [
+        "standard",
+        "part_supply",
+        "three_d_experience",
+        "xcad",
+        "unknown"
+      ],
+      "description": "What SOLIDWORKS says it is, when open."
+    },
+    "revision": {
+      "type": "string",
+      "description": "Its revision, as the add-in gives it."
+    },
+    "maturity": {
+      "type": "string",
+      "description": "Its maturity state, as the add-in gives it (for example IN_WORK, RELEASED)."
+    },
+    "revisions": {
+      "type": "string",
+      "description": "All its revisions, as the add-in gives them (its text, unparsed)."
+    },
+    "bookmarks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A 3DEXPERIENCE bookmark.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its id, as platform.bookmark_export takes it."
+          },
+          "title": {
+            "type": "string",
+            "description": "Its title."
+          },
+          "parent": {
+            "type": "string",
+            "description": "Its parent bookmark, as the add-in gives it."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The bookmarks it is in, with their parents."
+    },
+    "drawings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The PLM ids of its drawings."
+    },
+    "session_status": {
+      "type": "string",
+      "description": "The add-in's state for its local file, for example knownByServer_unmodifiedSinceDownload."
+    },
+    "unavailable": {
+      "type": "string",
+      "description": "Why revision, maturity, revisions, bookmarks or drawings are absent; absent when all could be read."
+    }
+  },
+  "required": [
+    "plm_id",
+    "open"
+  ],
+  "additionalProperties": false
+}

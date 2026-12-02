@@ -148,7 +148,7 @@ public sealed class PlatformProbeStep
 public sealed class DiagPlatformRoutesRequest
 {
     [Description("Also construct TaskPaneInfra.EnoSwInterfaceImpl, as Dassault's Batch Save to 3DEXPERIENCE add-in does. False by default.")]
-    public bool Construct { get; set; }
+    public bool? Construct { get; set; }
 }
 
 [Description("What each route gave.")]
@@ -160,4 +160,185 @@ public sealed class DiagPlatformRoutesResult
 
     [Description("The first route over which every capability could be called; absent when none.")]
     public string? Bound { get; set; }
+}
+
+[Operation("platform.item", typeof(PlatformItemResult), ReadOnly = true)]
+[Description("What swmcp can read about one 3DEXPERIENCE item, by its PLM id or an open platform document: its title, type and local file when it is open (or in the work folder), and its revision, maturity, revisions, bookmarks and drawings when the PLM Services add-in's API can be used (platform.status says whether it can). Reads only.")]
+public sealed class PlatformItemRequest
+{
+    [Description("The item's PLM id: 32 hexadecimal characters. Give this or document.")]
+    public string? PlmId { get; set; }
+
+    [Description("An open document that lives on the platform, by path or title. Give this or plm_id.")]
+    public string? Document { get; set; }
+}
+
+[Description("One 3DEXPERIENCE item.")]
+public sealed class PlatformItemResult
+{
+    [Required]
+    [Description("Its PLM id.")]
+    public string PlmId { get; set; } = "";
+
+    [Description("True when it is open in SOLIDWORKS now.")]
+    public bool Open { get; set; }
+
+    [Description("Its title; absent when it is not open and the add-in's API cannot say.")]
+    public string? Title { get; set; }
+
+    [Description("part, assembly or drawing; absent when unknown.")]
+    public DocumentType? Type { get; set; }
+
+    [Description("Its local file (SOLIDWORKS' platform folder); absent when unknown.")]
+    public string? Path { get; set; }
+
+    [Description("True when it is open with unsaved changes; absent when it is not open.")]
+    public bool? Dirty { get; set; }
+
+    [Description("What SOLIDWORKS says it is, when open.")]
+    public PlatformModelType? ModelType { get; set; }
+
+    [Description("Its revision, as the add-in gives it.")]
+    public string? Revision { get; set; }
+
+    [Description("Its maturity state, as the add-in gives it (for example IN_WORK, RELEASED).")]
+    public string? Maturity { get; set; }
+
+    [Description("All its revisions, as the add-in gives them (its text, unparsed).")]
+    public string? Revisions { get; set; }
+
+    [Description("The bookmarks it is in, with their parents.")]
+    public List<PlatformBookmark>? Bookmarks { get; set; }
+
+    [Description("The PLM ids of its drawings.")]
+    public List<string>? Drawings { get; set; }
+
+    [Description("The add-in's state for its local file, for example knownByServer_unmodifiedSinceDownload.")]
+    public string? SessionStatus { get; set; }
+
+    [Description("Why revision, maturity, revisions, bookmarks or drawings are absent; absent when all could be read.")]
+    public string? Unavailable { get; set; }
+}
+
+[Description("A 3DEXPERIENCE bookmark.")]
+public sealed class PlatformBookmark
+{
+    [Required]
+    [Description("Its id, as platform.bookmark_export takes it.")]
+    public string Id { get; set; } = "";
+
+    [Description("Its title.")]
+    public string? Title { get; set; }
+
+    [Description("Its parent bookmark, as the add-in gives it.")]
+    public string? Parent { get; set; }
+}
+
+[Operation("platform.bookmarks", typeof(PlatformBookmarksResult), ReadOnly = true)]
+[Description("The user's recent 3DEXPERIENCE bookmarks, or the bookmarks one item is in (plm_id). Needs the PLM Services add-in's API: platform_unavailable says why when it cannot be used. There is no full bookmark tree or search. Reads only.")]
+public sealed class PlatformBookmarksRequest
+{
+    [Description("An item's PLM id, for the bookmarks it is in; absent for the recent bookmarks.")]
+    public string? PlmId { get; set; }
+}
+
+[Description("Bookmarks.")]
+public sealed class PlatformBookmarksResult
+{
+    [Required]
+    [Description("The bookmarks, when the add-in's text could be read as a list.")]
+    public List<PlatformBookmark> Bookmarks { get; set; } = new List<PlatformBookmark>();
+
+    [Description("The add-in's text, when it could not be read as a list of bookmarks.")]
+    public string? Raw { get; set; }
+}
+
+[Operation("platform.export", typeof(PlatformExportResult))]
+[Description("Exports 3DEXPERIENCE items to a local folder as native SOLIDWORKS files, each with every document it uses: the backup of platform data. Each item is opened read-only by its PLM id (unless it is open already), copied with SOLIDWORKS' Pack and Go into its own subfolder of target, and closed again, so the open documents are the same afterwards. An item open with unsaved changes is skipped. Nothing is written to the platform. target must not exist or be empty. Items left when the deadline nears are not_started: export them in another call.")]
+public sealed class PlatformExportRequest
+{
+    [Description("PLM ids of the items to export: 32 hexadecimal characters each.")]
+    public List<string> PlmIds { get; set; } = new List<string>();
+
+    [Description("Open platform documents to export, by path or title.")]
+    public List<string> Documents { get; set; } = new List<string>();
+
+    [Required]
+    [Description("A full path to a folder that does not exist or is empty.")]
+    public string Target { get; set; } = "";
+
+    [Description("Also copy drawings found beside the models. True by default.")]
+    public bool? IncludeDrawings { get; set; }
+}
+
+[Description("What an export wrote and what happened to each item.")]
+public sealed class PlatformExportResult
+{
+    [Required]
+    [Description("The folder written to.")]
+    public string Target { get; set; } = "";
+
+    [Required]
+    [Description("Each item's outcome, in the order asked.")]
+    public List<PlatformItemOutcome> Items { get; set; } = new List<PlatformItemOutcome>();
+
+    [Required]
+    [Description("Every file written.")]
+    public List<PlatformExportFile> Files { get; set; } = new List<PlatformExportFile>();
+
+    [Description("True when every item was tried; false when the deadline left some not_started.")]
+    public bool Complete { get; set; }
+}
+
+/// <summary>What happened to one item of an export.</summary>
+public enum PlatformExportStatus
+{
+    Exported,
+    Skipped,
+    Failed,
+    NotStarted,
+}
+
+[Description("One item of an export.")]
+public sealed class PlatformItemOutcome
+{
+    [Required]
+    [Description("The item as asked: a PLM id or a document.")]
+    public string Item { get; set; } = "";
+
+    [Description("Its PLM id.")]
+    public string? PlmId { get; set; }
+
+    [Description("Its title.")]
+    public string? Title { get; set; }
+
+    [Description("exported, skipped, failed or not_started.")]
+    public PlatformExportStatus Outcome { get; set; }
+
+    [Description("The subfolder of target it was written to.")]
+    public string? Folder { get; set; }
+
+    [Description("Why it was skipped, failed or not started.")]
+    public string? Reason { get; set; }
+}
+
+[Description("One file an export wrote.")]
+public sealed class PlatformExportFile
+{
+    [Required]
+    [Description("Its full path.")]
+    public string Path { get; set; } = "";
+
+    [Description("part, assembly or drawing; absent for other files.")]
+    public DocumentType? Type { get; set; }
+
+    [Description("The PLM id SOLIDWORKS reads from the file; absent for none.")]
+    public string? PlmId { get; set; }
+
+    [Required]
+    [Description("The item it was exported for.")]
+    public string Item { get; set; } = "";
+
+    [Description("Its size in bytes.")]
+    public long Bytes { get; set; }
 }
