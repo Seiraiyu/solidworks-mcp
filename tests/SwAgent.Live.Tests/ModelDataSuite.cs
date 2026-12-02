@@ -267,14 +267,19 @@ public sealed class ModelDataSuite : IClassFixture<ModelDataSuiteRun>
         var bodies = (await GetMaterial(path)).Configurations.Single(c => c.Active).Bodies;
         Assert.Equal(2, bodies.Count);
         string cube = bodies.Single(b => Math.Abs(b.VolumeMm3 - 1000) < 1e-3).Body;
+        // The body is selected to take its material (9.B live run); the user's selection must come back as it was.
+        var selected = await Call<DiagSelectRequest, SelectionResult>(new DiagSelectRequest { Document = path, Items = new List<string> { "front", "Boss-Extrude1" } });
         var copper = await SetMaterial(path, "Copper", database: "solidworks materials", bodies: new List<string> { cube });
         Near(72.1, copper.MassAfterG, "an AISI 1020 block and a Copper cube");
+        var kept = await Call<SelectionGetRequest, SelectionResult>(new SelectionGetRequest { Document = path });
+        Assert.Equal(selected.Items.Select(i => (i.Type, i.Entity?.Name)), kept.Items.Select(i => (i.Type, i.Entity?.Name)));
+        Assert.Equal(2, kept.Items.Count);
         var own = copper.Configurations.Single(c => c.Active).Bodies.Single(b => b.Body == cube);
         Assert.Equal(("Copper", true), (own.Material, own.Own));
         var cleared = await SetMaterial(path, "", bodies: new List<string> { cube });
         Near(71.1, cleared.MassAfterG, "both bodies in AISI 1020 again");
         Assert.False(cleared.Configurations.Single(c => c.Active).Bodies.Single(b => b.Body == cube).Own);
-        return $"bodies {string.Join(", ", bodies.Select(b => $"{b.Body} {b.VolumeMm3:0} mm³"))}; {cube} in Copper: {copper.MassAfterG:0.###} g; cleared: {cleared.MassAfterG:0.###} g";
+        return $"bodies {string.Join(", ", bodies.Select(b => $"{b.Body} {b.VolumeMm3:0} mm³"))}; {cube} in Copper: {copper.MassAfterG:0.###} g, the selection ({string.Join(", ", kept.Items.Select(i => i.Type))}) kept; cleared: {cleared.MassAfterG:0.###} g";
     });
 
     [SkippableFact, Step(10)]
