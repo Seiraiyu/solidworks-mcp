@@ -234,15 +234,16 @@ internal sealed partial class SolidWorksDrawing
     };
 
     /// <summary>
-    /// SOLIDWORKS' standard bill of materials template (bom-standard.sldbomtbt) in the first of the user's BOM template
-    /// folders (Tools > Options > File Locations) that has it; empty, for SOLIDWORKS' own default, when none does.
+    /// The template <paramref name="file"/> in the first of the user's template folders for that table
+    /// (<paramref name="folders"/>, a swUserPreferenceStringValue_e; Tools > Options > File Locations) that has it; empty,
+    /// for SOLIDWORKS' own default, when none does.
     /// </summary>
-    string BomTemplate()
+    string TableTemplate(int folders, string file)
     {
-        string folders = _sw.GetUserPreferenceStringValue((int)swUserPreferenceStringValue_e.swFileLocationsBOMTemplates) ?? "";
-        foreach (var folder in folders.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+        string list = _sw.GetUserPreferenceStringValue(folders) ?? "";
+        foreach (var folder in list.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
         {
-            string path = Path.Combine(folder.Trim(), "bom-standard.sldbomtbt");
+            string path = Path.Combine(folder.Trim(), file);
             if (File.Exists(path)) return path;
         }
         return "";
@@ -256,7 +257,7 @@ internal sealed partial class SolidWorksDrawing
         try
         {
             int numbering = kind == BomKind.Indented ? (int)swNumberingType_e.swNumberingType_Detailed : (int)swNumberingType_e.swNumberingType_None;
-            var made = v.InsertBomTable4(at == null, (at?.X ?? 0) / Mm, (at?.Y ?? 0) / Mm, AnchorType(anchor), BomType(kind), configuration, BomTemplate(), false, numbering, false);
+            var made = v.InsertBomTable4(at == null, (at?.X ?? 0) / Mm, (at?.Y ?? 0) / Mm, AnchorType(anchor), BomType(kind), configuration, TableTemplate((int)swUserPreferenceStringValue_e.swFileLocationsBOMTemplates, "bom-standard.sldbomtbt"), false, numbering, false);
             return (made as ITableAnnotation)?.GetAnnotation()?.GetName();
         }
         finally

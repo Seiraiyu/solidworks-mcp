@@ -135,6 +135,43 @@ public interface ISwDrawing
     /// </summary>
     bool DeleteTables(string sheet, IReadOnlyList<string> names);
 
+    /// <summary>The name of <paramref name="sheet"/>'s revision table (ISheet.RevisionTable; SOLIDWORKS takes one per sheet), or null when it has none.</summary>
+    string? RevisionTableOf(string sheet);
+
+    /// <summary>
+    /// A revision table on <paramref name="sheet"/> (ISheet.InsertRevisionTable2, as revision_table recipe
+    /// <paramref name="recipe"/> says: TableRecipes), its <paramref name="anchor"/> corner at <paramref name="at"/> (sheet mm)
+    /// or at the sheet format's revision anchor when null, circle symbols: its name, or null when SOLIDWORKS made none.
+    /// </summary>
+    string? InsertRevisionTable(string sheet, SheetPoint? at, TableAnchor anchor, int recipe);
+
+    /// <summary>
+    /// Adds a row to a revision table (IRevisionTableAnnotation.AddRevision(<paramref name="revision"/>), as revision recipe
+    /// <paramref name="recipe"/> says), then writes each of description, date and approved given into its row's cell of
+    /// that column type (ITableAnnotation.set_Text): its id, or null when SOLIDWORKS added none. The caller reads it back.
+    /// </summary>
+    int? AddRevision(string sheet, string table, string revision, string? description, string? date, string? approved, int recipe);
+
+    /// <summary>Deletes a revision table's row by its id, with its symbols (DeleteRevision(id, true)); false when SOLIDWORKS refused.</summary>
+    bool DeleteRevision(string sheet, string table, int id);
+
+    /// <summary>The drawing custom property a revision table drives (swDrawingCustomPropertyUsedAsRevision, the drawing's, else SOLIDWORKS'); Revision when neither gives one.</summary>
+    string RevisionProperty();
+
+    /// <summary>
+    /// A hole table of <paramref name="view"/>: <paramref name="origin"/> (a vertex) and each of <paramref name="holes"/>
+    /// (circular edges, cylindrical faces, or one planar face) selected through the view with the marks hole recipe
+    /// <paramref name="recipe"/> says, then IView.InsertHoleTable2 with tags from A and the standard hole template; then
+    /// CombineSameSize and CombineTags turned off, so each row is one hole. Its name, or null when SOLIDWORKS made none.
+    /// </summary>
+    string? InsertHoleTable(string view, object origin, IReadOnlyList<object> holes, SheetPoint? at, TableAnchor anchor, int recipe);
+
+    /// <summary>The drawing's length unit (swUnitsLinear, a swLengthUnit_e) and its decimal places, as its tables show numbers.</summary>
+    (int Unit, int Decimals) LengthUnits();
+
+    /// <summary>What a revision or hole table holds beyond its cells, in words, for diag.tables: template, precision, combine flags, tag style, its datum origin's axis points (sheet mm).</summary>
+    string TableNotes(string sheet, string table);
+
     /// <summary>
     /// Balloons the components of an assembly view (IDrawingDoc.AutoBalloon5 with the view selected by name): one balloon
     /// per item (ignore multiple instances), item numbers as the bill of materials has them (do not change item numbers),

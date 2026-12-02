@@ -1,0 +1,165 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using SolidWorks.Interop.sldworks;
+using SwAgent.AddIn.Core;
+using SwAgent.Contracts;
+using TableAnchor = SwAgent.Contracts.TableAnchor;
+
+namespace SwAgent.AddIn;
+
+/// <summary>
+/// Revision and hole tables (design 1142, plan 12.F), through ISheet, IRevisionTableAnnotation, IView and IHoleTable. A
+/// vertex, an edge or a face is selected through its view by IEntity.Select4 with a mark; cells are written one at a time
+/// (ITableAnnotation.set_Text); nothing is picked by sheet coordinates and no array of objects is passed. How each call
+/// is asked is TableRecipes'. Covered by 12.F's diagnostic pass and the extras live suite, not by unit tests.
+/// </summary>
+internal sealed partial class SolidWorksDrawing
+{
+    /// <summary>A sheet's table annotation of that name, or null.</summary>
+    ITableAnnotation? TableNamed(string sheet, string table) =>
+        TablesOf(sheet).FirstOrDefault(t => string.Equals(t.Name, table, StringComparison.Ordinal)).Table;
+
+    public string? RevisionTableOf(string sheet) =>
+        (_drawing.get_Sheet(sheet) as ISheet)?.RevisionTable is ITableAnnotation t ? t.GetAnnotation()?.GetName() : null;
+
+    public string? InsertRevisionTable(string sheet, SheetPoint? at, TableAnchor anchor, int recipe)
+    {
+        var s = _drawing.get_Sheet(sheet) as ISheet ?? throw new SwAgentException(ErrorCode.ApiError, $"SOLIDWORKS gives no sheet {sheet}");
+        ShowSheet(sheet);
+        _doc.ClearSelection2(true);
+        try
+        {
+            string template = recipe == 0 ? TableTemplate(TableRecipes.RevisionTemplateFolders, TableRecipes.RevisionTemplateFile) : "";
+            var made = s.InsertRevisionTable2(at == null, (at?.X ?? 0) / Mm, (at?.Y ?? 0) / Mm, AnchorType(anchor), template, TableRecipes.CircleSymbol, false);
+            return (made as ITableAnnotation)?.GetAnnotation()?.GetName();
+        }
+        finally
+        {
+            _doc.ClearSelection2(true);
+        }
+    }
+
+    public int? AddRevision(string sheet, string table, string revision, string? description, string? date, string? approved, int recipe)
+    {
+        var t = TableNamed(sheet, table);
+        if (!(t is IRevisionTableAnnotation rev)) return null;
+        ShowSheet(sheet);
+        _doc.ClearSelection2(true);
+        bool? drawingWas = null, swWas = null;
+        try
+        {
+            if (recipe == 1)
+            {
+                drawingWas = _doc.Extension.GetUserPreferenceToggle(TableRecipes.SymbolOnNewRevision, 0);
+                _doc.Extension.SetUserPreferenceToggle(TableRecipes.SymbolOnNewRevision, 0, false);
+            }
+            if (recipe == 2)
+            {
+                swWas = _sw.GetUserPreferenceToggle(TableRecipes.SymbolOnNewRevision);
+                _sw.SetUserPreferenceToggle(TableRecipes.SymbolOnNewRevision, false);
+            }
+            int id = rev.AddRevision(revision);
+            int row = rev.GetRowNumberForId(id);
+            if (row < 0) return null;
+            Write(t!, row, TableRecipes.RevisionDescription, description);
+            Write(t!, row, TableRecipes.RevisionDate, date);
+            Write(t!, row, TableRecipes.RevisionApproved, approved);
+            return id;
+        }
+        finally
+        {
+            if (drawingWas is bool d) _doc.Extension.SetUserPreferenceToggle(TableRecipes.SymbolOnNewRevision, 0, d);
+            if (swWas is bool w) _sw.SetUserPreferenceToggle(TableRecipes.SymbolOnNewRevision, w);
+            _doc.ClearSelection2(true);
+        }
+    }
+
+    /// <summary>Writes <paramref name="text"/> into <paramref name="row"/>'s cell under the first column of <paramref name="type"/>; nothing when text is null or there is no such column.</summary>
+    static void Write(ITableAnnotation t, int row, int type, string? text)
+    {
+        if (text == null) return;
+        for (int c = 0; c < t.ColumnCount; c++)
+        {
+            if (t.GetColumnType2(c, false) != type) continue;
+            t.set_Text(row, c, text);
+            return;
+        }
+    }
+
+    public bool DeleteRevision(string sheet, string table, int id)
+    {
+        if (!(TableNamed(sheet, table) is IRevisionTableAnnotation rev)) return false;
+        ShowSheet(sheet);
+        return rev.DeleteRevision(id, true);
+    }
+
+    public string RevisionProperty()
+    {
+        string own = _doc.Extension.GetUserPreferenceString(TableRecipes.RevisionPropertyName, 0) ?? "";
+        if (own.Trim().Length > 0) return own.Trim();
+        string sw = _sw.GetUserPreferenceStringValue(TableRecipes.RevisionPropertyName) ?? "";
+        return sw.Trim().Length > 0 ? sw.Trim() : "Revision";
+    }
+
+    public string? InsertHoleTable(string view, object origin, IReadOnlyList<object> holes, SheetPoint? at, TableAnchor anchor, int recipe)
+    {
+        var v = View(view);
+        if (v.Sheet?.GetName() is string sheet) ShowSheet(sheet);
+        var (originMark, holeMark) = TableRecipes.Marks(recipe);
+        _doc.ClearSelection2(true);
+        try
+        {
+            if (!SelectMarked(v, origin, originMark, false)) return null;
+            foreach (var h in holes)
+                if (!SelectMarked(v, h, holeMark, true)) return null;
+            string template = TableTemplate(TableRecipes.HoleTemplateFolders, TableRecipes.HoleTemplateFile);
+            var made = v.InsertHoleTable2(at == null, (at?.X ?? 0) / Mm, (at?.Y ?? 0) / Mm, AnchorType(anchor), "A", template);
+            if (made == null) return null;
+            if ((made as IHoleTableAnnotation)?.HoleTable is IHoleTable table)
+            {
+                table.CombineSameSize = false;
+                table.CombineTags = false;
+            }
+            return (made as ITableAnnotation)?.GetAnnotation()?.GetName();
+        }
+        finally
+        {
+            _doc.ClearSelection2(true);
+        }
+    }
+
+    /// <summary>Selects an entity through <paramref name="view"/> with <paramref name="mark"/> (IEntity.Select4 with the view in its SelectData).</summary>
+    bool SelectMarked(IView view, object entity, int mark, bool append)
+    {
+        if (!(entity is IEntity e) || !(_doc.SelectionManager is ISelectionMgr manager) || !(manager.CreateSelectData() is SelectData data)) return false;
+        data.View = (View)view;
+        data.Mark = mark;
+        return e.Select4(append, data);
+    }
+
+    public (int Unit, int Decimals) LengthUnits() =>
+        (_doc.Extension.GetUserPreferenceInteger(TableRecipes.UnitsLinear, 0), _doc.Extension.GetUserPreferenceInteger(TableRecipes.UnitsLinearDecimals, 0));
+
+    public string TableNotes(string sheet, string table)
+    {
+        var t = TableNamed(sheet, table);
+        if (t == null) return "no such table";
+        var said = new List<string> { $"type {t.Type}", $"header rows {t.GetHeaderCount()}" };
+        if (t is IRevisionTableAnnotation rev)
+        {
+            said.Add($"current revision {rev.CurrentRevision}");
+            said.Add($"revision template {TableTemplate(TableRecipes.RevisionTemplateFolders, TableRecipes.RevisionTemplateFile)}");
+        }
+        if ((t as IHoleTableAnnotation)?.HoleTable is IHoleTable h)
+        {
+            said.Add($"hole template {TableTemplate(TableRecipes.HoleTemplateFolders, TableRecipes.HoleTemplateFile)}");
+            said.Add($"location precision use-doc {h.GetHoleLocationUseDocPrecision()} decimals {h.GetHoleLocationPrecision()}");
+            said.Add($"combine same size {h.CombineSameSize}; combine tags {h.CombineTags}; tag style {h.TagStyle}");
+            if (h.DatumOrigin?.GetAxisPoints2() is double[] axis)
+                said.Add("datum origin axis points (sheet mm) " + string.Join(", ", axis.Select(x => (x * Mm).ToString("0.###", CultureInfo.InvariantCulture))));
+        }
+        return string.Join("; ", said);
+    }
+}
