@@ -159,6 +159,30 @@ public class ScreenshotOperationTests : DrawingTestBase
     }
 
     [Fact]
+    public void A_tree_box_that_widens_instead_of_narrowing_is_not_proof_the_tree_is_back()
+    {
+        _part.TreeShownLeft = 400;
+        var e = Assert.Throws<SwAgentException>(() => Shoot(new DocumentScreenshotRequest()));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Equal("tree_restored", e.Error.Details!["check"]);
+    }
+
+    [Fact]
+    public void A_drawing_view_off_the_sheets_centre_keeps_its_place_in_the_picture()
+    {
+        // On a sheet the position of each view is the content being checked, so a sheet is never re-centred.
+        Sw.CurrentDoc = Doc;
+        Doc.Content = FakePictureContent.LineArt;
+        Doc.OffsetRight = 150;
+        var result = Shoot(new DocumentScreenshotRequest { Document = "block.SLDDRW", WidthPx = 800, HeightPx = 600 });
+        Assert.True(result.ZoomedToFit);
+        // The outline's left edge, 0.3 x 800 = 240 wide, drawn from (800 - 240) / 2 + 150 = 430.
+        Assert.Equal(Color.Black.ToArgb(), At(result.Path, 430, 300).ToArgb());
+        Assert.NotEqual(Color.Black.ToArgb(), At(result.Path, 280, 300).ToArgb());
+        Assert.DoesNotContain(result.Checks, c => c.StartsWith("re-centred"));
+    }
+
+    [Fact]
     public void A_picture_of_the_current_view_is_not_re_centred()
     {
         _part.OffsetRight = 150;
@@ -309,6 +333,19 @@ public class ScreenshotOperationTests : DrawingTestBase
         Assert.Contains("SaveBMP answered false", e.Message);
         Assert.True(users.Same(_part.View));
         Assert.Equal(2, _part.Display);
+        Assert.True(_part.TreeShown);
+    }
+
+    [Fact]
+    public void A_previous_document_gone_meanwhile_does_not_hide_why_the_picture_failed()
+    {
+        Sw.CurrentDoc = Doc;
+        _part.BitmapFails = true;
+        _part.BeforePicture = () => Doc.InfoFails = true;
+        var e = Fails(() => Shoot(new DocumentScreenshotRequest { Document = "block.SLDPRT" }));
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.Contains("SaveBMP answered false", e.Message);
+        Assert.Same(Doc, Sw.CurrentDoc);
     }
 
     [Fact]

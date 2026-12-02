@@ -216,6 +216,7 @@ public sealed class ModelIoSuite : IClassFixture<ModelIoSuiteRun>
         var assembly = await Shoot("assembly", new DocumentScreenshotRequest { Document = Assembly });
         var sheet = await Shoot("sheet", new DocumentScreenshotRequest { Document = Drawing });
         Assert.Equal("Sheet1", sheet.Sheet);
+        Assert.DoesNotContain(sheet.Checks, c => c.StartsWith("re-centred", StringComparison.Ordinal)); // a sheet keeps its layout
         Assert.Contains(sheet.Checks, c => c.Contains("active again afterwards"));
         var status = await Call<SessionStatusRequest, SessionStatusResult>(new SessionStatusRequest());
         Assert.Equal(Block, status.ActiveDocument?.Path, StringComparer.OrdinalIgnoreCase);

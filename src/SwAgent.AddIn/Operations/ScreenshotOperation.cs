@@ -162,12 +162,21 @@ public sealed class DocumentScreenshotOperation : Operation<DocumentScreenshotRe
                     $"SOLIDWORKS did not draw {before.Title} to a picture (SaveBMP answered {saved.ToString().ToLowerInvariant()}{(File.Exists(bitmap) ? "" : " and wrote nothing")})",
                     new JsonObject { ["path"] = path, ["method"] = "SaveBMP", ["answered"] = saved });
             }
-            moved = PictureFile.WritePng(bitmap, path, centre: zoom);
+            // Only a model is re-centred: on a sheet the place of each view is what the picture shows, and the box of
+            // what is drawn there is not the sheet's own outline.
+            moved = PictureFile.WritePng(bitmap, path, centre: zoom && !drawing);
         }
         finally
         {
-            Restore(doc, previous, switched, camera, mode, sheets, shown, targets.Count > 0 ? selection : null, tree, restored, context);
-            if (File.Exists(bitmap)) File.Delete(bitmap);
+            Restore(doc, previous, previousInfo, switched, camera, mode, sheets, shown, targets.Count > 0 ? selection : null, tree, restored, context);
+            try
+            {
+                if (File.Exists(bitmap)) File.Delete(bitmap);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                context.Log.Error($"document.screenshot: deleting {bitmap} failed", e);
+            }
         }
         if (targets.Count > 0 && selected != targets.Count)
         {
@@ -236,6 +245,9 @@ public sealed class DocumentScreenshotOperation : Operation<DocumentScreenshotRe
 
     static bool SameBox(IReadOnlyList<int> a, IReadOnlyList<int>? b) => b != null && a.SequenceEqual(b);
 
+    /// <summary>A visible box's width: it is left, top, right, bottom.</summary>
+    static int Width(IReadOnlyList<int> box) => box[2] - box[0];
+
     static string Box(IReadOnlyList<int>? box) => box == null ? "none" : string.Join(" ", box);
 
     /// <summary>
@@ -275,7 +287,7 @@ public sealed class DocumentScreenshotOperation : Operation<DocumentScreenshotRe
     /// the active document, each on its own so one failing does not keep the others from being put back. What it put
     /// back is listed; a failure is logged, and Proven then reports what is not as it was.
     /// </summary>
-    static void Restore(ISwDocument doc, ISwDocument? previous, bool switched, ViewCamera? camera, int mode, ISwDrawing? sheets, string? shown,
+    static void Restore(ISwDocument doc, ISwDocument? previous, DocumentInfo? previousInfo, bool switched, ViewCamera? camera, int mode, ISwDrawing? sheets, string? shown,
         IReadOnlyList<SelectedObject>? selection, TreeState tree, List<string> restored, IOperationContext context)
     {
         void Put(string what, Action action)
@@ -323,7 +335,8 @@ public sealed class DocumentScreenshotOperation : Operation<DocumentScreenshotRe
         {
             Put($"the sheet shown ({shown})", () => { if (!string.Equals(sheets.ActiveSheet(), shown, StringComparison.Ordinal)) sheets.ActivateSheet(shown); });
         }
-        if (switched && previous != null) Put($"the active document ({previous.Info().Title})", previous.Activate);
+        // Labelled from what was recorded before the picture: asking the previous document now could throw from the finally.
+        if (switched && previous != null) Put($"the active document ({previousInfo?.Title ?? "the one active before"})", previous.Activate);
     }
 
     /// <summary>Reads back what Restore put back; verification_failed naming the first that is not as it was before the picture.</summary>
@@ -336,8 +349,8 @@ public sealed class DocumentScreenshotOperation : Operation<DocumentScreenshotRe
         var proven = new List<string>();
         if (tree.Hidden)
         {
-            // Shown again, the graphics area narrows: the visible box read just after showing it differs from the one just before.
-            if (tree.HiddenBox == null || SameBox(tree.HiddenBox, tree.ShownBox))
+            // Shown again, the graphics area narrows: the visible box read just after showing it is narrower than the one just before.
+            if (tree.HiddenBox == null || tree.ShownBox == null || Width(tree.ShownBox) >= Width(tree.HiddenBox))
                 throw NotBack("tree_restored", "the FeatureManager tree", "shown",
                     $"hidden (visible box {Box(tree.HiddenBox)} before showing it and {Box(tree.ShownBox)} after)");
             proven.Add($"the FeatureManager tree is shown again (the visible box narrowed from {Box(tree.HiddenBox)} to {Box(tree.ShownBox)})");
