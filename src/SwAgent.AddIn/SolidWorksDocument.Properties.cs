@@ -20,7 +20,8 @@ internal sealed partial class SolidWorksDocument
         if (cpm == null || !(cpm.GetNames() is object[] names)) return list;
         foreach (string name in names.OfType<string>())
         {
-            // Get2 resolves linked values where Get5 does not (CADapter, design 454); measured again on 2027 by plan 9.A's live run.
+            // Get2 resolves linked values where Get5 does not (CADapter, design 454); measured again on 2027 SP0 by plan 9.A's
+            // live run: $PRP:"PartNo" block resolved to BLK-001 block, and "SW-Mass@block.SLDPRT" to the mass (8.00 for 8 g).
             cpm.Get2(name, out string value, out string resolved);
             list.Add(new CustomPropertyFacts(name, TypeOf(cpm.GetType2(name)), value ?? "", resolved ?? ""));
         }
@@ -60,8 +61,8 @@ internal sealed partial class SolidWorksDocument
     };
 
     /// <summary>
-    /// SOLIDWORKS' type for a write. A number with a fraction is written as a double, a whole one as a number. Which of
-    /// the two the Custom tab shows as Number is measured by plan 9.A's live run, and this follows that measurement.
+    /// SOLIDWORKS' type for a write. A number with a fraction is written as a double, a whole one as a number. Both read
+    /// back as Number: plan 9.A's live run on 2027 SP0 wrote 12.5 as a double and read it back typed number (12.500000).
     /// </summary>
     static int SwType(CustomPropertyType type, string value) => type switch
     {

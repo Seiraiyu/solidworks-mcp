@@ -46,7 +46,8 @@ public static class PropertyValues
 
     /// <summary>
     /// True when <paramref name="read"/>, the value SOLIDWORKS gives back, is <paramref name="written"/>: text exactly,
-    /// numbers by value, dates by day (SOLIDWORKS may give a date back in the user's format), yes/no in any case.
+    /// numbers by value (12.5 reads back as 12.500000 on 2027 SP0), dates by day (SOLIDWORKS gives a date back in the
+    /// user's format: 2026-12-02 read back as 12/2/2026 on 2027 SP0, plan 9.A's live run), yes/no in any case.
     /// </summary>
     public static bool Same(CustomPropertyType type, string written, string read)
     {
