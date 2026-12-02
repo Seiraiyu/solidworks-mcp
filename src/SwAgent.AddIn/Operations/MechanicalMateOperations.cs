@@ -186,3 +186,48 @@ public sealed class MateScrewOperation : MechanicalMateOperation<MateScrewReques
         return note;
     }
 }
+
+/// <summary>mate.cam (design 1142, Mechanical mates): the follower touches the cam after the solve and at each drive step.</summary>
+public sealed class MateCamOperation : MechanicalMateOperation<MateCamRequest>
+{
+    public MateCamOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override MateKind Kind => MateKind.Cam;
+
+    protected override string? DocumentOf(MateCamRequest request) => request.Document;
+
+    protected override string? NameOf(MateCamRequest request) => request.Name;
+
+    protected override IReadOnlyList<IReadOnlyList<PlacedSide>> Sides(ISwDocument doc, ISwAssembly asm, MateCamRequest request)
+    {
+        if (request.CamFaces.Count == 0 || request.CamFaces.Count > 50) throw MateRequests.Invalid("/cam_faces", $"give 1 to 50 cam faces, not {request.CamFaces.Count}");
+        var cam = request.CamFaces.Select((f, i) => Place(doc, asm, f, $"/cam_faces/{i}")).ToList();
+        return new[] { (IReadOnlyList<PlacedSide>)cam, new[] { Place(doc, asm, request.Follower, "/follower") } };
+    }
+
+    protected override string? Refusal(MateCamRequest request, IReadOnlyList<IReadOnlyList<EntityInfo>> groups) =>
+        MechanicalMateGeometry.CamRefusal(groups[0], groups[1][0]);
+
+    protected override AdvancedMateSpec Spec(MateCamRequest request) => new AdvancedMateSpec();
+
+    /// <summary>Touching needs SOLIDWORKS' closest distance for a general profile, so it is measured in Drive.</summary>
+    protected override IEnumerable<MateMeasurement> Measure(MateCamRequest request, IReadOnlyList<IReadOnlyList<EntityInfo>> groups) => Array.Empty<MateMeasurement>();
+
+    protected override string? Drive(ISwDocument doc, ISwAssembly asm, MateCamRequest request, IReadOnlyList<IReadOnlyList<PlacedSide>> sides, List<MateMeasurement> measured)
+    {
+        var follower = sides[1][0];
+        double Touching()
+        {
+            var f = Now(doc, follower);
+            return sides[0].Select(s => Now(doc, s)).Min(c => MateGeometry.Touching(c.Info, f.Info, () => doc.ClosestDistance(c.Entity, f.Entity, out _, out _)));
+        }
+        measured.Add(Mm("touching_mm", 0, Touching()));
+        var turning = sides[0].FirstOrDefault(s => MateGeometry.ShapeOf(Now(doc, s).Info) == MateShape.Cylindrical);
+        if (turning == null) return "not driven: no cam face is a cylinder, so the turn axis is not known; touching checked after the solve";
+        return Driven(doc, asm, turning, Now(doc, turning).Info.Axis!, new[] { follower.Side.Info.Component },
+            (_, _) => Array.Empty<MateMeasurement>(), measured, i => new[] { Mm(Step("touching_mm_driven", i), 0, Touching()) });
+    }
+}

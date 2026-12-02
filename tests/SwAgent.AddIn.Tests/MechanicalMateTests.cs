@@ -148,3 +148,45 @@ public class MateScrewTests : MechanicalMateTestBase
     [Fact]
     public void A_pitch_must_be_positive() => Assert.Equal("/distance_per_turn_mm", Fails(() => Screw(perTurn: -1)).Error.Details!["field"]);
 }
+
+public class MateCamTests : MechanicalMateTestBase
+{
+    // The cam's centre is 5 mm off its pivot along +x; turned theta, it rises 5 sin(theta), and a follower that keeps
+    // touching rises with it.
+    double _theta;
+
+    void FollowerKeepsTouching() => Solve(Cam, d =>
+    {
+        _theta += d;
+        double want = 315 + 5 * Math.Sin(_theta * Math.PI / 180);
+        Move(Follower, 0, want - FollowerBottom.Info.Origin!.Y, 0);
+    });
+
+    AdvancedMateResult CamMate(FakeEntity? follower = null) =>
+        Run(new MateCamOperation(Services) { Planes = (_, _, p, c) => PlaneOf(p, c) }, new MateCamRequest
+        {
+            Document = "stand.SLDASM", CamFaces = { Side(Ref(CamSide)) }, Follower = Side(Ref(follower ?? FollowerBottom)),
+        });
+
+    [Fact]
+    public void The_follower_touches_the_cam_at_rest_and_at_each_step()
+    {
+        FollowerKeepsTouching();
+        var r = CamMate();
+        Assert.Equal(new[] { "touching_mm", "touching_mm_driven", "touching_mm_driven_back" }, r.Measured.Select(m => m.Condition));
+        Assert.All(r.Measured, m => Assert.True(m.Measured < 1e-9, m.Condition));
+        Assert.StartsWith("driven: cam-1", r.Drive);
+    }
+
+    [Fact]
+    public void A_follower_left_behind_fails_and_the_cam_mate_is_deleted()
+    {
+        Solve(Cam, _ => { });
+        var e = Fails(() => CamMate());
+        Assert.Equal("touching_mm_driven", e.Error.Details!["check"]);
+        Assert.Empty(Asm.MateItems);
+    }
+
+    [Fact]
+    public void An_edge_is_no_follower() => Assert.Equal(ErrorCode.InvalidArgument, Fails(() => CamMate(RackEdge)).Code);
+}
