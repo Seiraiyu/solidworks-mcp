@@ -838,3 +838,41 @@ public sealed class WeldmentGussetOperation : WeldmentOperation<WeldmentGussetRe
         WeldmentFacts.Untouched(doc, result, What, Before, Array.Empty<string>());
     }
 }
+
+/// <summary>weldment.cut_list (design 1135, Weldments): a part's cut-list items, their bodies and properties, after SOLIDWORKS updates the cut list (unless asked not to).</summary>
+public sealed class WeldmentCutListOperation : Operation<WeldmentCutListRequest, WeldmentCutListResult>
+{
+    readonly AddInServices _services;
+
+    public WeldmentCutListOperation(AddInServices services)
+    {
+        _services = services;
+    }
+
+    protected override WeldmentCutListResult Run(WeldmentCutListRequest request, IOperationContext context)
+    {
+        var doc = DocumentLocator.FindPart(_services.SolidWorks, request.Document, Name);
+        var items = doc.CutList(request.Update != false);
+        return new WeldmentCutListResult
+        {
+            Document = doc.Info(),
+            Items = items.Select(i => new CutListItemInfo
+            {
+                Name = i.Name,
+                Reference = _services.References.Describe(doc, i.Feature).Reference ?? "",
+                Quantity = i.Bodies.Count,
+                Bodies = i.Bodies.ToList(),
+                Properties = PropertyScopes.Scope("", doc.CutListItemProperties(i.Name)).Properties,
+            }).ToList(),
+        };
+    }
+
+    /// <summary>The items read again, without updating, are the same, in the same order.</summary>
+    protected override void Verify(WeldmentCutListRequest request, WeldmentCutListResult result, IOperationContext context)
+    {
+        var doc = DocumentLocator.Find(_services.SolidWorks, DocumentKeys.Of(result.Document));
+        var names = doc.CutList(false).Select(i => i.Name);
+        if (!names.SequenceEqual(result.Items.Select(i => i.Name)))
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the cut list of {result.Document.Title} changed while it was read; ask again");
+    }
+}
