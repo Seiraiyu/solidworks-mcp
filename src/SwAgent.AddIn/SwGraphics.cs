@@ -70,4 +70,13 @@ public interface ISwGraphics
 
     /// <summary>Writes SOLIDWORKS' picture of the active view as a bitmap of this size (IModelDoc2.SaveBMP); SOLIDWORKS' answer.</summary>
     bool SaveBitmap(string path, int width, int height);
+
+    /// <summary>
+    /// The active model view's visible graphics area in screen pixels, left, top, right, bottom (IModelView.GetVisibleBox);
+    /// null when there is no model view. It widens when the FeatureManager tree is hidden, which is how its state is read.
+    /// </summary>
+    IReadOnlyList<int>? VisibleBox();
+
+    /// <summary>Hides or shows the FeatureManager tree beside the graphics area (IModelDocExtension.HideFeatureManager, which always answers true).</summary>
+    void HideFeatureManager(bool hide);
 }
