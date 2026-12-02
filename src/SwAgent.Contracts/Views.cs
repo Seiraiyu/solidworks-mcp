@@ -57,7 +57,7 @@ public sealed class ViewProjectRequest
 }
 
 [Operation("view.set", typeof(ViewResult))]
-[Description("Moves, rescales, restyles, reconfigures or explodes a drawing view in place: at (its centre, sheet mm; for a detail, the centre of what its circle shows), scale (its own) or sheet_scale (follow the sheet's), display, configuration (a model view's), exploded (a model view of an assembly: its configuration's exploded view, as view.create checks it). Values not given stay; moved without at, a view keeps its centre. A projected or section view is drawn at its parent's scale and moves only along its parent's centre line (SOLIDWORKS silently keeps the aligned coordinate): moving it off that line is refused naming the parent. Each value is recorded before and put back on failure. Checked by measuring: every value reads back (the centre within 0.01 mm, the scale exactly), what it draws equals the model's box projected at its scale within 0.01 mm (orthographic model and projected views; inside it for others; a section, detail or flat pattern draws what it drew, moved and rescaled about its centre; a detail's centre is where it draws its circle's centre), the views projected or cut from it are still on its centre lines, and the model is unchanged." + DrawingChangeText.Waits)]
+[Description("Moves, rescales, restyles, reconfigures or explodes a drawing view in place: at (its centre, sheet mm; for a detail, the centre of what its circle shows), scale (its own) or sheet_scale (follow the sheet's), display, configuration (a model view's), exploded (a model view of an assembly: its configuration's exploded view, as view.create checks it). broken: false takes a break out and cropped: false takes a crop off; each is checked by the view drawing its model's whole box again (equal within 0.01 mm when it faces an orthographic direction, inside it otherwise), and a crop taken off is not put back on failure (SOLIDWORKS gives no profile to draw again). On SOLIDWORKS 2027 SP0 cropped: false is refused with operation_failed (#94). Values not given stay; a view that stays broken or cropped draws what it drew, moved and rescaled; moved without at, a view keeps its centre. A projected or section view is drawn at its parent's scale and moves only along its parent's centre line (SOLIDWORKS silently keeps the aligned coordinate): moving it off that line is refused naming the parent. Each value is recorded before and put back on failure. Checked by measuring: every value reads back (the centre within 0.01 mm, the scale exactly), what it draws equals the model's box projected at its scale within 0.01 mm (orthographic model and projected views; inside it for others; a section, detail or flat pattern draws what it drew, moved and rescaled about its centre; a detail's centre is where it draws its circle's centre), the views projected or cut from it are still on its centre lines, and the model is unchanged." + DrawingChangeText.Waits)]
 public sealed class ViewSetRequest
 {
     [Description("The drawing: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
@@ -84,6 +84,12 @@ public sealed class ViewSetRequest
 
     [Description("true to show a model view of an assembly exploded (its configuration's exploded view with steps; the configuration must be the assembly's active one), false to show it collapsed.")]
     public bool? Exploded { get; set; }
+
+    [Description("false to take the view's break out (view.break makes one). Only false.")]
+    public bool? Broken { get; set; }
+
+    [Description("false to take the view's crop off (view.crop makes one). Only false. On SOLIDWORKS 2027 SP0 it is refused with operation_failed: no call takes a crop off (#94).")]
+    public bool? Cropped { get; set; }
 }
 
 [Operation("view.delete", typeof(ViewDeleteResult))]
