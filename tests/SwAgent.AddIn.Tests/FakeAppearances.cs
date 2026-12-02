@@ -31,6 +31,9 @@ sealed partial class FakeDocument
     /// <summary>When true, ClearAppearance refuses (returns false) and changes nothing.</summary>
     public bool ClearRefused { get; set; }
 
+    /// <summary>When true, ClearAppearance removes the appearance and still returns false, as IFace2.RemoveMaterialProperty2 does on 2027 (9.D live run).</summary>
+    public bool ClearAnswersFalse { get; set; }
+
     /// <summary>When set, the next SetAppearance stores red off by this much, once (SOLIDWORKS keeping something else than it was given).</summary>
     public double? NextWriteDrift { get; set; }
 
@@ -104,7 +107,7 @@ sealed partial class FakeDocument
             foreach (string c in configurations) byConfiguration.Remove(c);
         }
         Document.Dirty = true;
-        return true;
+        return !ClearAnswersFalse;
     }
 
     /// <summary>A top-level feature named <paramref name="name"/> with <paramref name="faces"/> planar faces of its own, as a feature tool makes it.</summary>

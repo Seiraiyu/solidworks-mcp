@@ -345,4 +345,25 @@ public class AppearanceOperationTests : DocumentTestBase
         Assert.Equal(("appearance_cleared", (object?)"Long"), (e.Error.Details!["check"], e.Error.Details!["configuration"]));
         Assert.Equal(Red, ((ISwDocument)_part).OwnAppearance(Subject(_boss, AppearanceTargetKind.Feature), "Long"));
     }
+
+    [Fact]
+    public void A_clear_SOLIDWORKS_takes_and_answers_false_for_is_read_back_and_succeeds()
+    {
+        var face = Subject(_boss, AppearanceTargetKind.Feature);
+        _part.OwnAppearanceIs(face, "Default", Red);
+        _part.ClearAnswersFalse = true;
+        var r = Clear(Target(AppearanceTargetKind.Feature, "Boss-Extrude1"), new List<string> { "Default" });
+        Assert.Null(((ISwDocument)_part).OwnAppearance(face, "Default"));
+        Assert.Equal(AppearanceSource.Inherited, r.Appearances.Single().Source);
+    }
+
+    [Fact]
+    public void A_new_appearance_rolled_back_by_a_clear_that_answers_false_is_still_removed()
+    {
+        _part.ClearAnswersFalse = true;
+        _part.NextWriteDrift = 0.1;
+        var e = Fails(() => Set(Target(AppearanceTargetKind.Feature, "Boss-Extrude1"), "#3366CC", configurations: new List<string> { "Default" }));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Null(((ISwDocument)_part).OwnAppearance(Subject(_boss, AppearanceTargetKind.Feature), "Default"));
+    }
 }

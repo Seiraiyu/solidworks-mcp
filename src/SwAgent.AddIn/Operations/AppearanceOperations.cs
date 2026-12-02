@@ -162,11 +162,19 @@ public static class AppearanceScopes
     public static string Key(double[]? values) =>
         values == null ? "none" : string.Join(",", values.Select(v => v.ToString("R", CultureInfo.InvariantCulture)));
 
+    /// <summary>
+    /// Removes the target's own appearance in these configurations: true when SOLIDWORKS says it did, or when the target
+    /// reads back with none of its own there. The 9.D live run (2026-12-02) found IFace2.RemoveMaterialProperty2 removes a
+    /// face's appearance and still returns false, so a false is checked by reading back; one that removed nothing stays false.
+    /// </summary>
+    public static bool Clear(ISwDocument doc, AppearanceSubject subject, IReadOnlyList<string> configurations) =>
+        doc.ClearAppearance(subject, configurations) || configurations.All(c => doc.OwnAppearance(subject, c) == null);
+
     /// <summary>Gives the target its old own appearance back in these configurations, or removes the one given when it had none.</summary>
     public static void PutBack(ISwDocument doc, AppearanceSubject subject, IReadOnlyList<string> configurations, double[]? own, string label)
     {
         if (own != null) doc.SetAppearance(subject, configurations, own);
-        else if (!doc.ClearAppearance(subject, configurations))
+        else if (!Clear(doc, subject, configurations))
             throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not remove the appearance given to {label} in {string.Join(", ", configurations)}");
     }
 
@@ -327,7 +335,7 @@ public sealed class AppearanceClearOperation : ModelChangeOperation<AppearanceCl
         foreach (var group in AppearanceScopes.Groups(_cleared, _active, c => AppearanceScopes.Key(had[c])))
         {
             var own = had[group[0]];
-            bool done = doc.ClearAppearance(subject, group);
+            bool done = AppearanceScopes.Clear(doc, subject, group);
             tx.Edited(new ChangedItem { Name = $"{label} ({string.Join(", ", group)})", Property = "appearance", Before = Colour.Describe(own), After = "" },
                 () => doc.SetAppearance(subject, group, own));
             if (!done)

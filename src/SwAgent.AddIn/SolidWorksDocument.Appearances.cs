@@ -107,7 +107,11 @@ internal sealed partial class SolidWorksDocument
 
     /// <summary>
     /// The nine values when SOLIDWORKS gave an appearance; null for none: no array, too short, or red, green and blue all
-    /// below 0, which is how the API marks "not set" (to be confirmed by plan 9.D's live run, Task 10).
+    /// below 0. Measured in 9.D's live run (2027 SP0, 2026-12-02): a feature, face or assembly with none of its own in a
+    /// configuration reads nine -1s there. A part's document does not: GetMaterialPropertyValues gives the material's (or,
+    /// with no material, the default #E4E4E4) values in a configuration without its own, and HasMaterialPropertyValues
+    /// takes no configuration, true when any configuration has its own. So a part coloured in one configuration reports
+    /// its material's colour as its own in the others: a known limit, in the README and the issue filed from that run.
     /// </summary>
     static double[]? Values(object? raw) =>
         raw is double[] v && v.Length >= Colour.Count && !(v[0] < 0 && v[1] < 0 && v[2] < 0) ? v.Take(Colour.Count).ToArray() : null;
