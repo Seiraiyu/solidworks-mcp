@@ -381,3 +381,98 @@ public sealed class EquationSetOperation : ModelChangeOperation<EquationSetReque
         public EquationFacts? Had { get; }
     }
 }
+
+/// <summary>
+/// equation.delete (design 1123, Equations; plan 9.C): deletes equations by target, the last first, then solves once and
+/// rebuilds once. Each delete is recorded with how to add the equation back at its old index; a rollback runs newest
+/// first, so the equations come back in their old order. Verify adds the rebuild-error check.
+/// </summary>
+public sealed class EquationDeleteOperation : ModelChangeOperation<EquationDeleteRequest, EquationChangeResult>
+{
+    List<string> _targets = new List<string>();
+    string _active = "";
+
+    public EquationDeleteOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override bool TakesAssemblies => true;
+
+    protected override string? DocumentOf(EquationDeleteRequest request) => request.Document;
+
+    protected override EquationChangeResult Change(ISwDocument doc, EquationDeleteRequest request, ModelTransaction tx, IOperationContext context)
+    {
+        var before = doc.Equations();
+        EquationScopes.RequireNotLinked(before, Name);
+        _active = doc.ActiveConfiguration();
+        var doomed = Doomed(doc, before, request.Targets);
+        _targets = doomed.Select(e => EquationText.TargetOf(e.Text)).ToList();
+        var dimensionsBefore = EquationScopes.Driven(doc, before);
+        foreach (var e in doomed.OrderByDescending(e => e.Index))
+        {
+            string target = EquationText.TargetOf(e.Text);
+            int answer = doc.DeleteEquation(EquationScopes.IndexOf(doc, target));
+            if (EquationScopes.Find(doc.Equations(), target) != null)
+            {
+                throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not delete the equation {e.Text} (it answered {answer})",
+                    new JsonObject { ["equation"] = e.Text, ["result"] = answer });
+            }
+            tx.Edited(new ChangedItem { Name = target, Property = "equation", Before = e.Text, After = "deleted" }, () =>
+            {
+                if (doc.AddEquation(e.Index, e.Text, null) < 0) throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not add {e.Text} back");
+                EquationScopes.Resolve(doc);
+            });
+        }
+        var result = EquationScopes.Solve(doc, before, dimensionsBefore);
+        context.Log.Info($"equation.delete: {string.Join(", ", _targets)} in {doc.Info().Title}");
+        return result;
+    }
+
+    /// <summary>
+    /// The equations named, each once, each one of every configuration; and no global variable among them that an
+    /// equation left behind uses (design 1123: refused with the equations that use it).
+    /// </summary>
+    static List<EquationFacts> Doomed(ISwDocument doc, EquationTable table, List<string>? targets)
+    {
+        if (targets == null || targets.Count == 0) throw FeatureFacts.Invalid("targets", "targets: name at least one equation's target (equation.list lists them)");
+        var list = new List<EquationFacts>();
+        for (int i = 0; i < targets.Count; i++)
+        {
+            string field = $"/targets/{i}";
+            string name = (targets[i] ?? "").Trim();
+            var have = table.Equations.Select(x => EquationText.TargetOf(x.Text)).ToList();
+            var e = EquationScopes.Find(table, name) ?? throw new SwAgentException(ErrorCode.InvalidArgument,
+                $"{field}: {doc.Info().Title} has no equation for '{name}'; it has {(have.Count == 0 ? "none" : string.Join(", ", have))}",
+                new JsonObject { ["field"] = field, ["targets"] = have.Select(t => (object?)t).ToList() });
+            if (list.Contains(e)) throw FeatureFacts.Invalid(field, $"{field}: {name} is named twice");
+            if (!e.AllConfigurations)
+            {
+                throw FeatureFacts.Invalid(field,
+                    $"{field}: the equation for {name} applies in some configurations only; its text in a configuration that is not active cannot be read to put it back if the delete failed. Change it in each configuration with equation.set instead, making each active with configuration.activate first");
+            }
+            list.Add(e);
+        }
+        foreach (var g in list.Where(e => e.GlobalVariable))
+        {
+            string name = EquationText.TargetOf(g.Text);
+            var users = table.Equations.Where(u => !list.Contains(u) && EquationText.TrySplit(u.Text, out _, out string expression) && EquationText.Uses(expression, name)).ToList();
+            if (users.Count == 0) continue;
+            throw new SwAgentException(ErrorCode.InvalidArgument,
+                $"the global variable {name} is used by {string.Join("; ", users.Select(u => u.Text))}: change or delete those first, or delete them in the same call",
+                new JsonObject { ["field"] = "targets", ["global_variable"] = name, ["used_by"] = users.Select(u => (object?)u.Text).ToList() });
+        }
+        return list;
+    }
+
+    /// <summary>Design 1123: they are gone, the active configuration is the same, and the rest still drive their dimensions.</summary>
+    protected override void Check(ISwDocument doc, EquationDeleteRequest request, EquationChangeResult result)
+    {
+        EquationScopes.RequireActive(doc, _active);
+        var table = doc.Equations();
+        string? left = _targets.FirstOrDefault(t => EquationScopes.Find(table, t) != null);
+        if (left != null)
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the equation for {left} is still there", new JsonObject { ["check"] = "deleted", ["target"] = left });
+        EquationScopes.CheckDriven(doc, table);
+    }
+}

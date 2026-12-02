@@ -281,4 +281,74 @@ public class EquationOperationTests : DocumentTestBase
         Assert.True(depth.Suppressed);
         Assert.False(depth.AllConfigurations);
     }
+
+    EquationChangeResult Delete(params string[] targets) =>
+        Run(new EquationDeleteOperation(Services), new EquationDeleteRequest { Document = Block, Targets = targets.ToList() });
+
+    [Fact]
+    public void Deleting_a_dimension_equation_leaves_the_dimension_at_its_value()
+    {
+        var r = Delete("d1@boss-extrude1");
+        Assert.Equal(new[] { "Width", "Boss-Extrude1" }, r.Equations.Select(e => e.Target));
+        var changed = Assert.Single(r.Change.Changed);
+        Assert.Equal(("D1@Boss-Extrude1", "\"D1@Boss-Extrude1\" = \"Width\"", "deleted"), (changed.Name, changed.Before, changed.After));
+        var dim = Assert.Single(r.Dimensions);
+        Assert.Equal((40.0, 40.0), (dim.Before!.Value, dim.After!.Value));
+        Assert.Equal(40, D1);
+    }
+
+    [Fact]
+    public void A_global_variable_in_use_is_refused_with_its_users()
+    {
+        var e = Fails(() => Delete("Width"));
+        Assert.Equal(ErrorCode.InvalidArgument, e.Code);
+        Assert.Equal(new object?[] { "\"D1@Boss-Extrude1\" = \"Width\"" }, (List<object?>)e.Error.Details!["used_by"]!);
+        Assert.Empty(_part.EquationCalls);
+    }
+
+    [Fact]
+    public void A_global_variable_and_its_users_go_together_the_last_first()
+    {
+        var r = Delete("Width", "D1@Boss-Extrude1");
+        Assert.Equal(new[] { "delete 1", "delete 0" }, _part.EquationCalls.Take(2));
+        Assert.Equal("Boss-Extrude1", Assert.Single(r.Equations).Target);
+    }
+
+    [Fact]
+    public void An_unknown_target_is_refused_with_those_there()
+    {
+        var e = Fails(() => Delete("Depth"));
+        Assert.Equal("/targets/0", e.Error.Details!["field"]);
+        Assert.Contains("Width, D1@Boss-Extrude1, Boss-Extrude1", e.Error.Message);
+        Assert.Equal("targets", Fails(() => Delete()).Error.Details!["field"]);
+        Assert.Equal("/targets/1", Fails(() => Delete("D1@Boss-Extrude1", "D1@BOSS-EXTRUDE1")).Error.Details!["field"]);
+    }
+
+    [Fact]
+    public void A_delete_SOLIDWORKS_ignores_fails_and_adds_nothing_back()
+    {
+        _part.EquationsIgnored = true;
+        Assert.Equal(ErrorCode.OperationFailed, Fails(() => Delete("D1@Boss-Extrude1")).Code);
+        Assert.DoesNotContain(_part.EquationCalls, c => c.StartsWith("add"));
+        Assert.Equal(3, _part.EquationList.Count);
+    }
+
+    [Fact]
+    public void A_failed_rebuild_adds_each_back_at_its_old_index()
+    {
+        _part.RebuildSucceeds = false;
+        Assert.Equal(ErrorCode.OperationFailed, Fails(() => Delete("Width", "D1@Boss-Extrude1")).Code);
+        Assert.Equal(new[] { "\"Width\" = 40mm", "\"D1@Boss-Extrude1\" = \"Width\"", "\"Boss-Extrude1\" = \"unsuppressed\"" }, _part.EquationList.Select(e => e.Text));
+        Assert.Contains("add 0 \"Width\" = 40mm", _part.EquationCalls);
+    }
+
+    [Fact]
+    public void An_equation_of_some_configurations_is_not_deleted()
+    {
+        _part.EquationList[1].In["Long"] = "\"D1@Boss-Extrude1\" = 70mm";
+        var e = Fails(() => Delete("D1@Boss-Extrude1"));
+        Assert.Equal(ErrorCode.InvalidArgument, e.Code);
+        Assert.Contains("some configurations only", e.Error.Message);
+        Assert.Empty(_part.EquationCalls);
+    }
 }
