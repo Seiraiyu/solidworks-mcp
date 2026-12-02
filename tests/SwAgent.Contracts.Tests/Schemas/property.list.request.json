@@ -1,6 +1,6 @@
 {
   "type": "object",
-  "description": "Lists a part's, an assembly's or a drawing's custom properties: the file's own (SOLIDWORKS' Custom tab) by default, one configuration's (Configuration Specific tab) with configuration, or the file's and every configuration's with all_configurations. Each property with its type (text, number, date, yes_no), its value as written, and its value as SOLIDWORKS resolves it (a link such as $PRP:\"PartNo\" or \"SW-Mass@block.SLDPRT\" resolved), which BOMs and title blocks show. A drawing has only its own.",
+  "description": "Lists a part's, an assembly's or a drawing's custom properties: the file's own (SOLIDWORKS' Custom tab) by default, one configuration's (Configuration Specific tab) with configuration, or the file's and every configuration's with all_configurations. Each property with its type (text, number, date, yes_no), its value as written, and its value as SOLIDWORKS resolves it (a link such as $PRP:\"PartNo\" or \"SW-Mass@block.SLDPRT\" resolved), which BOMs and title blocks show. A drawing has only its own. With cut_list_item, a part's cut-list item's properties (weldment.cut_list lists the items).",
   "properties": {
     "document": {
       "type": "string",
@@ -13,6 +13,10 @@
     "all_configurations": {
       "type": "boolean",
       "description": "List the file's own properties and then every configuration's, in SOLIDWORKS' order. Not with configuration. Default false."
+    },
+    "cut_list_item": {
+      "type": "string",
+      "description": "A cut-list item of a part, by its name or reference as weldment.cut_list gives them: its properties instead of the file's. Not with configuration (or all_configurations)."
     }
   },
   "additionalProperties": false

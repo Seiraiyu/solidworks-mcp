@@ -1,0 +1,156 @@
+{
+  "type": "object",
+  "description": "A part's cut list.",
+  "properties": {
+    "document": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The document's title as SOLIDWORKS shows it."
+        },
+        "path": {
+          "type": "string",
+          "description": "The full path, absent while the document has never been saved."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "part",
+            "assembly",
+            "drawing"
+          ],
+          "description": "Part, assembly or drawing."
+        },
+        "dirty": {
+          "type": "boolean",
+          "description": "True when the document has unsaved changes."
+        },
+        "visible": {
+          "type": "boolean",
+          "description": "False for a document SOLIDWORKS loaded only because an open assembly uses it: it has no window of its own."
+        },
+        "platform": {
+          "type": "object",
+          "properties": {
+            "plm_id": {
+              "type": "string",
+              "description": "Its PLM id (physical id) on the platform."
+            },
+            "model_type": {
+              "type": "string",
+              "enum": [
+                "standard",
+                "part_supply",
+                "three_d_experience",
+                "xcad",
+                "unknown"
+              ],
+              "description": "What SOLIDWORKS says it is: standard, part_supply, three_d_experience, xcad, or unknown."
+            }
+          },
+          "required": [
+            "plm_id",
+            "model_type"
+          ],
+          "additionalProperties": false,
+          "description": "Where the document lives on the 3DEXPERIENCE platform; absent for a local document. swmcp never saves a platform document."
+        }
+      },
+      "required": [
+        "title",
+        "type",
+        "dirty",
+        "visible"
+      ],
+      "additionalProperties": false,
+      "description": "The part."
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "One item of a part's cut list.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its folder's name (Cut-List-Item1), as property.* takes it in cut_list_item."
+          },
+          "reference": {
+            "type": "string",
+            "description": "Its reference, which property.* also takes."
+          },
+          "quantity": {
+            "type": "integer",
+            "description": "How many bodies it holds."
+          },
+          "bodies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of its bodies, as body.list gives them."
+          },
+          "properties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A custom property as SOLIDWORKS holds it.",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Its name, for example PartNo, Description or Weight."
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "number",
+                    "date",
+                    "yes_no"
+                  ],
+                  "description": "Its type: text, number, date or yes_no. SOLIDWORKS' equation type reads as text."
+                },
+                "value": {
+                  "type": "string",
+                  "description": "Its value as written, links unresolved, for example \"SW-Mass@block.SLDPRT\" or $PRP:\"PartNo\"."
+                },
+                "resolved": {
+                  "type": "string",
+                  "description": "Its value as SOLIDWORKS resolves it, which BOMs and title blocks show."
+                },
+                "linked": {
+                  "type": "boolean",
+                  "description": "True when the value links another property ($PRP:\"name\", $PRPSHEET:\"name\") or something of a model (\"SW-Mass@block.SLDPRT\", \"D1@Sketch1@block.SLDPRT\")."
+                }
+              },
+              "required": [
+                "name",
+                "type",
+                "value",
+                "resolved",
+                "linked"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Its properties, as property.list reads them."
+          }
+        },
+        "required": [
+          "name",
+          "reference",
+          "quantity",
+          "bodies",
+          "properties"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Its items, in the Solid Bodies folder's order; empty when it has no cut list."
+    }
+  },
+  "required": [
+    "document",
+    "items"
+  ],
+  "additionalProperties": false
+}
