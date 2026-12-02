@@ -35,8 +35,10 @@ internal sealed partial class SolidWorksDocument
             // Plan 9.C: swAllConfiguration for an equation of every configuration; This configuration and Specify
             // configurations both read as some. Measured on 2027 (live probe): an equation added with Add2 reads 2
             // (swAllConfiguration), and one set with Specify configurations naming the active configuration reads 1
-            // (swThisConfiguration). The live run (cases 13 and 14) records whether Suppression(i) says the equation does
-            // not apply in the active configuration, and how an equation that does not solve shows here.
+            // (swThisConfiguration), and so does the active configuration's own equation once another configuration has
+            // its own value (case 13: Default kept "Width" = 60mm, not suppressed, after Long took 80mm). An equation
+            // naming an unknown global variable is refused when written: Add2 answers -1 (case 14), so it never reaches
+            // this list; the Value check above stays for one that stops solving later.
             bool all = mgr.GetConfigurationOption(i) == (int)swInConfigurationOpts_e.swAllConfiguration;
             list.Add(new EquationFacts(i, text, mgr.get_GlobalVariable(i), value, all, mgr.get_Suppression(i), error));
         }
@@ -64,6 +66,7 @@ internal sealed partial class SolidWorksDocument
 
     public int SolveEquations() => EquationManager().EvaluateAll();
 
+    /// <summary>Measured on 2027 (plan 9.C's live run, case 17): IModelDoc2.Parameter finds a component's dimension in an assembly's context (height@Sketch1@eblock-1.Part).</summary>
     public DimensionReading? DimensionNamed(string fullName, string? configuration)
     {
         if (!(Doc.Parameter(fullName) is IDimension d)) return null;

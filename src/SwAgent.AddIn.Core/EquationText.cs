@@ -35,7 +35,8 @@ public static class EquationText
 
     /// <summary>
     /// True when two equations say the same: equal once whitespace outside quotes is dropped, case not mattering. SOLIDWORKS
-    /// may respace an equation it stores; plan 9.C's live run records what 2027 does (case 12).
+    /// may respace an equation it stores. Measured on 2027 (plan 9.C's live run, case 12): it holds the text as the add-in
+    /// writes it ("Width" = 40mm), spacing and case kept; Same stays tolerant in case another release respaces it.
     /// </summary>
     public static bool Same(string a, string b) => string.Equals(Normal(a), Normal(b), StringComparison.OrdinalIgnoreCase);
 

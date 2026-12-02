@@ -127,8 +127,9 @@ public static class EquationScopes
 
     /// <summary>
     /// What an equation evaluates to as a dimension's value, in mm or degrees: SOLIDWORKS' bare value in the document's
-    /// length unit or the equation manager's angle unit (design 1123, Units). Plan 9.C's live run (cases 12 and 16)
-    /// records the unit 2027's IEquationMgr.Value is in.
+    /// length unit or the equation manager's angle unit (design 1123, Units). Measured on 2027 (plan 9.C's live run,
+    /// cases 12 and 16, and its probe): IEquationMgr.Value is in the document's units, for a global variable and for a
+    /// dimension (6mm reads 0.23622047 in an inch part; "Len" = 2in reads 2).
     /// </summary>
     public static double? Expected(EquationTable table, EquationFacts e, bool angle) =>
         e.Value == null ? (double?)null : angle ? EquationUnits.ToDeg(e.Value.Value, table.AngleUnit) : EquationUnits.ToMm(e.Value.Value, table.LengthUnit);
