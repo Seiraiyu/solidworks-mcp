@@ -268,6 +268,7 @@ public static class Sketches
         Name = c.Name,
         Reference = references.Describe(doc, c.Feature).Reference,
         Solve = c.Solve,
+        ThreeD = c.ThreeD ? true : (bool?)null,
         Origin = c.Origin,
         XAxis = c.XAxis,
         YAxis = c.YAxis,
@@ -339,6 +340,53 @@ public static class Sketches
             }
         }
     }
+
+    /// <summary>
+    /// Every 3D line's ends, 3D spline's ends and 3D point is where the request put it, to 1e-6 mm (design 1135, 3D
+    /// sketches): relations that move a point the request placed are a failed change, not a quiet edit.
+    /// </summary>
+    public static void CheckPlaced(ReferenceService references, ISwDocument doc, SketchContents c, SketchDraft draft, BuiltSketch built)
+    {
+        string? Ref(object entity) => references.Describe(doc, entity).Reference;
+        foreach (var e in draft.Entities)
+        {
+            Point3[]? asked = e.Item switch
+            {
+                Sketch3dLine l => new[] { l.Start, l.End },
+                Sketch3dCenterLine l => new[] { l.Start, l.End },
+                Sketch3dSpline s => new[] { s.Points[0], s.Points[s.Points.Count - 1] },
+                Sketch3dPoint p => new[] { p.At },
+                _ => null,
+            };
+            if (asked == null) continue;
+            string? reference = Ref(built.Drawn[e.Id][0]);
+            Point3[]? measured = null;
+            if (e.Item is Sketch3dPoint)
+            {
+                var point = c.Points.FirstOrDefault(p => Ref(p.Entity) == reference);
+                if (point?.At3 != null) measured = new[] { point.At3 };
+            }
+            else
+            {
+                var segment = c.Segments.FirstOrDefault(s => Ref(s.Entity) == reference);
+                if (segment?.Start3 != null && segment.End3 != null) measured = new[] { segment.Start3, segment.End3 };
+            }
+            if (measured == null)
+                throw new SwAgentException(ErrorCode.VerificationFailed, $"{e.Field}: {e.Id} is not in {c.Name} as it was drawn", new JsonObject { ["field"] = e.Field, ["check"] = "placed" });
+            for (int i = 0; i < asked.Length; i++)
+            {
+                double off = SketchCurves.Distance(asked[i], measured[i]);
+                if (off > 1e-6)
+                {
+                    throw new SwAgentException(ErrorCode.VerificationFailed,
+                        $"{e.Field}: {e.Id} is {off:0.######} mm from where it was asked: {Format(asked[i])}, not {Format(measured[i])}; a relation or dimension moved it",
+                        new JsonObject { ["field"] = e.Field, ["check"] = "placed", ["expected"] = Format(asked[i]), ["measured"] = Format(measured[i]) });
+                }
+            }
+        }
+    }
+
+    static string Format(Point3 p) => System.FormattableString.Invariant($"({p.X:0.######}, {p.Y:0.######}, {p.Z:0.######})");
 
     /// <summary>Over defined, or a sketch with no solution, is a failed change; under defined is allowed.</summary>
     public static void CheckSolved(SketchContents c)
