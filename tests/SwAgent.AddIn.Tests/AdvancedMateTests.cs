@@ -21,3 +21,10 @@ public class AdvancedMateSeamTests : MateTestBase
         Assert.Contains("mate symmetric", Asm.Calls);
     }
 }
+
+public class AdvancedMateBaseTests
+{
+    [Fact]
+    public void The_base_is_an_assembly_change() =>
+        Assert.True(typeof(AssemblyChangeOperation<MateSymmetricRequest, AdvancedMateResult>).IsAssignableFrom(typeof(AdvancedMateOperation<MateSymmetricRequest>)));
+}
