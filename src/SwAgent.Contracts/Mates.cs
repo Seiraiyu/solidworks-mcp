@@ -44,6 +44,53 @@ public enum MateAlignment
     Closest,
 }
 
+[Description("An advanced or mechanical mate's kind.")]
+public enum MateKind
+{
+    [Description("Two entities held symmetric about a plane.")]
+    Symmetric,
+
+    [Description("A tab held between two width faces.")]
+    Width,
+
+    [Description("Two circular or rectangular profiles centred on each other.")]
+    ProfileCenter,
+
+    [Description("Two components turning together at a ratio.")]
+    Gear,
+
+    [Description("A rack sliding as a pinion turns.")]
+    RackPinion,
+
+    [Description("Two components turning and sliding together, as a screw and a nut.")]
+    Screw,
+
+    [Description("A follower kept on a cam.")]
+    Cam,
+
+    [Description("A concentric and a coincident pair as one mate.")]
+    Hinge,
+
+    [Description("An axis or pin held in a slot.")]
+    Slot,
+}
+
+[Description("Where a width mate holds its tab between the width faces.")]
+public enum WidthOption
+{
+    [Description("Centred between the width faces.")]
+    Centred,
+
+    [Description("Anywhere between them.")]
+    Free,
+
+    [Description("distance_mm from the first width face to the nearer tab face.")]
+    Distance,
+
+    [Description("At percent of the free travel, from the first width face.")]
+    Percent,
+}
+
 [Description("One side of a mate.")]
 public sealed class MateEntity
 {
@@ -82,7 +129,7 @@ public sealed class MateInfo
     [Description("Its persistent reference (r1.mate.…). References are opaque: pass one back exactly as it was given, and never build or change one.")]
     public string? Reference { get; set; }
 
-    [Description("Its type, for the standard mates; absent for an advanced or mechanical mate (solid_works_type says which).")]
+    [Description("Its type, for the standard mates; absent for an advanced or mechanical mate (kind says which, solid_works_type gives SOLIDWORKS' name).")]
     public MateType? Type { get; set; }
 
     [Required]
@@ -90,7 +137,7 @@ public sealed class MateInfo
     public string SolidWorksType { get; set; } = "";
 
     [Required]
-    [Description("The two things it joins, each in the assembly's coordinates and naming its component.")]
+    [Description("Everything it joins, each in the assembly's coordinates and naming its component: two for most mates, the two sides then the plane for symmetric, the width faces then the tab for width (as SOLIDWORKS lists them).")]
     public List<EntityInfo> Entities { get; set; } = new List<EntityInfo>();
 
     [Description("Which way its sides face, as SOLIDWORKS holds it.")]
@@ -99,11 +146,41 @@ public sealed class MateInfo
     [Description("True when its dimension is flipped to the other side.")]
     public bool Flipped { get; set; }
 
-    [Description("A distance mate's distance, mm.")]
+    [Description("A distance mate's distance, a width mate's distance from its first width face (option distance), or a profile-centre mate's offset, mm.")]
     public double? DistanceMm { get; set; }
 
     [Description("An angle mate's angle, degrees.")]
     public double? AngleDeg { get; set; }
+
+    [Description("Its kind, for an advanced or mechanical mate; absent for a standard mate.")]
+    public MateKind? Kind { get; set; }
+
+    [Description("A limit distance mate's lower limit, mm.")]
+    public double? MinMm { get; set; }
+
+    [Description("A limit distance mate's upper limit, mm.")]
+    public double? MaxMm { get; set; }
+
+    [Description("A limit angle mate's lower limit, degrees.")]
+    public double? MinDeg { get; set; }
+
+    [Description("A limit angle mate's upper limit, degrees.")]
+    public double? MaxDeg { get; set; }
+
+    [Description("A gear mate's ratio as SOLIDWORKS holds it, numerator over denominator.")]
+    public double? Ratio { get; set; }
+
+    [Description("A rack and pinion's or a screw's travel per turn, mm.")]
+    public double? DistancePerTurnMm { get; set; }
+
+    [Description("A width mate's option.")]
+    public WidthOption? Option { get; set; }
+
+    [Description("A width mate's position as a percentage of its free travel (option percent).")]
+    public double? Percent { get; set; }
+
+    [Description("A profile-centre mate's rotation lock.")]
+    public bool? LockRotation { get; set; }
 
     [Description("True when it is suppressed in the active configuration.")]
     public bool Suppressed { get; set; }
@@ -231,7 +308,7 @@ public sealed class MateDeleteResult : IAssemblyChangeResult
 }
 
 [Operation("mate.list", typeof(MateListResult), ReadOnly = true)]
-[Description("Lists an assembly's mates in tree order, all of them or those of one component: name, reference, type (and SOLIDWORKS' own type name for advanced and mechanical mates), the two things each joins (each naming its component, in the assembly's coordinates), alignment, distance or angle, whether it is suppressed, and its error. The assembly's own mates only; a subassembly's are in its own document. References are opaque: pass one back exactly as it was given, and never build or change one.")]
+[Description("Lists an assembly's mates in tree order, all of them or those of one component: name, reference, type, or kind for advanced and mechanical mates (with SOLIDWORKS' own type name), every entity it joins, limits and each kind's values, the two things each joins (each naming its component, in the assembly's coordinates), alignment, distance or angle, whether it is suppressed, and its error. The assembly's own mates only; a subassembly's are in its own document. References are opaque: pass one back exactly as it was given, and never build or change one.")]
 public sealed class MateListRequest
 {
     [Description("The assembly: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]

@@ -25,7 +25,7 @@
             "distance",
             "angle"
           ],
-          "description": "Its type, for the standard mates; absent for an advanced or mechanical mate (solid_works_type says which)."
+          "description": "Its type, for the standard mates; absent for an advanced or mechanical mate (kind says which, solid_works_type gives SOLIDWORKS' name)."
         },
         "solid_works_type": {
           "type": "string",
@@ -255,7 +255,7 @@
             ],
             "additionalProperties": false
           },
-          "description": "The two things it joins, each in the assembly's coordinates and naming its component."
+          "description": "Everything it joins, each in the assembly's coordinates and naming its component: two for most mates, the two sides then the plane for symmetric, the width faces then the tab for width (as SOLIDWORKS lists them)."
         },
         "alignment": {
           "type": "string",
@@ -272,11 +272,68 @@
         },
         "distance_mm": {
           "type": "number",
-          "description": "A distance mate's distance, mm."
+          "description": "A distance mate's distance, a width mate's distance from its first width face (option distance), or a profile-centre mate's offset, mm."
         },
         "angle_deg": {
           "type": "number",
           "description": "An angle mate's angle, degrees."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "symmetric",
+            "width",
+            "profile_center",
+            "gear",
+            "rack_pinion",
+            "screw",
+            "cam",
+            "hinge",
+            "slot"
+          ],
+          "description": "Its kind, for an advanced or mechanical mate; absent for a standard mate."
+        },
+        "min_mm": {
+          "type": "number",
+          "description": "A limit distance mate's lower limit, mm."
+        },
+        "max_mm": {
+          "type": "number",
+          "description": "A limit distance mate's upper limit, mm."
+        },
+        "min_deg": {
+          "type": "number",
+          "description": "A limit angle mate's lower limit, degrees."
+        },
+        "max_deg": {
+          "type": "number",
+          "description": "A limit angle mate's upper limit, degrees."
+        },
+        "ratio": {
+          "type": "number",
+          "description": "A gear mate's ratio as SOLIDWORKS holds it, numerator over denominator."
+        },
+        "distance_per_turn_mm": {
+          "type": "number",
+          "description": "A rack and pinion's or a screw's travel per turn, mm."
+        },
+        "option": {
+          "type": "string",
+          "enum": [
+            "centred",
+            "free",
+            "distance",
+            "percent"
+          ],
+          "description": "A width mate's option."
+        },
+        "percent": {
+          "type": "number",
+          "description": "A width mate's position as a percentage of its free travel (option percent)."
+        },
+        "lock_rotation": {
+          "type": "boolean",
+          "description": "A profile-centre mate's rotation lock."
         },
         "suppressed": {
           "type": "boolean",
