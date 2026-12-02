@@ -493,10 +493,7 @@ internal sealed partial class SolidWorksDocument : ISwDocument
 
     public SketchContents ReadSketch(object sketch) => SolidWorksSketchReader.Read((IFeature)sketch);
 
-    // Written in plan 11.B's Task 11, to the call shapes Task 10 measured on SOLIDWORKS 2027.
-    public ISketchEditor NewSketch3d() => throw new NotSupportedException("3D sketches are written in plan 11.B, Task 11");
-
-    public IReadOnlyList<SwAgent.AddIn.Core.ModelCurve> CurvesOf(object entity) => throw new NotSupportedException("curves are written in plan 11.B, Task 11");
+    public ISketchEditor NewSketch3d() => SolidWorksSketchEditor.Open3d(Doc);
 
     public IReadOnlyList<DimensionRecord> Dimensions(object? feature)
     {
