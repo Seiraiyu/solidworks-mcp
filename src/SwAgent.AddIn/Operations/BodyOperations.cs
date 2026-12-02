@@ -370,3 +370,43 @@ public sealed class BodyMoveCopyOperation : ModelChangeOperation<BodyMoveCopyReq
 
     static string Text(Point3 p) => FormattableString.Invariant($"{p.X:0.####}, {p.Y:0.####}, {p.Z:0.####} mm");
 }
+
+public sealed class BodyDeleteOperation : ModelChangeOperation<BodyDeleteRequest, BodyChangeResult>
+{
+    List<BodyFacts> _remain = new List<BodyFacts>();
+
+    public BodyDeleteOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string? DocumentOf(BodyDeleteRequest request) => request.Document;
+
+    protected override BodyChangeResult Change(ISwDocument doc, BodyDeleteRequest request, ModelTransaction tx, IOperationContext context)
+    {
+        bool keep = request.Keep == true;
+        var named = BodyChanges.Named(Services.References, doc, request.Bodies, "bodies", null);
+        var all = doc.ListBodies().ToList();
+        if (keep && named.Count == all.Count) throw FeatureFacts.Invalid("bodies", "keep names every body, so nothing would be deleted");
+        _remain = all.Where(b => keep == named.Any(n => n.Name == b.Name && n.Kind == b.Kind)).ToList();
+        var feature = doc.DeleteBodies(named.Select(b => b.Body).ToList(), keep)
+            ?? throw FeatureFacts.NotMade(doc, keep ? "keep body" : "delete body", $"of {string.Join(", ", named.Select(b => b.Name))}", "check that the bodies are in the part");
+        return new BodyChangeResult { Feature = BodyChanges.Made(Services.References, doc, feature, tx) };
+    }
+
+    /// <summary>The bodies remaining are exactly those expected, each with its size and centre.</summary>
+    protected override void Check(ISwDocument doc, BodyDeleteRequest request, BodyChangeResult result)
+    {
+        var now = doc.ListBodies().ToList();
+        var (missing, extra) = BodyChecks.Match(_remain.Select(b => b.Signature).ToList(), now.Select(b => b.Signature).ToList());
+        if (missing.Count > 0 || extra.Count > 0)
+        {
+            string what = missing.Count > 0
+                ? $"{string.Join(", ", missing.Select(i => _remain[i].Name))} should remain and did not"
+                : $"{string.Join(", ", extra.Select(i => now[i].Name))} should be gone and is not";
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"after the {(request.Keep == true ? "keep" : "delete")} body, {what}", new JsonObject { ["check"] = "bodies" });
+        }
+        result.Checks.Add($"exactly the {now.Count} bodies expected remain ({string.Join(", ", now.Select(b => b.Name))}), each as it was");
+        result.Bodies = now.Select(b => BodyFactsInfo.Of(Services.References, doc, b)).ToList();
+    }
+}

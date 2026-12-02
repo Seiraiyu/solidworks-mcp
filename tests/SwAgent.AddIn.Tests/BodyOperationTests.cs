@@ -259,4 +259,38 @@ public class BodyOperationTests : FeatureTestBase
         Assert.Equal((ErrorCode.InvalidArgument, field), (e.Code, (string)e.Error.Details!["field"]!));
         Assert.Empty(_part.BodyCalls);
     }
+
+    BodyChangeResult DeleteBodies(bool? keep, params string[] bodies) =>
+        Run(new BodyDeleteOperation(Services), new BodyDeleteRequest { Bodies = bodies.ToList(), Keep = keep });
+
+    [Fact]
+    public void Deleting_a_body_leaves_the_others()
+    {
+        var r = DeleteBodies(null, "B");
+        Assert.Equal("delete B", _part.BodyCalls.Single());
+        Assert.Equal("A", Assert.Single(r.Bodies).Name);
+        Assert.Equal((2, 1), (r.Change.BodiesBefore, r.Change.BodiesAfter));
+    }
+
+    [Fact]
+    public void Keeping_a_body_deletes_the_others()
+    {
+        Assert.Equal("B", Assert.Single(DeleteBodies(true, "B").Bodies).Name);
+        Assert.Equal("keep B", _part.BodyCalls.Single());
+    }
+
+    [Fact]
+    public void A_delete_that_spares_a_body_is_rolled_back()
+    {
+        _part.BodyDeleteSpares = "B";
+        Assert.Equal(ErrorCode.VerificationFailed, Fails(() => DeleteBodies(null, "B")).Code);
+        Assert.Equal(new[] { "A", "B" }, _part.ListBodies().Select(b => b.Name));
+    }
+
+    [Fact]
+    public void Keeping_every_body_deletes_nothing_and_is_refused()
+    {
+        Assert.Equal(ErrorCode.InvalidArgument, Fails(() => DeleteBodies(true, "A", "B")).Code);
+        Assert.Empty(_part.BodyCalls);
+    }
 }
