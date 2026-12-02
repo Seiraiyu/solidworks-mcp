@@ -138,6 +138,19 @@ public static class MateGeometry
         yield return Deg("relative_turn_deg", 0, Math.Max(EntityFilter.AngleDeg(before.XAxis, after.XAxis), EntityFilter.AngleDeg(before.ZAxis, after.ZAxis)));
     }
 
+    /// <summary>
+    /// A limit holds while the measured value lies within it: expected is the value clamped to the limits, so the
+    /// measurement fails exactly when the value is outside them by more than the tolerance. A condition ending _mm is
+    /// held to 0.001 mm, any other to 0.01 degrees.
+    /// </summary>
+    public static MateMeasurement WithinLimits(string condition, double measured, double min, double max) => new MateMeasurement
+    {
+        Condition = condition,
+        Expected = Math.Min(Math.Max(measured, min), max),
+        Measured = measured,
+        Tolerance = condition.EndsWith("_mm", StringComparison.Ordinal) ? DistanceToleranceMm : AngleToleranceDeg,
+    };
+
     /// <summary>The first measurement outside its tolerance, or null when every one holds.</summary>
     public static MateMeasurement? Failing(IEnumerable<MateMeasurement> measured) =>
         measured.FirstOrDefault(m => !(Math.Abs(m.Measured - m.Expected) <= m.Tolerance));
