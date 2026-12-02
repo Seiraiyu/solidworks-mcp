@@ -243,4 +243,63 @@ public class MaterialOperationTests : DocumentTestBase
         Assert.Equal(ErrorCode.WrongDocumentType, e.Code);
         Assert.Contains("block.SLDPRT", e.Error.Message);
     }
+
+    [Fact]
+    public void A_body_takes_its_own_material_and_the_mass_counts_it()
+    {
+        _part.Materials["Default"] = ("solidworks materials", "AISI 1020");
+        _part.Materials["Long"] = ("solidworks materials", "AISI 1020");
+        var r = Set("Copper", database: "solidworks materials", bodies: new List<string> { "cube" });
+        Assert.Equal(("solidworks materials", "Copper"), _part.SolidBodyList[1].Own["Default"]);
+        Assert.Equal(("solidworks materials", "Copper"), _part.SolidBodyList[1].Own["Long"]);
+        Assert.Empty(_part.SolidBodyList[0].Own);
+        Assert.Equal(72.1, r.MassAfterG, 6);
+        Assert.Equal(new[] { "Default" }, r.MassChecked);
+        Assert.True(r.Configurations[0].Bodies.Single(b => b.Body == "Cube").Own);
+        var changed = r.Change.Changed.First();
+        Assert.Equal(("Cube (Default)", "body_material", "", "Copper (solidworks materials)"), (changed.Name, changed.Property, changed.Before, changed.After));
+        Assert.Equal(("solidworks materials", "AISI 1020"), _part.Materials["Default"]);
+    }
+
+    [Fact]
+    public void An_unknown_or_repeated_body_is_refused_with_those_it_has()
+    {
+        var e = Fails(() => Set("Copper", database: "solidworks materials", bodies: new List<string> { "Sphere" }));
+        Assert.Equal("/bodies/0", e.Error.Details!["field"]);
+        Assert.Contains("Block, Cube", e.Error.Message);
+        Assert.Equal("/bodies/1", Fails(() => Set("Copper", database: "solidworks materials", bodies: new List<string> { "Cube", "cube" })).Error.Details!["field"]);
+        Assert.Empty(_part.MaterialCalls);
+    }
+
+    [Fact]
+    public void A_body_SOLIDWORKS_refuses_rolls_back_the_bodies_before_it()
+    {
+        _part.BodyMaterialRefused = "Cube";
+        var e = Fails(() => Set("Copper", database: "solidworks materials", bodies: new List<string> { "Block", "Cube" }));
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.Equal("swBodyMaterialApplicationError_ReadOnly", e.Error.Details!["result"]);
+        Assert.Contains("Block (Default)", (List<object?>)e.Error.Details!["rolled_back"]!);
+        Assert.Empty(_part.SolidBodyList[0].Own);
+    }
+
+    [Fact]
+    public void An_empty_material_gives_a_body_its_configurations_again()
+    {
+        _part.Materials["Default"] = ("solidworks materials", "AISI 1020");
+        _part.SolidBodyList[1].Own["Default"] = ("solidworks materials", "Copper");
+        var r = Set("", bodies: new List<string> { "Cube" }, configurations: new List<string> { "Default" });
+        Assert.Empty(_part.SolidBodyList[1].Own);
+        var changed = Assert.Single(r.Change.Changed);
+        Assert.Equal(("Copper (solidworks materials)", ""), (changed.Before, changed.After));
+        Assert.Equal(71.1, r.MassAfterG, 6);
+    }
+
+    [Fact]
+    public void A_body_write_SOLIDWORKS_ignores_fails_the_material_check_naming_the_body()
+    {
+        _part.MaterialIgnored = true;
+        var e = Fails(() => Set("Copper", database: "solidworks materials", bodies: new List<string> { "Cube" }));
+        Assert.Equal("material", e.Error.Details!["check"]);
+        Assert.Equal("Cube", e.Error.Details!["body"]);
+    }
 }

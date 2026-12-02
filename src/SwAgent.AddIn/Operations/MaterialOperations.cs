@@ -171,9 +171,36 @@ public sealed class MaterialSetOperation : ModelChangeOperation<MaterialSetReque
         };
     }
 
-    /// <summary>Task 7: the named bodies' own material.</summary>
-    void SetBodies(ISwDocument doc, string path, string value, string after, ModelTransaction tx) =>
-        throw FeatureFacts.Invalid("bodies", "bodies: not yet");
+    /// <summary>
+    /// The named bodies' own material, in each configuration: recorded per body with how to put its own back, or to
+    /// remove it again when it had none (IBody2.SetMaterialProperty with "", measured by plan 9.B's live run).
+    /// </summary>
+    void SetBodies(ISwDocument doc, string path, string value, string after, ModelTransaction tx)
+    {
+        foreach (string c in _configurations)
+        {
+            var configuration = doc.MaterialOf(c);
+            var facts = doc.BodyMaterials(c);
+            foreach (string body in _bodies)
+            {
+                var had = facts.First(b => b.Body == body);
+                bool own = MaterialScopes.IsOwn(had, configuration);
+                string? refused = doc.SetBodyMaterial(c, body, path, value);
+                if (refused != null)
+                {
+                    throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not set the material of the body {body} in {c}: {refused}",
+                        new JsonObject { ["body"] = body, ["configuration"] = c, ["result"] = refused });
+                }
+                tx.Edited(new ChangedItem { Name = $"{body} ({c})", Property = "body_material", Before = own ? MaterialScopes.Shown(had.Material, had.Database) : "", After = after }, () =>
+                {
+                    string? back = own
+                        ? doc.SetBodyMaterial(c, body, _library.PathOf(had.Database) ?? had.Database, had.Material)
+                        : doc.SetBodyMaterial(c, body, "", "");
+                    if (back != null) throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not give the body {body} its old material back in {c} ({back})");
+                });
+            }
+        }
+    }
 
     /// <summary>
     /// Design 1123: each configuration reads its material back, the active configuration is still active, and the active
@@ -204,9 +231,22 @@ public sealed class MaterialSetOperation : ModelChangeOperation<MaterialSetReque
         if (_configurations.Contains(_active)) CheckMass(doc, result);
     }
 
-    /// <summary>Task 7: the named bodies read their material back.</summary>
+    /// <summary>Each named body reads back the material set, or, when it was removed, has none of its own.</summary>
     void CheckBodies(ISwDocument doc)
     {
+        foreach (string c in _configurations)
+        {
+            var configuration = doc.MaterialOf(c);
+            var facts = doc.BodyMaterials(c);
+            foreach (string body in _bodies)
+            {
+                var read = facts.FirstOrDefault(b => b.Body == body);
+                bool same = read != null && (_entry == null
+                    ? !MaterialScopes.IsOwn(read, configuration)
+                    : MaterialScopes.Same(read.Material, _entry.Name) && MaterialScopes.Same(read.Database, _entry.Database));
+                if (!same) throw Failed(c, read?.Material, read?.Database, body);
+            }
+        }
     }
 
     SwAgentException Failed(string configuration, string? name, string? database, string? body = null)
