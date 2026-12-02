@@ -10,7 +10,8 @@ namespace SwAgent.AddIn;
 /// Surface editing (design 1135; plan 11.E), with the selection marks and call shapes plan 11.E's diagnostic pass
 /// measured on SOLIDWORKS 2027 SP0 (runs 20261202-132124-324, 20261202-132315-089 and 20261202-132351-498, all
 /// surface-edit-diagnostics; none crashed SOLIDWORKS). UI thread only. Each call selects what it needs, makes the
-/// feature and clears the selection (MakeSurface, 11.D's); millimetres become metres here.
+/// feature and clears the selection (MakeSurface, 11.D's); millimetres become metres here. A standard trim
+/// (surface.trim) is not offered: SOLIDWORKS 2027 trimmed only a side it picked itself (#81).
 /// </summary>
 internal sealed partial class SolidWorksDocument
 {
@@ -22,17 +23,6 @@ internal sealed partial class SolidWorksDocument
 
     /// <summary>The knit tolerance SOLIDWORKS read back when given 0 with gap control off, m (measured: 2.5e-6).</summary>
     const double OwnKnitToleranceM = 2.5e-6;
-
-    /// <summary>The mark PreTrimSurface reads its tool with (measured: 0).</summary>
-    const int TrimToolMark = 0;
-
-    /// <summary>
-    /// The marks a pre-trimmed piece to keep is tried with, in order. Not measured: picking a piece by point through
-    /// api.call never made a trim (SelectByID2 FACE or SURFACEBODY at the point returned false; SelectByRay faces or
-    /// surface bodies at marks 0 to 2 selected, and then PostTrimSurface made nothing), so pieces are taken from
-    /// GetPreTrimmedBodies here, and the advanced-modelling suite's case 40 (each side kept in turn) is their test.
-    /// </summary>
-    static readonly int[] TrimPieceMarks = { 0, 1, 2 };
 
     /// <summary>The mark InsertFillSurface2's boundary edges are selected with (measured: 0 made nothing, 1 made it with the edges passed too).</summary>
     const int FillEdgeMark = 1;
@@ -72,35 +62,6 @@ internal sealed partial class SolidWorksDocument
         double tolerance = s.GapToleranceMm is double gap ? gap / Mm : OwnKnitToleranceM;
         return Doc.FeatureManager.InsertSewRefSurface(true, s.FormSolid, true, tolerance, tolerance);
     });
-
-    /// <summary>
-    /// A standard trim: the tool selected (<see cref="TrimToolMark"/>), PreTrimSurface (not mutual, keep what is picked),
-    /// the pieces GetPreTrimmedBodies gives for each body, the one under each keep point selected, then PostTrimSurface
-    /// without knitting. PostTrimSurface always follows PreTrimSurface, so SOLIDWORKS is never left mid-trim. The piece's
-    /// mark was not measured (<see cref="TrimPieceMarks"/>): each is tried until SOLIDWORKS makes the trim. Measured: the
-    /// tool at mark 0 made a TrimRefSurface; with no piece picked it kept a side of its own choosing, which the operation's
-    /// keep-point check refuses.
-    /// </summary>
-    public object? SurfaceTrim(IReadOnlyList<object> bodies, object tool, IReadOnlyList<Point3> keep)
-    {
-        foreach (int mark in TrimPieceMarks)
-        {
-            var made = MakeSurface(() => Pick(tool is IBody2 ? FolderBody(tool) : tool, append: false, mark: TrimToolMark), () =>
-            {
-                var features = Doc.FeatureManager;
-                features.PreTrimSurface(false, false, false, false);
-                var pieces = bodies.SelectMany(b => features.GetPreTrimmedBodies((Body2)FolderBody(b)) as object[] ?? new object[0]).OfType<IBody2>().ToList();
-                foreach (var p in keep)
-                {
-                    var piece = pieces.OrderBy(b => (b.GetFaces() as object[] ?? new object[0]).Select(f => Distance(f, p)).DefaultIfEmpty(double.PositiveInfinity).Min()).FirstOrDefault();
-                    piece?.Select2(true, Marked(mark));
-                }
-                return features.PostTrimSurface(false);
-            });
-            if (made != null) return made;
-        }
-        return null;
-    }
 
     /// <summary>
     /// InsertFillSurface2 with the edges selected (<see cref="FillEdgeMark"/>) and passed as the patch boundaries, each

@@ -56,26 +56,6 @@ public sealed class SurfaceKnitRequest
     public double? GapToleranceMm { get; set; }
 }
 
-[Operation("surface.trim", typeof(FeatureResult))]
-[Description("Trims surface bodies with a tool (a plane, a sketch, a face, or a surface body), keeping the pieces that hold the keep points: a standard trim. Lengths in mm, in the part. Checked: the feature exists as a trim, rebuilds without error, and has faces; the surfaces' total area fell; each keep point lies on a surface left, to 1e-6 mm; the solid bodies and their volume are unchanged. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
-public sealed class SurfaceTrimRequest
-{
-    [Description("The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
-    public string? Document { get; set; }
-
-    [Required]
-    [Description("The surface bodies to trim: their references or names as body.list gives them.")]
-    public List<string> Bodies { get; set; } = new List<string>();
-
-    [Required]
-    [Description("What cuts them: a plane's or sketch's name or reference, a face's reference, or a surface body's name or reference (not one of bodies).")]
-    public string Tool { get; set; } = "";
-
-    [Required]
-    [Description("A point on each piece to keep, mm in the part: each within 1e-6 mm of a face of bodies (model.find and model.measure give points on faces).")]
-    public List<Point3> Keep { get; set; } = new List<Point3>();
-}
-
 [Operation("surface.fill", typeof(FeatureResult))]
 [Description("Fills the hole a closed loop of edges bounds with a new surface patch, meeting the faces along the loop with contact, tangent or curvature continuity, and optionally merged (knitted) into the surfaces around it. Checked: the feature exists as a filled surface, rebuilds without error, has faces, and left the solid bodies and their volume unchanged; unmerged, it made a new surface body, the edges lie on its open edges, to 1e-6 mm, and its open edges are no longer than the edges, to 1e-6 relative; merged, the surfaces' open edges are shorter by exactly the edges' length, to 1e-6 relative. Its area is reported. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
 public sealed class SurfaceFillRequest

@@ -391,9 +391,6 @@ public interface ISwDocument
     /// <summary>A knit of surface bodies (each a <see cref="BodyFacts.Body"/>), into a solid when asked; the new feature, or null when SOLIDWORKS made none.</summary>
     object? SurfaceKnit(System.Collections.Generic.IReadOnlyList<object> bodies, SurfaceKnitSpec spec);
 
-    /// <summary>A standard trim of surface bodies by a plane, sketch, face or surface body, keeping the piece at each point (mm in the part); the new feature, or null when SOLIDWORKS made none.</summary>
-    object? SurfaceTrim(System.Collections.Generic.IReadOnlyList<object> bodies, object tool, System.Collections.Generic.IReadOnlyList<Point3> keep);
-
     /// <summary>A filled surface in the closed loop of <paramref name="edges"/>; the new feature, or null when SOLIDWORKS made none.</summary>
     object? SurfaceFill(System.Collections.Generic.IReadOnlyList<object> edges, SurfaceFillSpec spec);
 

@@ -20,7 +20,7 @@ public sealed class AdvancedModellingSuiteRun : LiveRun
 
 /// <summary>
 /// The advanced-modelling live suite (design 1135, Testing; plan 11.A covers bodies, cases 1 to 12 without 8 (body.split, deferred), and the closing case
-/// 100; plan 11.B 3D sketches, converts and offsets, cases 13 to 19; plan 11.C curves and cosmetic threads, cases 20 to 28 without 25 (curve.split_line, out: #73); plan 11.D surfaces from sketches, cases 29 to 36 without 31 (cap_ends, out: #78); plan 11.E surface editing, cases 37 to 43; plan 11.F adds its own between them). Every case drives seiraiyu2's SOLIDWORKS through
+/// 100; plan 11.B 3D sketches, converts and offsets, cases 13 to 19; plan 11.C curves and cosmetic threads, cases 20 to 28 without 25 (curve.split_line, out: #73); plan 11.D surfaces from sketches, cases 29 to 36 without 31 (cap_ends, out: #78); plan 11.E surface editing, cases 37 to 43 without 40 (surface.trim, out: #81); plan 11.F adds its own between them). Every case drives seiraiyu2's SOLIDWORKS through
 /// SwAgent.Client exactly as swmcp serve does, in [Step] order, and checks values exactly. Its part has two 20 mm cubes
 /// overlapping by 10 mm: A from x 0 to 20 (the scratch block), B from x 10 to 30. Every change a case makes is deleted
 /// again before the next, so each starts from the two cubes. Skipped unless SWMCP_LIVE=1.
@@ -619,6 +619,26 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
         Assert.Empty(left.Bodies);
     }
 
+    /// <summary>The surfaces part's features once case 29 made its block: what Tidy leaves.</summary>
+    static HashSet<string>? _baseline;
+
+    /// <summary>
+    /// Deletes every top-level feature an earlier surface case left (one that failed before it cleaned up), newest
+    /// first, so one case's failure cannot fail the next (plan 11.E's live run 20261202-134125-465).
+    /// </summary>
+    async Task Tidy()
+    {
+        if (_surfaces == null || _baseline == null) return;
+        for (int i = 0; i < 100; i++)
+        {
+            var left = (await Call<ModelTreeRequest, ModelTreeResult>(new ModelTreeRequest { Document = _surfaces })).Features
+                .LastOrDefault(f => f.Parent == null && !_baseline.Contains(f.Name) && !f.Type.EndsWith("BodyFolder", StringComparison.Ordinal));
+            if (left == null) return;
+            _run.Say($"tidy: deleting {left.Name}, left by an earlier case");
+            await Call<FeatureDeleteRequest, FeatureDeleteResult>(new FeatureDeleteRequest { Document = _surfaces, Features = new List<string> { left.Name }, Children = DeleteChildren.Delete });
+        }
+    }
+
     async Task<int> SurfaceFeatures() => (await Call<ModelTreeRequest, ModelTreeResult>(new ModelTreeRequest { Document = _surfaces })).Features.Count;
 
     [SkippableFact, Step(29)]
@@ -627,6 +647,7 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
         await _run.RequireOnlyOwnDocumentsAsync();
         var block = await Call<DiagScratchBlockRequest, DocumentInfo>(new DiagScratchBlockRequest { Path = New("surfaces", ".SLDPRT"), XMm = 40, YMm = 20, ZMm = 10 });
         _surfaces = block.Path!;
+        _baseline = new HashSet<string>((await Call<ModelTreeRequest, ModelTreeResult>(new ModelTreeRequest { Document = _surfaces })).Features.Select(f => f.Name), StringComparer.Ordinal);
         var fence = await SketchOn("front", "fence", OneLine(60, 0, 90, 0));
         var made = await Call<SurfaceExtrudeRequest, FeatureResult>(new SurfaceExtrudeRequest { Document = _surfaces, Sketch = fence.Sketch.Name, DepthMm = 20 });
         Near(600, OneSurface(made), "the surface's area", AreaTolerance);
@@ -639,6 +660,7 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
     public Task A_half_circle_extruded_is_200_pi() => _run.CaseAsync(30, "a half circle of radius 10 mm extruded 20 mm: 200π mm²", async () =>
     {
         Skip.If(_surfaces == null, "case 29 made no part");
+        await Tidy();
         var arch = await SketchOn("front", "arch", new SketchGeometry
         {
             Arcs = new List<SketchArc> { new SketchArc { Id = "a", Center = new Point2(130, 40), Start = new Point2(140, 40), End = new Point2(120, 40) } },
@@ -653,6 +675,7 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
     public Task A_line_revolved_is_Pappus_area() => _run.CaseAsync(32, "a 10 mm line 20 mm from the axis revolved 360°: 400π mm²; a quarter turn: 100π mm², bounded by the line", async () =>
     {
         Skip.If(_surfaces == null, "case 29 made no part");
+        await Tidy();
         SketchGeometry Wall() => new SketchGeometry
         {
             Lines = new List<SketchLine> { new SketchLine { Id = "l", Start = new Point2(220, 0), End = new Point2(220, 10) } },
@@ -680,6 +703,7 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
     public Task A_line_swept_along_its_normal_is_its_length_times_the_path() => _run.CaseAsync(33, "a 10 mm line swept 50 mm along its normal: 500 mm², bounded by the line", async () =>
     {
         Skip.If(_surfaces == null, "case 29 made no part");
+        await Tidy();
         var rung = await SketchOn("front", "rung", OneLine(100, 0, 110, 0));
         // On top, the sketch's y runs along -z: (100, -50) is (100, 0, 50) in the part.
         var rail = await SketchOn("top", "rail", OneLine(100, 0, 100, -50));
@@ -694,6 +718,7 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
     public Task A_loft_between_two_lines_is_bounded_by_both() => _run.CaseAsync(34, "a loft between two 30 mm lines 30 mm apart: bounded by both", async () =>
     {
         Skip.If(_surfaces == null, "case 29 made no part");
+        await Tidy();
         var plane = await Call<RefgeomPlaneRequest, FeatureResult>(new RefgeomPlaneRequest { Document = _surfaces, Mode = PlaneMode.Offset, From = "front", DistanceMm = 30 });
         var low = await SketchOn("front", "low", OneLine(120, 0, 150, 0));
         var high = await SketchOn(plane.Feature.Name!, "high", OneLine(120, 10, 150, 10));
@@ -710,6 +735,7 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
     public Task Planar_surfaces_fill_their_loops() => _run.CaseAsync(35, "a 40 × 40 sketch made a planar surface: 1600 mm²; the block's four top edges: 800 mm²", async () =>
     {
         Skip.If(_surfaces == null, "case 29 made no part");
+        await Tidy();
         var pad = await SketchOn("front", "pad", new SketchGeometry
         {
             Rectangles = new List<SketchRectangle> { new SketchRectangle { Id = "r", Corner1 = new Point2(60, 60), Corner2 = new Point2(100, 100) } },
@@ -735,6 +761,7 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
     public Task Wrong_surface_requests_change_nothing() => _run.CaseAsync(36, "refusals: a through_all surface extrude, a reversed mid_plane one, a planar surface in an open sketch; nothing made", async () =>
     {
         Skip.If(_surfaces == null, "case 29 made no part");
+        await Tidy();
         var open = await SketchOn("front", "open", OneLine(60, 120, 90, 120));
         int features = await SurfaceFeatures();
         var through = await Refused(() => Call<SurfaceExtrudeRequest, FeatureResult>(new SurfaceExtrudeRequest { Document = _surfaces, Sketch = open.Sketch.Name, End = ExtrudeEnd.ThroughAll }));
@@ -773,6 +800,7 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
     public Task Faces_offset_keep_their_area_and_distance() => _run.CaseAsync(37, "the block's top face offset 5 mm: 800 mm², its boundary 5 mm off; the top and a side copied: 1200 mm²", async () =>
     {
         Skip.If(_surfaces == null, "case 29 made no part");
+        await Tidy();
         string top = await FindOn(TopologyKind.Face, Q(20, 10, 10));
         var up = await Call<SurfaceOffsetRequest, FeatureResult>(new SurfaceOffsetRequest { Document = _surfaces, Faces = new List<string> { top }, DistanceMm = 5 });
         Near(800, OneSurface(up), "the offset's area", AreaTolerance);
@@ -790,6 +818,7 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
     public Task Walls_and_floor_knit_into_one() => _run.CaseAsync(38, "a 20 mm cube's walls and floor knitted: one surface body of 2000 mm²", async () =>
     {
         Skip.If(_surfaces == null, "case 29 made no part");
+        await Tidy();
         var walls = await Call<SurfaceExtrudeRequest, FeatureResult>(new SurfaceExtrudeRequest
         {
             Document = _surfaces, Sketch = (await SketchOn("front", "cube_walls", Box(200, 0, 220, 20))).Sketch.Name, DepthMm = 20,
@@ -820,28 +849,11 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
         return string.Join("; ", knit.Checks);
     });
 
-    [SkippableFact, Step(40)]
-    public Task A_trim_keeps_the_side_asked() => _run.CaseAsync(40, "a 40 × 40 planar surface trimmed at x 70: the x > 70 side kept is 1200 mm², the other 400 mm²", async () =>
-    {
-        Skip.If(_surfaces == null, "case 29 made no part");
-        var pad = await Call<SurfacePlanarRequest, FeatureResult>(new SurfacePlanarRequest { Document = _surfaces, Sketch = (await SketchOn("front", "trim_pad", Box(60, 140, 100, 180))).Sketch.Name });
-        var plane = await Call<RefgeomPlaneRequest, FeatureResult>(new RefgeomPlaneRequest { Document = _surfaces, Mode = PlaneMode.Offset, From = "right", DistanceMm = 70 });
-        string body = (await SurfaceBodies()).Single().Name;
-        SurfaceTrimRequest Keep(Point3 p) => new SurfaceTrimRequest { Document = _surfaces, Bodies = new List<string> { body }, Tool = plane.Feature.Name!, Keep = new List<Point3> { p } };
-        var wide = await Call<SurfaceTrimRequest, FeatureResult>(Keep(Q(85, 160, 0)));
-        Near(1200, wide.Change.SurfaceAreaAfterMm2, "the wide side", AreaTolerance);
-        await Call<FeatureDeleteRequest, FeatureDeleteResult>(new FeatureDeleteRequest { Document = _surfaces, Features = new List<string> { wide.Feature.Name! } });
-        var narrow = await Call<SurfaceTrimRequest, FeatureResult>(Keep(Q(65, 160, 0)));
-        Near(400, narrow.Change.SurfaceAreaAfterMm2, "the narrow side", AreaTolerance);
-        await Drop(narrow.Feature.Name!, pad.Feature.Name!);
-        await Call<FeatureDeleteRequest, FeatureDeleteResult>(new FeatureDeleteRequest { Document = _surfaces, Features = new List<string> { plane.Feature.Name! } });
-        return $"{string.Join("; ", wide.Checks)} | {string.Join("; ", narrow.Checks)}";
-    });
-
     [SkippableFact, Step(41)]
     public Task A_fill_closes_a_tube() => _run.CaseAsync(41, "a 40 × 20 tube's top filled: a surface bounded by its 120 mm; merged, the tube's open edges fall from 240 to 120 mm", async () =>
     {
         Skip.If(_surfaces == null, "case 29 made no part");
+        await Tidy();
         var tube = await Call<SurfaceExtrudeRequest, FeatureResult>(new SurfaceExtrudeRequest
         {
             Document = _surfaces, Sketch = (await SketchOn("front", "tube", Box(140, 60, 180, 80))).Sketch.Name, DepthMm = 10,
@@ -861,6 +873,7 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
     public Task A_planar_surface_thickens_to_its_area_times_the_thickness() => _run.CaseAsync(42, "a 40 × 40 planar surface thickened 2 mm: a solid of 3200 mm³", async () =>
     {
         Skip.If(_surfaces == null, "case 29 made no part");
+        await Tidy();
         var pad = await Call<SurfacePlanarRequest, FeatureResult>(new SurfacePlanarRequest { Document = _surfaces, Sketch = (await SketchOn("front", "thick_pad", Box(60, 60, 100, 100))).Sketch.Name });
         string body = (await SurfaceBodies()).Single().Name;
         var thick = await Call<SurfaceThickenRequest, FeatureResult>(new SurfaceThickenRequest { Document = _surfaces, Body = body, ThicknessMm = 2 });
@@ -873,9 +886,10 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
     });
 
     [SkippableFact, Step(43)]
-    public Task Wrong_surface_edits_change_nothing() => _run.CaseAsync(43, "refusals: a knit of one body, a thicken of the block, a keep point off the surface, a negative offset; nothing made", async () =>
+    public Task Wrong_surface_edits_change_nothing() => _run.CaseAsync(43, "refusals: a knit of one body, a thicken of the block, a negative offset; nothing made", async () =>
     {
         Skip.If(_surfaces == null, "case 29 made no part");
+        await Tidy();
         var pad = await Call<SurfacePlanarRequest, FeatureResult>(new SurfacePlanarRequest { Document = _surfaces, Sketch = (await SketchOn("front", "refused_pad", Box(60, 200, 100, 240))).Sketch.Name });
         string body = (await SurfaceBodies()).Single().Name;
         string block = (await Call<BodyListRequest, BodyListResult>(new BodyListRequest { Document = _surfaces, Kind = BodyKind.Solid })).Bodies.Single().Name;
@@ -883,12 +897,11 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
         int features = await SurfaceFeatures();
         var one = await Refused(() => Call<SurfaceKnitRequest, FeatureResult>(new SurfaceKnitRequest { Document = _surfaces, Bodies = new List<string> { body } }));
         var solid = await Refused(() => Call<SurfaceThickenRequest, FeatureResult>(new SurfaceThickenRequest { Document = _surfaces, Body = block, ThicknessMm = 2 }));
-        var off = await Refused(() => Call<SurfaceTrimRequest, FeatureResult>(new SurfaceTrimRequest { Document = _surfaces, Bodies = new List<string> { body }, Tool = "right", Keep = new List<Point3> { Q(85, 300, 0) } }));
         var negative = await Refused(() => Call<SurfaceOffsetRequest, FeatureResult>(new SurfaceOffsetRequest { Document = _surfaces, Faces = new List<string> { top }, DistanceMm = -1 }));
-        Assert.All(new[] { one, solid, off, negative }, e => Assert.Equal(ErrorCode.InvalidArgument, e.Code));
+        Assert.All(new[] { one, solid, negative }, e => Assert.Equal(ErrorCode.InvalidArgument, e.Code));
         Assert.Equal(features, await SurfaceFeatures());
         await Drop(pad.Feature.Name!);
-        return $"refused: {one.Message} | {solid.Message} | {off.Message} | {negative.Message}";
+        return $"refused: {one.Message} | {solid.Message} | {negative.Message}";
     });
 
     [SkippableFact, Step(100)]

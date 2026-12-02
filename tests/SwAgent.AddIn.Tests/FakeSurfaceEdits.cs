@@ -16,7 +16,6 @@ sealed partial class FakeDocument
 {
     public List<(List<object> Faces, double DistanceMm, bool Reverse)> SurfaceOffsets { get; } = new List<(List<object>, double, bool)>();
     public List<(List<object> Bodies, SurfaceKnitSpec Spec)> SurfaceKnits { get; } = new List<(List<object>, SurfaceKnitSpec)>();
-    public List<(List<object> Bodies, object Tool, List<Point3> Keep)> SurfaceTrims { get; } = new List<(List<object>, object, List<Point3>)>();
     public List<(List<object> Edges, SurfaceFillSpec Spec)> SurfaceFills { get; } = new List<(List<object>, SurfaceFillSpec)>();
     public List<(object Body, SurfaceThickenSpec Spec)> SurfaceThickens { get; } = new List<(object, SurfaceThickenSpec)>();
 
@@ -28,12 +27,6 @@ sealed partial class FakeDocument
 
     /// <summary>The volume of the solid a closing knit makes, mm³.</summary>
     public double KnitSolidVolumeMm3 { get; set; } = 8000;
-
-    /// <summary>The share of the trimmed bodies' area a trim keeps.</summary>
-    public double TrimKeeps { get; set; } = 0.75;
-
-    /// <summary>What DistanceMm reads from a trimmed body's faces to any point (a trim that kept another piece).</summary>
-    public double TrimKeepMissMm { get; set; }
 
     /// <summary>A merged fill leaves its edges open.</summary>
     public bool FillLeavesOpen { get; set; }
@@ -119,21 +112,6 @@ sealed partial class FakeDocument
             var knitted = Shape(name, BodyKind.Surface, 0, origin, null, area);
             if (KnitStaysOpen) _openEdges[knitted.Entity] = new List<FakeEntity> { OpenEdge(name, ModelCurve.Line(origin, new Point3(20, 0, 0)), 0) };
             return kept.Concat(new[] { knitted }).ToList();
-        });
-    }
-
-    /// <summary>The bodies replaced by one of TrimKeeps of their area, whose faces read TrimKeepMissMm from any point.</summary>
-    public object? SurfaceTrim(IReadOnlyList<object> bodies, object tool, IReadOnlyList<Point3> keep)
-    {
-        SurfaceTrims.Add((bodies.ToList(), tool, keep.ToList()));
-        Refusing("a trim");
-        if (FeatureRefuses) return null;
-        var used = bodies.Select(ShapeOf).ToList();
-        return Replacing("Surface-Trim", SurfaceFacts.TrimType, 1, name =>
-        {
-            var trimmed = Shape(name, BodyKind.Surface, 0, new Point3(0, 0, 0), null, used.Sum(s => s.AreaMm2) * TrimKeeps);
-            trimmed.Faces.ForEach(f => f.Info.DistanceMm = TrimKeepMissMm);
-            return Shapes.Where(s => !used.Contains(s)).Concat(new[] { trimmed }).ToList();
         });
     }
 

@@ -18,8 +18,6 @@ public abstract class SurfaceEditTestBase : SurfaceTestBase
 
     internal FeatureResult Fill(SurfaceFillRequest request) => Run(new SurfaceFillOperation(Services), request);
 
-    internal FeatureResult Trim(SurfaceTrimRequest request) => Run(new SurfaceTrimOperation(Services), request);
-
     internal FeatureResult Knit(SurfaceKnitRequest request) => Run(new SurfaceKnitOperation(Services), request);
 
     /// <summary>A 20 mm cube's walls (1600 mm², open top and bottom), floor and lid (400 mm² each), three surface bodies.</summary>
@@ -164,62 +162,6 @@ public class SurfaceKnitTests : SurfaceEditTestBase
         wide.GapToleranceMm = 2;
         Assert.Equal("gap_tolerance_mm", Field(Assert.Throws<SwAgentException>(() => Knit(wide))));
         Assert.Empty(doc.SurfaceKnits);
-    }
-}
-
-public class SurfaceTrimTests : SurfaceEditTestBase
-{
-    static SurfaceTrimRequest ByRight(params Point3[] keep) => new SurfaceTrimRequest { Bodies = new List<string> { "pad" }, Tool = "right", Keep = keep.ToList() };
-
-    [Fact]
-    public void A_trim_keeps_less_area_and_the_piece_asked()
-    {
-        var doc = Part();
-        doc.AddSurface("pad", 1600, FakeDocument.Square(60, 140, 40));
-        var made = Trim(ByRight(Q(85, 160, 0)));
-        Assert.Equal("Surface-Trim1", made.Feature.Name);
-        Assert.Contains("it cut the surfaces' area from 1600 to 1200 mm²", made.Checks);
-        Assert.Contains("each of the 1 keep points lies on a surface it kept, to 1e-6 mm", made.Checks);
-        Assert.Contains(made.Checks, c => c.StartsWith("the volume stayed"));
-        var call = doc.SurfaceTrims.Single();
-        Assert.Equal(ReferenceKind.Plane, doc.Describe(call.Tool).Kind);
-        Assert.Equal(85, call.Keep.Single().X);
-    }
-
-    [Fact]
-    public void A_surface_body_cuts_as_a_tool()
-    {
-        var doc = Part();
-        doc.AddSurface("pad", 1600, FakeDocument.Square(60, 140, 40));
-        var blade = doc.AddSurface("blade", 400);
-        Trim(new SurfaceTrimRequest { Bodies = new List<string> { "pad" }, Tool = "blade", Keep = new List<Point3> { Q(85, 160, 0) } });
-        Assert.Same(blade.Entity, doc.SurfaceTrims.Single().Tool);
-    }
-
-    [Fact]
-    public void A_trim_that_cuts_nothing_or_keeps_another_piece_is_rolled_back()
-    {
-        var doc = Part();
-        doc.AddSurface("pad", 1600, FakeDocument.Square(60, 140, 40));
-        doc.TrimKeeps = 1;
-        Assert.Equal("trimmed", Check(Assert.Throws<SwAgentException>(() => Trim(ByRight(Q(85, 160, 0))))));
-        doc.TrimKeeps = 0.75;
-        doc.TrimKeepMissMm = 15;
-        Assert.Equal("kept", Check(Assert.Throws<SwAgentException>(() => Trim(ByRight(Q(85, 160, 0))))));
-        var pad = doc.ListBodies().Single();
-        Assert.Equal(("pad", 1600.0), (pad.Name, pad.AreaMm2));
-    }
-
-    [Fact]
-    public void Wrong_trims_are_refused()
-    {
-        var doc = Part();
-        doc.AddSurface("pad", 1600, FakeDocument.Square(60, 140, 40));
-        doc.AddBody("far", BodyKind.Surface, 0, Q(0, 0, 0), null, areaMm2: 100);
-        Assert.Equal("keep", Field(Assert.Throws<SwAgentException>(() => Trim(ByRight()))));
-        Assert.Equal("/keep/0", Field(Assert.Throws<SwAgentException>(() => Trim(new SurfaceTrimRequest { Bodies = new List<string> { "far" }, Tool = "right", Keep = new List<Point3> { Q(85, 160, 0) } }))));
-        Assert.Equal("tool", Field(Assert.Throws<SwAgentException>(() => Trim(new SurfaceTrimRequest { Bodies = new List<string> { "pad" }, Tool = "pad", Keep = new List<Point3> { Q(85, 160, 0) } }))));
-        Assert.Empty(doc.SurfaceTrims);
     }
 }
 

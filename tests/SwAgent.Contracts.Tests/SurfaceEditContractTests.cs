@@ -9,7 +9,6 @@ public class SurfaceEditContractTests
     [Theory]
     [InlineData("surface.offset", "sw_surface_offset")]
     [InlineData("surface.knit", "sw_surface_knit")]
-    [InlineData("surface.trim", "sw_surface_trim")]
     [InlineData("surface.fill", "sw_surface_fill")]
     [InlineData("surface.thicken", "sw_surface_thicken")]
     public void Each_surface_edit_is_a_change_answering_a_feature(string name, string tool)
@@ -35,11 +34,8 @@ public class SurfaceEditContractTests
     }
 
     [Fact]
-    public void Trim_fill_and_thicken_round_trip()
+    public void Fill_and_thicken_round_trip()
     {
-        string trim = JsonCodec.Serialize(new SurfaceTrimRequest { Bodies = new List<string> { "Surface-Plane1" }, Tool = "Plane1", Keep = new List<Point3> { new Point3(85, 160, 0) } });
-        Assert.Contains("\"tool\":\"Plane1\"", trim);
-        Assert.Contains("\"keep\":[{\"x\":85,\"y\":160,\"z\":0}]", trim);
         string fill = JsonCodec.Serialize(new SurfaceFillRequest { Edges = new List<string> { "r1.edge.AQ" }, Continuity = FillContinuity.Curvature, Merge = true });
         Assert.Contains("\"continuity\":\"curvature\"", fill);
         Assert.Contains("\"merge\":true", fill);
