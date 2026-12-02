@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "description": "Adds a revision to a revision table (IRevisionTableAnnotation.AddRevision), then writes its description, and its date and approval when given, into its row's cells one at a time. revision defaults to the next after the table's last row: letters A, B … Z, AA, or numbers 1, 2 … keeping their width; A for an empty table; a last revision that is neither needs revision given. A revision already in the table is refused. Checked by reading the table back, not by SOLIDWORKS' answer: one more row, whose revision, description, and date and approval when given, read back as written; and no command is left open (SOLIDWORKS can start placing a revision symbol; it is ended first). Otherwise the row is deleted with its symbols (rolled back). On SOLIDWORKS 2027 SP0 the revision table does not update the drawing's Revision custom property (#97), and its current revision lags after a row is deleted, so neither is checked: the property is read back and reported, not relied on. The models are unchanged. Waits, changing nothing (busy, user_editing), while the user edits a view's sketch or the sheet format (sheet_format: true) or has a command open. After the user exits a view's sketch, SOLIDWORKS keeps that view activated and changes keep waiting until the user lets go of it: ask them to double-click the sheet outside every view.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The drawing: its title, its full path, or its file name with the extension. The active document when absent."
+    },
+    "table": {
+      "type": "string",
+      "description": "The revision table: a reference (r1.table.…) or its name (with @sheet when names repeat)."
+    },
+    "description": {
+      "type": "string",
+      "description": "What changed, for the description cell. Not empty."
+    },
+    "revision": {
+      "type": "string",
+      "description": "The revision (B, 02). The next after the table's last when absent."
+    },
+    "date": {
+      "type": "string",
+      "description": "The date cell's text, as it should read (2026-12-02). SOLIDWORKS' own date when absent."
+    },
+    "approved": {
+      "type": "string",
+      "description": "The approved cell's text (initials). Empty when absent."
+    }
+  },
+  "required": [
+    "table",
+    "description"
+  ],
+  "additionalProperties": false
+}

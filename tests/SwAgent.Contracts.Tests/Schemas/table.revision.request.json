@@ -1,0 +1,44 @@
+{
+  "type": "object",
+  "description": "Puts a revision table on a sheet (ISheet.InsertRevisionTable2) from SOLIDWORKS' standard revision template, with circle revision symbols: at (sheet mm) puts its anchor corner there, the sheet format's revision anchor when absent. SOLIDWORKS takes one per sheet, so a sheet that has one is refused (add rows with table.add_revision, or delete it with table.delete). Checked by reading it back, not by SOLIDWORKS' answer: the sheet's revision table is this one, it reads as a revision table with a revision and a description column, and no command is left open (any SOLIDWORKS leaves open is ended first). Otherwise the table is deleted again (rolled back). The models are unchanged. Waits, changing nothing (busy, user_editing), while the user edits a view's sketch or the sheet format (sheet_format: true) or has a command open. After the user exits a view's sketch, SOLIDWORKS keeps that view activated and changes keep waiting until the user lets go of it: ask them to double-click the sheet outside every view.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The drawing: its title, its full path, or its file name with the extension (e.g. part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "sheet": {
+      "type": "string",
+      "description": "The sheet: a reference (r1.sheet.…) or its name. The active sheet when absent."
+    },
+    "at": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "description": "Mm to the right of the sheet's lower-left corner."
+        },
+        "y": {
+          "type": "number",
+          "description": "Mm above the sheet's lower-left corner."
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "additionalProperties": false,
+      "description": "Where the table's anchor corner goes, sheet mm. The sheet format's revision anchor when absent."
+    },
+    "anchor": {
+      "type": "string",
+      "enum": [
+        "top_left",
+        "top_right",
+        "bottom_left",
+        "bottom_right"
+      ],
+      "description": "Which corner of the table is at at: top_left, top_right, bottom_left or bottom_right; top_right when absent."
+    }
+  },
+  "additionalProperties": false
+}
