@@ -1017,7 +1017,7 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
     });
 
     [SkippableFact, Step(48)]
-    public Task A_gusset_in_the_frames_corner() => _run.CaseAsync(48, "a gusset in the frame's corner at the origin, legs 50 mm, 5 mm thick: 6250 mm³; chamfered 10 mm: 6000 mm³", async () =>
+    public Task A_gusset_in_the_frames_corner() => _run.CaseAsync(48, "a gusset in the frame's corner at the origin, legs 50 mm, 5 mm thick: 6250 mm³; legs 40 and 20 mm at the edge's start: 2000 mm³", async () =>
     {
         Skip.If(_frame == null, "case 45 made no frame");
         var faces = new List<string> { await WeldFace(200, 20, 0), await WeldFace(20, 150, 0) };
@@ -1027,13 +1027,13 @@ public sealed class AdvancedModellingSuite : IClassFixture<AdvancedModellingSuit
         });
         Near(6250, plain.Bodies.Single().VolumeMm3, "the gusset's volume");
         await WeldDrop(plain.Feature.Name!);
-        var chamfered = await Call<WeldmentGussetRequest, WeldmentResult>(new WeldmentGussetRequest
+        var start = await Call<WeldmentGussetRequest, WeldmentResult>(new WeldmentGussetRequest
         {
-            Document = _weld, Faces = faces, ThicknessMm = 5, Profile = new GussetProfile { D1Mm = 50, D2Mm = 50, ChamferMm = 10 },
+            Document = _weld, Faces = faces, ThicknessMm = 5, Profile = new GussetProfile { D1Mm = 40, D2Mm = 20 }, Location = GussetLocation.Start,
         });
-        Near(6000, chamfered.Bodies.Single().VolumeMm3, "the chamfered gusset's volume");
-        await WeldDrop(chamfered.Feature.Name!);
-        return $"{string.Join("; ", plain.Checks)} | {string.Join("; ", chamfered.Checks)}";
+        Near(2000, start.Bodies.Single().VolumeMm3, "the second gusset's volume");
+        await WeldDrop(start.Feature.Name!);
+        return $"{string.Join("; ", plain.Checks)} | {string.Join("; ", start.Checks)}";
     });
 
     [SkippableFact, Step(49)]

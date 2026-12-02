@@ -20,7 +20,7 @@ public class WeldmentEndCapTests : WeldmentTestBase
         Assert.Contains("End cap1[1] is 8000 mm³: its face's outline, 1600 mm², × 5 mm, to 1e-6 relative", made.Checks);
         Assert.Contains("the part's other 1 solid body keeps its volume and centre", made.Checks);
         var call = doc.EndCaps.Single();
-        Assert.Equal((5.0, 0.0, (double?)null), (call.Spec.ThicknessMm, call.Spec.InsetMm, call.Spec.ChamferMm));
+        Assert.Equal((5.0, 0.0), (call.Spec.ThicknessMm, call.Spec.InsetMm));
     }
 
     [Fact]
@@ -32,12 +32,26 @@ public class WeldmentEndCapTests : WeldmentTestBase
         Assert.Contains("End cap1[1] is 6480 mm³: its face's outline inset 2 mm, 1296 mm², × 5 mm, to 1e-6 relative", made.Checks);
     }
 
+    /// <summary>SOLIDWORKS 2027 caps a tube's rounded end square (Task 13: ISO 40 x 40 x 4, 8000 mm³ for 5 mm).</summary>
     [Fact]
-    public void A_chamfered_cap_is_reported_and_less_than_unchamfered()
+    public void A_rounded_end_is_capped_square()
     {
         var doc = Frame(out _);
-        var made = Cap(new WeldmentEndCapRequest { Faces = new List<string> { EndFace(doc, 0) }, ThicknessMm = 5, ChamferMm = 1 });
-        Assert.Contains("End cap1[1] is 7990 mm³, less than unchamfered 8000 mm³; chamfered 1 mm, not predicted", made.Checks);
+        string face = EndFace(doc, 0);
+        var entity = (FakeEntity)Entity(doc, face, ReferenceKind.Face);
+        double r = 4, h = 20;
+        Point3 Q(double y, double z) => new Point3(0, y, z);
+        var axis = new Vector3(1, 0, 0);
+        doc.Curves[entity] = new List<ModelCurve>
+        {
+            ModelCurve.Line(Q(-h + r, -h), Q(h - r, -h)), ModelCurve.Arc(Q(h - r, -h + r), axis, Q(h - r, -h), Q(h, -h + r)),
+            ModelCurve.Line(Q(h, -h + r), Q(h, h - r)), ModelCurve.Arc(Q(h - r, h - r), axis, Q(h, h - r), Q(h - r, h)),
+            ModelCurve.Line(Q(h - r, h), Q(-h + r, h)), ModelCurve.Arc(Q(-h + r, h - r), axis, Q(-h + r, h), Q(-h, h - r)),
+            ModelCurve.Line(Q(-h, h - r), Q(-h, -h + r)), ModelCurve.Arc(Q(-h + r, -h + r), axis, Q(-h, -h + r), Q(-h + r, -h)),
+        };
+        var made = Cap(new WeldmentEndCapRequest { Faces = new List<string> { face }, ThicknessMm = 5 });
+        Assert.Equal(8000, made.Bodies.Single().VolumeMm3, 6);
+        Assert.Contains("End cap1[1] is 8000 mm³: its face's outline, 1600 mm², × 5 mm, to 1e-6 relative", made.Checks);
     }
 
     [Fact]
@@ -64,7 +78,6 @@ public class WeldmentEndCapTests : WeldmentTestBase
     [InlineData("curved", "/faces/0")]
     [InlineData("thin", "thickness_mm")]
     [InlineData("inset", "inset_mm")]
-    [InlineData("chamfer", "chamfer_mm")]
     public void Wrong_caps_are_refused(string what, string field)
     {
         var doc = Frame(out _);
@@ -74,7 +87,6 @@ public class WeldmentEndCapTests : WeldmentTestBase
             case "none": request.Faces.Clear(); break;
             case "thin": request.ThicknessMm = 0; break;
             case "inset": request.InsetMm = -1; break;
-            case "chamfer": request.ChamferMm = 0; break;
         }
         var e = Fails(() => Cap(request));
         Assert.Equal((ErrorCode.InvalidArgument, field), (e.Code, Field(e)));

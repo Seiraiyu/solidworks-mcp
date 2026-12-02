@@ -26,7 +26,7 @@ public class WeldmentTrimTests : WeldmentTestBase
         Assert.Equal(534.796 * 300, body.VolumeMm3, 6);
         Assert.Contains($"{member} changed and an edge of it lies on cut, to 1e-6 mm", made.Checks);
         var call = doc.WeldmentTrims.Single();
-        Assert.Equal((MemberTrim.EndTrim, 0.0), (call.Spec.Type, call.Spec.GapMm));
+        Assert.Equal(MemberTrim.EndTrim, call.Spec.Type);
     }
 
     [Fact]
@@ -52,21 +52,10 @@ public class WeldmentTrimTests : WeldmentTestBase
         Assert.Equal((ErrorCode.VerificationFailed, "others"), (e.Code, Check(e)));
     }
 
-    [Fact]
-    public void A_gap_leaves_the_end_that_far_from_the_boundary()
-    {
-        var doc = Frame(out var segments);
-        string member = Straight(doc, segments);
-        var made = Trim(new WeldmentTrimExtendRequest { Members = new List<string> { member }, Boundary = new List<string> { "cut" }, GapMm = 1 });
-        Assert.Equal(534.796 * 299, made.Bodies.Single().VolumeMm3, 6);
-        Assert.Contains($"{member} changed and an edge of it lies 1 mm from cut, to 1e-6 mm", made.Checks);
-    }
-
     [Theory]
     [InlineData("none", "members")]
     [InlineData("no_boundary", "boundary")]
     [InlineData("self", "/boundary/0")]
-    [InlineData("gap", "gap_mm")]
     public void Wrong_trims_are_refused(string what, string field)
     {
         var doc = Frame(out var segments);
@@ -77,7 +66,6 @@ public class WeldmentTrimTests : WeldmentTestBase
             case "none": request.Members.Clear(); break;
             case "no_boundary": request.Boundary.Clear(); break;
             case "self": request.Boundary[0] = member; break;
-            case "gap": request.GapMm = -1; break;
         }
         var e = Fails(() => Trim(request));
         Assert.Equal((ErrorCode.InvalidArgument, field), (e.Code, Field(e)));

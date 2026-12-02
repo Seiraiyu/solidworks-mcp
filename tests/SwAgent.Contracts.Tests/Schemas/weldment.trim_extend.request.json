@@ -1,6 +1,6 @@
 {
   "type": "object",
-  "description": "Trims or extends structural members to a boundary: faces, reference planes or other members. type end_trim (the default) ends the members at the boundary; end_miter, end_butt1 and end_butt2 treat the corner the members make with boundary members. Lengths in mm. Checked: the feature exists as a trim/extend and reads back with the type asked; the part has as many solid bodies as before; each member changed, and an edge of each lies on the boundary (gap_mm from it with a gap), to 1e-6 mm; with end_trim every other body keeps its volume and centre. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "description": "Trims or extends structural members to a boundary: faces, reference planes or other members. type end_trim (the default) ends the members at the boundary; end_miter, end_butt1 and end_butt2 treat the corner the members make with boundary members. A weld gap at the boundary is not offered: SOLIDWORKS 2027 keeps no trim made with one (issue #87). Checked: the feature exists as a trim/extend and reads back with the type asked; the part has as many solid bodies as before; each member changed, and an edge of each lies on the boundary, to 1e-6 mm; with end_trim every other body keeps its volume and centre. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
   "properties": {
     "document": {
       "type": "string",
@@ -29,10 +29,6 @@
         "end_butt2"
       ],
       "description": "end_trim (the default), end_miter, end_butt1 or end_butt2."
-    },
-    "gap_mm": {
-      "type": "number",
-      "description": "A weld gap left at the boundary, mm: at least 0. Default 0."
     }
   },
   "required": [

@@ -104,7 +104,6 @@ sealed partial class FakeDocument
         d.Texts["configuration"] = spec.Configuration;
         d.Texts["corner"] = spec.Corner == null ? "none" : WireNames.ForEnum(spec.Corner.Value);
         d.Numbers["rotation_deg"] = spec.RotationDeg + ReadBackError;
-        d.Numbers["gap_mm"] = spec.GapMm + ReadBackError;
         return feature;
     }
 
@@ -172,28 +171,27 @@ sealed partial class FakeDocument
         {
             var next = Shapes.ToList();
             var other = next.FirstOrDefault(s => s.Kind == BodyKind.Solid && !used.Contains(s));
-            foreach (var s in used) next[next.IndexOf(s)] = Trimmed(s, bound, spec.GapMm);
+            foreach (var s in used) next[next.IndexOf(s)] = Trimmed(s, bound);
             if (TrimTakesOther && other != null) next[next.IndexOf(other)] = Shape(other.Name, other.Kind, other.VolumeMm3 - 10 * MemberAreaMm2, other.Centroid, other.Box, other.AreaMm2);
             return next;
         });
         var d = Definition(feature);
         d.Texts["corner"] = WireNames.ForEnum(spec.Type);
-        d.Numbers["gap_mm"] = spec.GapMm + ReadBackError;
         return feature;
     }
 
-    /// <summary>The member kept from its start to the boundary, less the gap (a weld gap stops it short).</summary>
-    FakeBodyShape Trimmed(FakeBodyShape s, FakeEntity bound, double gapMm)
+    /// <summary>The member kept from its start to the boundary.</summary>
+    FakeBodyShape Trimmed(FakeBodyShape s, FakeEntity bound)
     {
         var line = _memberLine[s.Entity];
         var dir = SketchCurves.Unit(SketchCurves.Minus(line.End, line.Start));
-        double keep = line.LengthMm - 10 - gapMm;
+        double keep = line.LengthMm - 10;
         Vector3 normal = dir;
         if (bound.Kind == ReferenceKind.Plane && bound.Info.Origin != null && bound.Info.Normal != null)
         {
             normal = SketchCurves.Unit(bound.Info.Normal);
             double along = SketchCurves.Dot(SketchCurves.Minus(bound.Info.Origin, line.Start), normal) / SketchCurves.Dot(dir, normal);
-            keep = along - gapMm;
+            keep = along;
         }
         var end = SketchCurves.Plus(line.Start, dir, keep);
         var shape = Member(s.Name, ModelCurve.Line(line.Start, end));
@@ -204,7 +202,7 @@ sealed partial class FakeDocument
         return shape;
     }
 
-    /// <summary>A cap per face: its loop's area (inset, chamfered at four corners) × the thickness, centred on the loop.</summary>
+    /// <summary>A cap per face: its loop's corners made square (as SOLIDWORKS 2027 caps), inset, × the thickness, centred on the loop.</summary>
     public object? EndCap(IReadOnlyList<object> faces, EndCapSpec spec)
     {
         EndCaps.Add((faces.ToList(), spec));
@@ -213,17 +211,17 @@ sealed partial class FakeDocument
         var feature = Replacing("End cap", WeldmentFacts.EndCapType, faces.Count, name => Shapes.Concat(faces.Select((f, i) =>
         {
             var loop = CurvesOf(f);
-            double area = (Outline.Inset(loop, spec.InsetMm) ?? Outline.Area(loop) ?? 100) - 2 * (spec.ChamferMm ?? 0) * (spec.ChamferMm ?? 0);
+            var squared = Outline.Squared(loop);
+            double area = (squared == null ? null : Outline.Inset(squared, spec.InsetMm)) ?? Outline.Area(loop) ?? 100;
             return Shape($"{name}[{i + 1}]", BodyKind.Solid, area * spec.ThicknessMm + WeldmentVolumeError, Outline.Centre(loop), null, 2 * area);
         })).ToList());
         var d = Definition(feature);
         d.Numbers["thickness_mm"] = spec.ThicknessMm + ReadBackError;
         d.Numbers["inset_mm"] = spec.InsetMm + ReadBackError;
-        if (spec.ChamferMm is double c) d.Numbers["chamfer_mm"] = c + ReadBackError;
         return feature;
     }
 
-    /// <summary>One plate of the profile's area (between the faces' normals) × the thickness.</summary>
+    /// <summary>One triangular plate of its legs (between the faces' normals) × the thickness.</summary>
     public object? Gusset(object face1, object face2, GussetSpec spec)
     {
         GussetCalls.Add((face1, face2, spec));
@@ -231,15 +229,14 @@ sealed partial class FakeDocument
         if (FeatureRefuses) return null;
         var n1 = ((FakeEntity)face1).Info.Normal ?? new Vector3(0, 1, 0);
         var n2 = ((FakeEntity)face2).Info.Normal ?? new Vector3(1, 0, 0);
-        double area = Gussets.Area(spec.Shape, spec.D1Mm, spec.D2Mm, spec.D3Mm, spec.ChamferMm, Gussets.FaceAngleDeg(n1, n2)) ?? 1000;
+        double area = Gussets.Area(spec.D1Mm, spec.D2Mm, Gussets.FaceAngleDeg(n1, n2));
         var feature = Replacing("Gusset", WeldmentFacts.GussetType, 3, name =>
             Shapes.Concat(new[] { Shape(name, BodyKind.Solid, area * spec.ThicknessMm + WeldmentVolumeError, new Point3(0, 0, 0), null, 2 * area) }).ToList());
         var d = Definition(feature);
-        d.Texts["shape"] = WireNames.ForEnum(spec.Shape);
+        d.Texts["shape"] = "triangular";
         d.Numbers["thickness_mm"] = spec.ThicknessMm + ReadBackError;
         d.Numbers["d1_mm"] = spec.D1Mm + ReadBackError;
         d.Numbers["d2_mm"] = spec.D2Mm + ReadBackError;
-        if (spec.Shape == GussetShape.Polygonal) d.Numbers["d3_mm"] = spec.D3Mm + ReadBackError;
         return feature;
     }
 

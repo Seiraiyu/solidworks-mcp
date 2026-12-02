@@ -111,6 +111,27 @@ public class OutlineTests
         Assert.Null(Outline.Inset(l, 1));
     }
 
+    /// <summary>
+    /// SOLIDWORKS 2027 caps a tube's end with its outer loop's corners made square (plan 11.F, Task 13: an ISO 40 x 40 x 4
+    /// tube's cap 5 mm thick was 8000 mm³, and inset 2 mm 6480 mm³, run 20261202-150754-372).
+    /// </summary>
+    [Fact]
+    public void A_rounded_square_squared_is_the_square_its_sides_make()
+    {
+        var squared = Outline.Squared(Rounded(40, 4))!;
+        Assert.Equal(4, squared.Count);
+        Assert.Equal(1600, Outline.Area(squared)!.Value, 9);
+        Assert.Equal(1296, Outline.Inset(squared, 2)!.Value, 9);
+        Assert.Equal(1600, Outline.Area(Outline.Squared(Square(40))!)!.Value, 9);
+    }
+
+    [Fact]
+    public void A_circle_or_an_open_loop_has_no_squared_outline()
+    {
+        Assert.Null(Outline.Squared(new[] { ModelCurve.Circle(Q(5, 5), Z, 10) }));
+        Assert.Null(Outline.Squared(Square(40).Take(3).ToList()));
+    }
+
     [Fact]
     public void An_outline_centre_is_the_middle_of_its_ends() =>
         Assert.Equal(20, Outline.Centre(Square(40)).X, 9);
@@ -118,19 +139,12 @@ public class OutlineTests
 
 public class GussetAreaTests
 {
-    [Theory]
-    [InlineData(GussetShape.Triangular, 50, 50, null, null, 90, 1250)]
-    [InlineData(GussetShape.Triangular, 50, 50, null, 10.0, 90, 1200)]
-    [InlineData(GussetShape.Polygonal, 50, 50, 10.0, null, 90, 1500)]
-    [InlineData(GussetShape.Polygonal, 50, 50, 10.0, 10.0, 90, 1450)]
-    public void A_gusset_profile_has_its_area(GussetShape shape, double d1, double d2, double? d3, double? chamfer, double angle, double area) =>
-        Assert.Equal(area, Gussets.Area(shape, d1, d2, d3, chamfer, angle)!.Value, 9);
-
     [Fact]
-    public void A_triangle_between_faces_at_60_degrees_is_smaller_and_a_polygon_is_not_predicted()
+    public void A_gusset_is_half_its_legs_times_the_sine_of_the_angle_between_its_faces()
     {
-        Assert.Equal(1250 * Math.Sin(Math.PI / 3), Gussets.Area(GussetShape.Triangular, 50, 50, null, null, 60)!.Value, 9);
-        Assert.Null(Gussets.Area(GussetShape.Polygonal, 50, 50, 10, null, 60));
+        Assert.Equal(1250, Gussets.Area(50, 50, 90), 9);
+        Assert.Equal(450, Gussets.Area(30, 30, 90), 9);
+        Assert.Equal(1250 * Math.Sin(Math.PI / 3), Gussets.Area(50, 50, 60), 9);
     }
 
     [Fact]

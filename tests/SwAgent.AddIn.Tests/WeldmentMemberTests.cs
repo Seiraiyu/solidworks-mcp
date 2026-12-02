@@ -121,7 +121,6 @@ public class WeldmentMemberTests : WeldmentTestBase
     }
 
     [Theory]
-    [InlineData("gap", "gap_mm")]
     [InlineData("rotation", "rotation_deg")]
     [InlineData("twice", "/groups/0/segments/1")]
     [InlineData("empty", "groups")]
@@ -132,7 +131,6 @@ public class WeldmentMemberTests : WeldmentTestBase
         var request = Tube(segments.Take(1));
         switch (what)
         {
-            case "gap": request.GapMm = 1; break;
             case "rotation": request.RotationDeg = 360; break;
             case "twice": request.Groups[0].Segments.Add(segments[0]); break;
             case "empty": request.Groups.Clear(); break;

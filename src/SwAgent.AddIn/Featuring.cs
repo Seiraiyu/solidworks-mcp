@@ -368,23 +368,13 @@ public sealed class StructuralMemberSpec
     /// <summary>Null: no corner treatment.</summary>
     public CornerTreatment? Corner { get; set; }
 
-    public double GapMm { get; set; }
     public double RotationDeg { get; set; }
-
-    /// <summary>Null: not mirrored.</summary>
-    public ProfileAxis? Mirror { get; set; }
-
-    /// <summary>A line, edge or axis to align the profile with; null for SOLIDWORKS' default.</summary>
-    public object? AlignTo { get; set; }
-
-    public ProfileAxis AlignAxis { get; set; }
 }
 
 /// <summary>A trim/extend as ISwDocument.WeldmentTrim makes it (plan 11.F): mm.</summary>
 public sealed class WeldmentTrimSpec
 {
     public MemberTrim Type { get; set; }
-    public double GapMm { get; set; }
 }
 
 /// <summary>End caps as ISwDocument.EndCap makes them (plan 11.F): mm.</summary>
@@ -392,24 +382,13 @@ public sealed class EndCapSpec
 {
     public double ThicknessMm { get; set; }
     public double InsetMm { get; set; }
-
-    /// <summary>Null: no chamfer.</summary>
-    public double? ChamferMm { get; set; }
 }
 
-/// <summary>A gusset as ISwDocument.Gusset makes it (plan 11.F): mm.</summary>
+/// <summary>A triangular gusset as ISwDocument.Gusset makes it (plan 11.F): mm.</summary>
 public sealed class GussetSpec
 {
-    public GussetShape Shape { get; set; }
     public double D1Mm { get; set; }
     public double D2Mm { get; set; }
-
-    /// <summary>Polygonal only; 0 for a triangle.</summary>
-    public double D3Mm { get; set; }
-
-    /// <summary>Null: no chamfer.</summary>
-    public double? ChamferMm { get; set; }
-
     public double ThicknessMm { get; set; }
     public GussetLocation Location { get; set; }
 }

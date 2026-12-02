@@ -10,11 +10,12 @@ namespace SwAgent.AddIn.Operations;
 /// <summary>What the weldment operations (design 1135, Weldments; plan 11.F) share: SOLIDWORKS' type names, the tolerances and the checks.</summary>
 public static partial class WeldmentFacts
 {
-    // SOLIDWORKS' type names (IFeature.GetTypeName2) [MEASURED: Task 13 reads them on 2027; Task 14 writes what it read].
+    // SOLIDWORKS 2027 SP0's type names (IFeature.GetTypeName2), read by plan 11.F's diagnostic pass (runs
+    // 20261202-150612-611 to 20261202-151904-261): the Weldment feature SOLIDWORKS adds first is a WeldmentFeature.
     public const string MemberType = "WeldMemberFeat";
     public const string TrimType = "WeldCornerFeat";
-    public const string EndCapType = "EndCapFeat";
-    public const string GussetType = "GussetFeat";
+    public const string EndCapType = "EndCap";
+    public const string GussetType = "Gusset";
 
     /// <summary>A cut-list item's folder (11.A's body.list reads them by this name).</summary>
     public const string CutListType = "CutListFolder";
@@ -294,8 +295,6 @@ public sealed class WeldmentStructuralMemberOperation : WeldmentOperation<Weldme
     ProfileSize _profile = new ProfileSize();
     List<Segment> _segments = new List<Segment>();
     List<(int A, int B, Point3 At)> _corners = new List<(int, int, Point3)>();
-    double _gap;
-
     public WeldmentStructuralMemberOperation(AddInServices services)
         : base(services)
     {
@@ -312,13 +311,10 @@ public sealed class WeldmentStructuralMemberOperation : WeldmentOperation<Weldme
         var groups = r.Groups ?? new List<StructuralMemberGroup>();
         if (groups.Count == 0 || groups.Any(g => g?.Segments == null || g.Segments.Count == 0))
             throw FeatureFacts.Invalid("groups", "groups: give at least one group, each with at least one segment");
-        if (r.GapMm != null && r.Corner == null) throw FeatureFacts.Invalid("gap_mm", "gap_mm is the gap at a treated corner: give corner too");
-        _gap = r.GapMm ?? 0;
-        if (double.IsNaN(_gap) || _gap < 0 || _gap > SketchDraft.Reach) throw FeatureFacts.Invalid("gap_mm", $"gap_mm must be at least 0 and at most {SketchDraft.Reach} mm, not {_gap}");
         double rotation = r.RotationDeg ?? 0;
         if (double.IsNaN(rotation) || Math.Abs(rotation) >= 360) throw FeatureFacts.Invalid("rotation_deg", $"rotation_deg must be more than -360 and less than 360 degrees, not {rotation}");
         var references = Services.References;
-        var spec = new StructuralMemberSpec { Corner = r.Corner, GapMm = _gap, RotationDeg = rotation, Mirror = r.MirrorProfile };
+        var spec = new StructuralMemberSpec { Corner = r.Corner, RotationDeg = rotation };
         _segments = new List<Segment>();
         var seen = new Dictionary<string, string>(StringComparer.Ordinal);
         for (int g = 0; g < groups.Count; g++)
@@ -343,11 +339,6 @@ public sealed class WeldmentStructuralMemberOperation : WeldmentOperation<Weldme
             spec.Groups.Add(entities);
         }
         Ends(r.Corner);
-        if (r.Alignment != null)
-        {
-            spec.AlignTo = references.Resolve(doc, r.Alignment.To, "/alignment/to", ReferenceKind.SketchEntity, ReferenceKind.Edge, ReferenceKind.Axis).Entity;
-            spec.AlignAxis = r.Alignment.Axis ?? ProfileAxis.Horizontal;
-        }
         _profile = WeldmentProfiles.Find(WeldmentFacts.Catalogue(Services), r.Standard ?? "", r.Type ?? "", r.Size ?? "", Services.SolidWorks.LibraryConfigurations);
         spec.ProfilePath = _profile.Path;
         spec.Configuration = _profile.Configuration;
@@ -397,7 +388,6 @@ public sealed class WeldmentStructuralMemberOperation : WeldmentOperation<Weldme
         d.Texts["configuration"] = _profile.Configuration;
         d.Texts["corner"] = r.Corner == null ? "none" : WireNames.ForEnum(r.Corner.Value);
         d.Numbers["rotation_deg"] = r.RotationDeg ?? 0;
-        if (r.Corner != null) d.Numbers["gap_mm"] = _gap;
         return d;
     }
 
@@ -491,7 +481,7 @@ public sealed class WeldmentStructuralMemberOperation : WeldmentOperation<Weldme
             result.Checks.Add(FormattableString.Invariant($"{body.Name} is {body.VolumeMm3:0.###} mm³; not predicted: the data file gives no area or box for {size}"));
             return FormattableString.Invariant($"{seg.Line.LengthMm:0.###} mm (its segment)");
         }
-        var lengths = MemberLength.Centred(seg.Line.LengthMm, seg.Start, seg.End, halves, _gap);
+        var lengths = MemberLength.Centred(seg.Line.LengthMm, seg.Start, seg.End, halves, 0);
         var hit = lengths.Where(l => Math.Abs(body.VolumeMm3 - a * l) <= MemberLength.Relative * a * l).Cast<double?>().FirstOrDefault();
         if (hit == null)
         {
@@ -513,7 +503,6 @@ public sealed class WeldmentTrimExtendOperation : WeldmentOperation<WeldmentTrim
     List<BodyFacts> _members = new List<BodyFacts>();
     List<WeldmentFacts.Bound> _bounds = new List<WeldmentFacts.Bound>();
     MemberTrim _type;
-    double _gap;
 
     public WeldmentTrimExtendOperation(AddInServices services)
         : base(services)
@@ -532,8 +521,6 @@ public sealed class WeldmentTrimExtendOperation : WeldmentOperation<WeldmentTrim
         var boundary = r.Boundary ?? new List<string>();
         if (members.Count == 0) throw FeatureFacts.Invalid("members", "members: name at least one member to trim or extend (body.list names them)");
         if (boundary.Count == 0) throw FeatureFacts.Invalid("boundary", "boundary: name at least one face, plane or member to end the members at");
-        _gap = r.GapMm ?? 0;
-        if (double.IsNaN(_gap) || _gap < 0 || _gap > SketchDraft.Reach) throw FeatureFacts.Invalid("gap_mm", $"gap_mm must be at least 0 and at most {SketchDraft.Reach} mm, not {_gap}");
         _type = r.Type ?? MemberTrim.EndTrim;
         var references = Services.References;
         _members = new List<BodyFacts>();
@@ -552,12 +539,12 @@ public sealed class WeldmentTrimExtendOperation : WeldmentOperation<WeldmentTrim
                 throw FeatureFacts.Invalid(at, $"{at}: {b.Name} is one of members; a member cannot end at itself");
             _bounds.Add(b);
         }
-        var spec = new WeldmentTrimSpec { Type = _type, GapMm = _gap };
+        var spec = new WeldmentTrimSpec { Type = _type };
         return doc.WeldmentTrim(_members.Select(m => m.Body).ToList(), _bounds.Select(b => b.Entity).ToList(), spec)
             ?? throw FeatureFacts.NotMade(doc, What, $"of {string.Join(", ", _members.Select(m => m.Name))}", "check that each member reaches or points at the boundary");
     }
 
-    /// <summary>The type; IWeldmentTrimExtendFeatureData has no gap to read back, so the gap is checked where the ends are.</summary>
+    /// <summary>The type, as IWeldmentTrimExtendFeatureData.CornerType reads it back (end_trim measured on 2027).</summary>
     protected override WeldmentDefinition Asked(WeldmentTrimExtendRequest r)
     {
         var d = new WeldmentDefinition();
@@ -599,10 +586,10 @@ public sealed class WeldmentTrimExtendOperation : WeldmentOperation<WeldmentTrim
             double best = double.MaxValue;
             foreach (var curve in doc.TopologyOf(body.Body, TopologyKind.Edge).SelectMany(e => doc.CurvesOf(e)))
             {
-                double off = CurveChains.Samples(curve).Max(p => Math.Abs(WeldmentFacts.OffBoundary(doc, _bounds, now, p) - _gap));
+                double off = CurveChains.Samples(curve).Max(p => WeldmentFacts.OffBoundary(doc, _bounds, now, p));
                 best = Math.Min(best, off);
             }
-            string where = _gap == 0 ? $"on {boundary}" : FormattableString.Invariant($"{_gap:0.######} mm from {boundary}");
+            string where = $"on {boundary}";
             if (best > WeldmentFacts.PositionMm)
             {
                 throw new SwAgentException(ErrorCode.VerificationFailed,
@@ -665,7 +652,6 @@ public sealed class WeldmentEndCapOperation : WeldmentOperation<WeldmentEndCapRe
         double thickness = FeatureFacts.Length(r.ThicknessMm, "thickness_mm", "an end cap");
         double inset = r.InsetMm ?? 0;
         if (double.IsNaN(inset) || inset < 0 || inset > SketchDraft.Reach) throw FeatureFacts.Invalid("inset_mm", $"inset_mm must be at least 0 and at most {SketchDraft.Reach} mm, not {inset}");
-        if (r.ChamferMm != null) FeatureFacts.Length(r.ChamferMm, "chamfer_mm", "a chamfered end cap");
         _sites = new List<Site>();
         for (int i = 0; i < faces.Count; i++)
         {
@@ -673,9 +659,10 @@ public sealed class WeldmentEndCapOperation : WeldmentOperation<WeldmentEndCapRe
             if (info.Geometry != GeometryType.Plane)
                 throw FeatureFacts.Invalid($"/faces/{i}", $"/faces/{i}: an end cap closes a planar end face, and this face is a {WireNames.ForEnum(info.Geometry)}");
             var loop = doc.CurvesOf(faces[i]);
-            _sites.Add(new Site(Outline.Centre(loop), Outline.Area(loop), Outline.Inset(loop, inset)));
+            var squared = Outline.Squared(loop);
+            _sites.Add(new Site(Outline.Centre(loop), squared == null ? null : Outline.Area(squared), squared == null ? null : Outline.Inset(squared, inset)));
         }
-        _spec = new EndCapSpec { ThicknessMm = thickness, InsetMm = inset, ChamferMm = r.ChamferMm };
+        _spec = new EndCapSpec { ThicknessMm = thickness, InsetMm = inset };
         return doc.EndCap(faces, _spec)
             ?? throw FeatureFacts.NotMade(doc, What, $"on {faces.Count} {(faces.Count == 1 ? "face" : "faces")}", "check that each face is the open end of a structural member and the inset leaves an outline");
     }
@@ -685,11 +672,15 @@ public sealed class WeldmentEndCapOperation : WeldmentOperation<WeldmentEndCapRe
         var d = new WeldmentDefinition();
         d.Numbers["thickness_mm"] = _spec.ThicknessMm;
         d.Numbers["inset_mm"] = _spec.InsetMm;
-        if (_spec.ChamferMm is double c) d.Numbers["chamfer_mm"] = c;
         return d;
     }
 
-    /// <summary>One new body per face, matched by the nearest outline centre; each the predicted area × the thickness (chamfered: less, reported); the rest as it was.</summary>
+    /// <summary>
+    /// One new body per face, matched by the nearest outline centre; each the face's outer loop with its corners made
+    /// square (Outline.Squared), inset where asked, × the thickness; the rest as it was. Measured on SOLIDWORKS 2027 SP0
+    /// (run 20261202-150754-372): ISO 40 x 40 x 4's end, its outer corners rounded (1545.062 mm²), capped 5 mm was
+    /// 8000 mm³, 40 × 40 × 5, and inset 2 mm 6480 mm³, 36 × 36 × 5.
+    /// </summary>
     protected override void Measure(ISwDocument doc, WeldmentEndCapRequest r, WeldmentResult result)
     {
         var made = WeldmentFacts.NewSolids(doc, Before);
@@ -704,18 +695,7 @@ public sealed class WeldmentEndCapOperation : WeldmentOperation<WeldmentEndCapRe
         {
             var cap = free.OrderBy(b => SketchCurves.Distance(b.Centroid, site.Centre)).First();
             free.Remove(cap);
-            if (_spec.ChamferMm is double c)
-            {
-                double? whole = site.Predicted * t;
-                if (!(cap.VolumeMm3 > 0) || (whole != null && cap.VolumeMm3 >= whole.Value))
-                {
-                    throw new SwAgentException(ErrorCode.VerificationFailed,
-                        FormattableString.Invariant($"the chamfered cap {cap.Name} is {cap.VolumeMm3:0.###} mm³, not less than unchamfered {whole:0.###} mm³"),
-                        new JsonObject { ["check"] = "cap_volume", ["body"] = cap.Name, ["measured"] = cap.VolumeMm3 });
-                }
-                result.Checks.Add(FormattableString.Invariant($"{cap.Name} is {cap.VolumeMm3:0.###} mm³, less than unchamfered {whole:0.###} mm³; chamfered {c:0.###} mm, not predicted"));
-            }
-            else if (site.Predicted is double area)
+            if (site.Predicted is double area)
             {
                 double expected = area * t;
                 string outline = _spec.InsetMm == 0 ? "its face's outline" : FormattableString.Invariant($"its face's outline inset {_spec.InsetMm:0.###} mm");
@@ -729,7 +709,7 @@ public sealed class WeldmentEndCapOperation : WeldmentOperation<WeldmentEndCapRe
             }
             else
             {
-                result.Checks.Add(FormattableString.Invariant($"{cap.Name} is {cap.VolumeMm3:0.###} mm³; not predicted: its face's outline is not a convex loop of lines and arcs at least the inset in radius"));
+                result.Checks.Add(FormattableString.Invariant($"{cap.Name} is {cap.VolumeMm3:0.###} mm³; not predicted: its face's outline is not a convex loop of lines and corner arcs"));
             }
             result.Bodies.Add(WeldmentFacts.Body(Services.References, doc, cap));
         }
@@ -742,7 +722,7 @@ public sealed class WeldmentGussetOperation : WeldmentOperation<WeldmentGussetRe
 {
     GussetSpec _spec = new GussetSpec();
     double _angle;
-    double? _area;
+    double _area;
 
     public WeldmentGussetOperation(AddInServices services)
         : base(services)
@@ -770,25 +750,12 @@ public sealed class WeldmentGussetOperation : WeldmentOperation<WeldmentGussetRe
         var cross = SketchCurves.Cross(SketchCurves.Unit(normals[0]), SketchCurves.Unit(normals[1]));
         if (Math.Sqrt(SketchCurves.Dot(cross, cross)) < 1e-9) throw FeatureFacts.Invalid("/faces/1", "/faces/1 is parallel to /faces/0; a gusset joins two faces that meet at an edge");
         var p = r.Profile ?? new GussetProfile();
-        var shape = p.Shape ?? GussetShape.Triangular;
         double d1 = FeatureFacts.Length(p.D1Mm, "/profile/d1_mm", "a gusset");
         double d2 = FeatureFacts.Length(p.D2Mm, "/profile/d2_mm", "a gusset");
-        double d3 = 0;
-        if (shape == GussetShape.Triangular && p.D3Mm != null) throw FeatureFacts.Invalid("/profile/d3_mm", "/profile/d3_mm is a polygonal gusset's; a triangle has only its two legs");
-        if (shape == GussetShape.Polygonal)
-        {
-            d3 = FeatureFacts.Length(p.D3Mm, "/profile/d3_mm", "a polygonal gusset");
-            if (d3 >= d2) throw FeatureFacts.Invalid("/profile/d3_mm", $"/profile/d3_mm must be less than d2_mm ({d2} mm): it is the height of the cut tip at the end of d1");
-        }
-        if (p.ChamferMm != null)
-        {
-            double c = FeatureFacts.Length(p.ChamferMm, "/profile/chamfer_mm", "a chamfered gusset");
-            if (c >= Math.Min(d1, d2)) throw FeatureFacts.Invalid("/profile/chamfer_mm", $"/profile/chamfer_mm must be less than both legs ({Math.Min(d1, d2)} mm), not {c}");
-        }
         double thickness = FeatureFacts.Length(r.ThicknessMm, "thickness_mm", "a gusset");
         _angle = Gussets.FaceAngleDeg(normals[0], normals[1]);
-        _area = Gussets.Area(shape, d1, d2, shape == GussetShape.Polygonal ? d3 : (double?)null, p.ChamferMm, _angle);
-        _spec = new GussetSpec { Shape = shape, D1Mm = d1, D2Mm = d2, D3Mm = d3, ChamferMm = p.ChamferMm, ThicknessMm = thickness, Location = r.Location ?? GussetLocation.Middle };
+        _area = Gussets.Area(d1, d2, _angle);
+        _spec = new GussetSpec { D1Mm = d1, D2Mm = d2, ThicknessMm = thickness, Location = r.Location ?? GussetLocation.Middle };
         return doc.Gusset(faces[0], faces[1], _spec)
             ?? throw FeatureFacts.NotMade(doc, What, "between the two faces", "check that the faces meet at an edge and the legs fit on them");
     }
@@ -796,15 +763,14 @@ public sealed class WeldmentGussetOperation : WeldmentOperation<WeldmentGussetRe
     protected override WeldmentDefinition Asked(WeldmentGussetRequest r)
     {
         var d = new WeldmentDefinition();
-        d.Texts["shape"] = WireNames.ForEnum(_spec.Shape);
+        d.Texts["shape"] = "triangular";
         d.Numbers["thickness_mm"] = _spec.ThicknessMm;
         d.Numbers["d1_mm"] = _spec.D1Mm;
         d.Numbers["d2_mm"] = _spec.D2Mm;
-        if (_spec.Shape == GussetShape.Polygonal) d.Numbers["d3_mm"] = _spec.D3Mm;
         return d;
     }
 
-    /// <summary>One new body, of the profile's area × the thickness where that is predicted; the rest as it was.</summary>
+    /// <summary>One new body, of the triangle's area × the thickness (2250 mm³ exactly for 30 × 30 mm legs, 5 mm thick, measured on 2027 SP0, run 20261202-151904-261); the rest as it was.</summary>
     protected override void Measure(ISwDocument doc, WeldmentGussetRequest r, WeldmentResult result)
     {
         var made = WeldmentFacts.NewSolids(doc, Before);
@@ -815,25 +781,16 @@ public sealed class WeldmentGussetOperation : WeldmentOperation<WeldmentGussetRe
         }
         var plate = made[0];
         double t = _spec.ThicknessMm;
-        string profile = _spec.Shape == GussetShape.Triangular
-            ? FormattableString.Invariant($"a triangle of {_spec.D1Mm:0.###} and {_spec.D2Mm:0.###} mm at {_angle:0.###}°")
-            : FormattableString.Invariant($"a polygon of {_spec.D1Mm:0.###}, {_spec.D2Mm:0.###} and {_spec.D3Mm:0.###} mm");
-        if (_spec.ChamferMm is double c) profile += FormattableString.Invariant($" less a {c:0.###} mm chamfer");
-        if (_area is double area)
+        string profile = FormattableString.Invariant($"a triangle of {_spec.D1Mm:0.###} and {_spec.D2Mm:0.###} mm at {_angle:0.###}°");
+        double area = _area;
+        double expected = area * t;
+        if (Math.Abs(plate.VolumeMm3 - expected) > WeldmentFacts.VolumeTolerance * Math.Max(1, expected))
         {
-            double expected = area * t;
-            if (Math.Abs(plate.VolumeMm3 - expected) > WeldmentFacts.VolumeTolerance * Math.Max(1, expected))
-            {
-                throw new SwAgentException(ErrorCode.VerificationFailed,
-                    FormattableString.Invariant($"the {What} {plate.Name} is {plate.VolumeMm3:0.######} mm³, not {profile}, {area:0.######} mm², × {t:0.###} mm = {expected:0.######} mm³"),
-                    new JsonObject { ["check"] = "gusset_volume", ["expected"] = expected, ["measured"] = plate.VolumeMm3 });
-            }
-            result.Checks.Add(FormattableString.Invariant($"{plate.Name} is {plate.VolumeMm3:0.###} mm³: {profile}, {area:0.###} mm², × {t:0.###} mm, to 1e-6 relative"));
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                FormattableString.Invariant($"the {What} {plate.Name} is {plate.VolumeMm3:0.######} mm³, not {profile}, {area:0.######} mm², × {t:0.###} mm = {expected:0.######} mm³"),
+                new JsonObject { ["check"] = "gusset_volume", ["expected"] = expected, ["measured"] = plate.VolumeMm3 });
         }
-        else
-        {
-            result.Checks.Add(FormattableString.Invariant($"{plate.Name} is {plate.VolumeMm3:0.###} mm³; not predicted: a polygonal gusset between faces at {_angle:0.###}°"));
-        }
+        result.Checks.Add(FormattableString.Invariant($"{plate.Name} is {plate.VolumeMm3:0.###} mm³: {profile}, {area:0.###} mm², × {t:0.###} mm, to 1e-6 relative"));
         result.Bodies.Add(WeldmentFacts.Body(Services.References, doc, plate));
         WeldmentFacts.Untouched(doc, result, What, Before, Array.Empty<string>());
     }

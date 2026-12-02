@@ -42,31 +42,27 @@ public class WeldmentContractTests
         {
             Standard = "iso", Type = "square tube", Size = "40 x 40 x 4",
             Groups = new List<StructuralMemberGroup> { new StructuralMemberGroup { Segments = new List<string> { "r1.sketch_entity.AQ" } } },
-            Corner = CornerTreatment.EndButt1, GapMm = 1.5, RotationDeg = 90, MirrorProfile = ProfileAxis.Vertical,
-            Alignment = new ProfileAlignment { To = "Line1", Axis = ProfileAxis.Horizontal },
+            Corner = CornerTreatment.EndButt1, RotationDeg = 90,
         });
         Assert.Contains("\"groups\":[{\"segments\":[\"r1.sketch_entity.AQ\"]}]", json);
         Assert.Contains("\"corner\":\"end_butt1\"", json);
-        Assert.Contains("\"gap_mm\":1.5", json);
         Assert.Contains("\"rotation_deg\":90", json);
-        Assert.Contains("\"mirror_profile\":\"vertical\"", json);
-        Assert.Contains("\"alignment\":{\"to\":\"Line1\",\"axis\":\"horizontal\"}", json);
     }
 
     [Fact]
     public void Trim_cap_gusset_and_cut_list_round_trip()
     {
-        string trim = JsonCodec.Serialize(new WeldmentTrimExtendRequest { Members = new List<string> { "m" }, Boundary = new List<string> { "cut" }, Type = MemberTrim.EndTrim, GapMm = 0 });
+        string trim = JsonCodec.Serialize(new WeldmentTrimExtendRequest { Members = new List<string> { "m" }, Boundary = new List<string> { "cut" }, Type = MemberTrim.EndTrim });
         Assert.Contains("\"type\":\"end_trim\"", trim);
-        string cap = JsonCodec.Serialize(new WeldmentEndCapRequest { Faces = new List<string> { "r1.face.AQ" }, ThicknessMm = 5, InsetMm = 2, ChamferMm = 1 });
+        string cap = JsonCodec.Serialize(new WeldmentEndCapRequest { Faces = new List<string> { "r1.face.AQ" }, ThicknessMm = 5, InsetMm = 2 });
         Assert.Contains("\"thickness_mm\":5", cap);
         Assert.Contains("\"inset_mm\":2", cap);
         string gusset = JsonCodec.Serialize(new WeldmentGussetRequest
         {
             Faces = new List<string> { "a", "b" }, ThicknessMm = 5, Location = GussetLocation.Middle,
-            Profile = new GussetProfile { Shape = GussetShape.Polygonal, D1Mm = 50, D2Mm = 50, D3Mm = 10, ChamferMm = 5 },
+            Profile = new GussetProfile { D1Mm = 50, D2Mm = 30 },
         });
-        Assert.Contains("\"profile\":{\"shape\":\"polygonal\",\"d1_mm\":50,\"d2_mm\":50,\"d3_mm\":10,\"chamfer_mm\":5}", gusset);
+        Assert.Contains("\"profile\":{\"d1_mm\":50,\"d2_mm\":30}", gusset);
         Assert.Contains("\"location\":\"middle\"", gusset);
         var back = JsonCodec.Deserialize<WeldmentCutListRequest>("{\"document\":\"frame\",\"update\":false}");
         Assert.Equal(("frame", false), (back!.Document, back.Update!.Value));

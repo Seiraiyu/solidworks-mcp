@@ -20,20 +20,6 @@ public enum MemberTrim
     EndButt2,
 }
 
-/// <summary>One of a profile's own axes, as SOLIDWORKS mirrors and aligns profiles about them.</summary>
-public enum ProfileAxis
-{
-    Horizontal,
-    Vertical,
-}
-
-/// <summary>A gusset's profile shape.</summary>
-public enum GussetShape
-{
-    Triangular,
-    Polygonal,
-}
-
 /// <summary>Where a gusset sits along the edge its two faces share.</summary>
 public enum GussetLocation
 {
@@ -120,17 +106,6 @@ public sealed class StructuralMemberGroup
     public List<string> Segments { get; set; } = new List<string>();
 }
 
-[Description("Which way a profile's own axis is turned: towards a line, edge or axis.")]
-public sealed class ProfileAlignment
-{
-    [Required]
-    [Description("A straight sketch segment, linear edge or reference axis, by reference or name.")]
-    public string To { get; set; } = "";
-
-    [Description("The profile's axis aligned with it: horizontal (the default) or vertical.")]
-    public ProfileAxis? Axis { get; set; }
-}
-
 [Description("A body a weldment change made or changed.")]
 public sealed class WeldmentBody
 {
@@ -176,7 +151,7 @@ public sealed class WeldmentResult : IModelChangeResult
 }
 
 [Operation("weldment.structural_member", typeof(WeldmentResult))]
-[Description("Makes structural members of one profile from SOLIDWORKS' weldment profile library (weldment.profiles lists them) along straight segments of 2D or 3D sketches, one group per run of segments, and makes the part a weldment when it is not. Lengths in mm, angles in degrees. corner trims or extends members where segments meet: end_miter, end_butt1 or end_butt2, with gap_mm between them; without it they overlap. Checked: the feature exists as a structural member and reads back with the profile, size, rotation and gap asked; one new solid body per segment, each the profile's area × its length: between area × its shortest and area × its longest straight edge along its segment, to 1e-4 relative (exact where those are the same), or for a round profile area × its segment's length as the corner treatment changes it; each free end of a segment in its member's box and each shared corner in the box of one of the two members there, to 1e-6 mm; every member in a cut-list item; the part's other bodies unchanged. Otherwise the feature (and the Weldment feature it added) is deleted and the part is as it was (rolled back). A standard, type or size the profile folders do not hold is refused with the nearest names. Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
+[Description("Makes structural members of one profile from SOLIDWORKS' weldment profile library (weldment.profiles lists them) along straight segments of 2D or 3D sketches, one group per run of segments, and makes the part a weldment when it is not. Lengths in mm, angles in degrees. corner trims or extends members where segments meet: end_miter, end_butt1 or end_butt2; without it they overlap. rotation_deg turns the profile about its segment. A gap at the corners, a mirrored profile and an alignment are not offered: SOLIDWORKS 2027 takes none of them through its API (issue #86). Checked: the feature exists as a structural member and reads back with the profile, size, corner treatment and rotation asked; one new solid body per segment, each the profile's area × its length: between area × its shortest and area × its longest straight edge along its segment, to 1e-4 relative (exact where those are the same), or for a round profile area × its segment's length as the corner treatment changes it; each free end of a segment in its member's box and each shared corner in the box of one of the two members there, to 1e-6 mm; every member in a cut-list item; the part's other bodies unchanged. Otherwise the feature (and the Weldment feature it added) is deleted and the part is as it was (rolled back). A standard, type or size the profile folders do not hold is refused with the nearest names. Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
 public sealed class WeldmentStructuralMemberRequest
 {
     [Description("The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
@@ -201,21 +176,12 @@ public sealed class WeldmentStructuralMemberRequest
     [Description("end_miter, end_butt1 or end_butt2: where two segments meet, the members are mitred, or one runs through and the other stops (butt1 and butt2 swap which). None when absent: the members overlap.")]
     public CornerTreatment? Corner { get; set; }
 
-    [Description("The gap between members at a treated corner, mm: at least 0, with corner only. Default 0.")]
-    public double? GapMm { get; set; }
-
     [Description("The profile turned about its segment, degrees: more than -360 and less than 360. Default 0.")]
     public double? RotationDeg { get; set; }
-
-    [Description("Mirror the profile about its horizontal or vertical axis. Not mirrored when absent.")]
-    public ProfileAxis? MirrorProfile { get; set; }
-
-    [Description("Align one of the profile's axes with a line, edge or axis. SOLIDWORKS' default orientation when absent.")]
-    public ProfileAlignment? Alignment { get; set; }
 }
 
 [Operation("weldment.trim_extend", typeof(WeldmentResult))]
-[Description("Trims or extends structural members to a boundary: faces, reference planes or other members. type end_trim (the default) ends the members at the boundary; end_miter, end_butt1 and end_butt2 treat the corner the members make with boundary members. Lengths in mm. Checked: the feature exists as a trim/extend and reads back with the type asked; the part has as many solid bodies as before; each member changed, and an edge of each lies on the boundary (gap_mm from it with a gap), to 1e-6 mm; with end_trim every other body keeps its volume and centre. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
+[Description("Trims or extends structural members to a boundary: faces, reference planes or other members. type end_trim (the default) ends the members at the boundary; end_miter, end_butt1 and end_butt2 treat the corner the members make with boundary members. A weld gap at the boundary is not offered: SOLIDWORKS 2027 keeps no trim made with one (issue #87). Checked: the feature exists as a trim/extend and reads back with the type asked; the part has as many solid bodies as before; each member changed, and an edge of each lies on the boundary, to 1e-6 mm; with end_trim every other body keeps its volume and centre. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
 public sealed class WeldmentTrimExtendRequest
 {
     [Description("The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
@@ -231,13 +197,10 @@ public sealed class WeldmentTrimExtendRequest
 
     [Description("end_trim (the default), end_miter, end_butt1 or end_butt2.")]
     public MemberTrim? Type { get; set; }
-
-    [Description("A weld gap left at the boundary, mm: at least 0. Default 0.")]
-    public double? GapMm { get; set; }
 }
 
 [Operation("weldment.end_cap", typeof(WeldmentResult))]
-[Description("Closes the open ends of structural members with end caps: one cap body on each planar end face, thickness_mm thick, its outline the face's outer edges, inset by inset_mm, its corners chamfered by chamfer_mm. Lengths in mm. Checked: the feature exists as an end cap and reads back with the thickness, inset and chamfer asked; one new solid body per face, each the outline's area × the thickness, to 1e-6 relative (with an inset, the outline offset inward by it, where that is predictable; with a chamfer, less than unchamfered, and reported); the part's other bodies unchanged. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
+[Description("Closes the open ends of structural members with end caps: one cap body on each planar end face, thickness_mm thick, its outline the face's outer edges with any rounded corners made square (as SOLIDWORKS 2027 caps them), inset by inset_mm. Lengths in mm. Chamfered corners are not offered: SOLIDWORKS 2027 does not take the chamfer through its API (issue #88). Checked: the feature exists as an end cap and reads back with the thickness and inset asked; one new solid body per face, each the squared outline's area × the thickness, to 1e-6 relative (with an inset, that outline offset inward by it; where the outline is not a convex loop of lines and corner arcs, reported); the part's other bodies unchanged. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
 public sealed class WeldmentEndCapRequest
 {
     [Description("The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
@@ -253,17 +216,11 @@ public sealed class WeldmentEndCapRequest
 
     [Description("How far the cap's outline lies inside the face's outer edges, mm: at least 0. Default 0.")]
     public double? InsetMm { get; set; }
-
-    [Description("Chamfer the cap's corners by this much, mm: more than 0. Not chamfered when absent.")]
-    public double? ChamferMm { get; set; }
 }
 
-[Description("A gusset's profile, along its two faces from the edge they share.")]
+[Description("A gusset's triangular profile, along its two faces from the edge they share.")]
 public sealed class GussetProfile
 {
-    [Description("triangular (the default) or polygonal (its tip cut square).")]
-    public GussetShape? Shape { get; set; }
-
     [Required]
     [Description("Its leg along the first face, mm: more than 0.")]
     public double D1Mm { get; set; }
@@ -271,16 +228,10 @@ public sealed class GussetProfile
     [Required]
     [Description("Its leg along the second face, mm: more than 0.")]
     public double D2Mm { get; set; }
-
-    [Description("Polygonal only: the height of its square-cut tip at the end of d1, measured along the second face, mm: more than 0 and less than d2_mm.")]
-    public double? D3Mm { get; set; }
-
-    [Description("A chamfer on its inner corner (for a weld), mm along each face: more than 0 and less than both legs. None when absent.")]
-    public double? ChamferMm { get; set; }
 }
 
 [Operation("weldment.gusset", typeof(WeldmentResult))]
-[Description("Adds a gusset plate between two planar faces of structural members that meet at an edge: its profile along the two faces, thickness_mm thick, centred on its profile, at the start, middle or end of the shared edge. Lengths in mm. Checked: the feature exists as a gusset and reads back with the legs, height and thickness asked; one new solid body, of the profile's area × the thickness, to 1e-6 relative: d1 × d2 × sin α / 2 for a triangle with the faces at α, d1 × (d2 + d3) / 2 for a polygon with the faces square (otherwise reported), less c² × sin α / 2 for a chamfer c; the part's other bodies unchanged. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
+[Description("Adds a triangular gusset plate between two planar faces of structural members that meet at an edge: legs d1_mm and d2_mm along the two faces, thickness_mm thick, centred on its profile, at the start, middle or end of the shared edge. Lengths in mm. Polygonal profiles and chamfered inner corners are not offered: SOLIDWORKS 2027 makes neither through its API (issue #89). Checked: the feature exists as a gusset and reads back with the legs and thickness asked, as a triangle; one new solid body of d1 × d2 × sin α / 2 × the thickness, to 1e-6 relative, with the faces at α; the part's other bodies unchanged. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.")]
 public sealed class WeldmentGussetRequest
 {
     [Description("The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]

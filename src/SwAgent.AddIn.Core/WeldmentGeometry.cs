@@ -156,6 +156,60 @@ public static class Outline
         return arcs ? area - p * d + Math.PI * d * d : area - p * d + d * d * sharp;
     }
 
+    /// <summary>
+    /// The loop with its corner arcs made square: the polygon its lines make, each extended to meet the next, as
+    /// SOLIDWORKS 2027 caps a member's end (plan 11.F, Task 13: an ISO 40 x 40 x 4 tube's end, its outer corners rounded,
+    /// capped 5 mm thick was 40 × 40 × 5 = 8000 mm³, run 20261202-150754-372). Null for a loop that does not close, a
+    /// circle, or one whose lines do not meet (two parallel lines with an arc between).
+    /// </summary>
+    public static IReadOnlyList<ModelCurve>? Squared(IReadOnlyList<ModelCurve> loop)
+    {
+        var chain = Chain(loop);
+        if (chain == null || chain.Any(c => c.Curve.Kind == CurveKind.Circle)) return null;
+        var lines = chain.Where(c => c.Curve.Kind == CurveKind.Line)
+            .Select(c => c.Reversed ? (Start: c.Curve.End, End: c.Curve.Start) : (Start: c.Curve.Start, End: c.Curve.End)).ToList();
+        if (lines.Count < 3) return null;
+        // Collinear neighbours are one side.
+        var sides = new List<(Point3 Start, Point3 End)>();
+        foreach (var l in lines)
+        {
+            if (sides.Count > 0 && Collinear(sides[sides.Count - 1], l)) sides[sides.Count - 1] = (sides[sides.Count - 1].Start, l.End);
+            else sides.Add(l);
+        }
+        if (sides.Count > 1 && Collinear(sides[sides.Count - 1], sides[0]))
+        {
+            sides[0] = (sides[sides.Count - 1].Start, sides[0].End);
+            sides.RemoveAt(sides.Count - 1);
+        }
+        if (sides.Count < 3) return null;
+        var corners = new List<Point3>();
+        for (int i = 0; i < sides.Count; i++)
+        {
+            var corner = Meet(sides[(i + sides.Count - 1) % sides.Count], sides[i]);
+            if (corner == null) return null;
+            corners.Add(corner);
+        }
+        return corners.Select((p, i) => ModelCurve.Line(p, corners[(i + 1) % corners.Count])).ToList();
+    }
+
+    static bool Collinear((Point3 Start, Point3 End) a, (Point3 Start, Point3 End) b)
+    {
+        var da = SketchCurves.Minus(a.End, a.Start);
+        return SketchCurves.Parallel(da, SketchCurves.Minus(b.End, b.Start)) && SketchCurves.Distance(a.End, b.Start) <= JoinMm;
+    }
+
+    /// <summary>Where the lines through two sides meet (they are coplanar); null when they are parallel.</summary>
+    static Point3? Meet((Point3 Start, Point3 End) a, (Point3 Start, Point3 End) b)
+    {
+        var d1 = SketchCurves.Minus(a.End, a.Start);
+        var d2 = SketchCurves.Minus(b.End, b.Start);
+        var n = SketchCurves.Cross(d1, d2);
+        double nn = SketchCurves.Dot(n, n);
+        if (nn < 1e-18 * SketchCurves.Dot(d1, d1) * SketchCurves.Dot(d2, d2)) return null;
+        double t = SketchCurves.Dot(SketchCurves.Cross(SketchCurves.Minus(b.Start, a.Start), d2), n) / nn;
+        return SketchCurves.Plus(a.Start, d1, t);
+    }
+
     /// <summary>The curves in order around the loop, each with whether it runs from its end to its start; null when they do not close one loop.</summary>
     static List<(ModelCurve Curve, bool Reversed)>? Chain(IReadOnlyList<ModelCurve> loop)
     {
@@ -232,17 +286,10 @@ public static class Outline
 public static class Gussets
 {
     /// <summary>
-    /// Triangular: d1 × d2 × sin α / 2. Polygonal: (0, 0), (d1, 0), (d1, d3), (0, d2) along the faces, d1 × (d2 + d3) / 2,
-    /// for faces at a right angle only (null otherwise). A chamfer c takes c² × sin α / 2 off the inner corner.
+    /// A triangle of legs d1 and d2 along faces at α: d1 × d2 × sin α / 2. SOLIDWORKS 2027 makes only triangular,
+    /// unchamfered gussets through its API (Task 13; issue #89): 30 and 30 mm at 90°, 5 mm thick, was 2250 mm³ exactly.
     /// </summary>
-    public static double? Area(GussetShape shape, double d1, double d2, double? d3, double? chamferMm, double angleDeg)
-    {
-        double sin = Math.Sin(angleDeg * Math.PI / 180);
-        double c = chamferMm ?? 0;
-        if (shape == GussetShape.Triangular) return (d1 * d2 - c * c) * sin / 2;
-        if (Math.Abs(angleDeg - 90) > 1e-6 || d3 == null) return null;
-        return d1 * (d2 + d3.Value) / 2 - c * c / 2;
-    }
+    public static double Area(double d1, double d2, double angleDeg) => d1 * d2 * Math.Sin(angleDeg * Math.PI / 180) / 2;
 
     /// <summary>The angle between two planar faces meeting at an edge, from their outward normals: 180° less the angle between the normals.</summary>
     public static double FaceAngleDeg(Vector3 normal1, Vector3 normal2)

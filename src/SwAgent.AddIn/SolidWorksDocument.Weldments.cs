@@ -9,61 +9,69 @@ namespace SwAgent.AddIn;
 
 /// <summary>
 /// Weldments (design 1135; plan 11.F). UI thread only. Each call makes its feature through MakeSurface (11.D's: features
-/// noted, selection cleared, the call, the feature it returned or the newest one, selection cleared), and millimetres
-/// become metres here. [MEASURED] Task 13 measures each call shape on SOLIDWORKS 2027 SP0, and Task 14 writes what it
-/// found here and in the run ids.
+/// noted, selection cleared, what the call needs selected, the call, the feature it returned or the newest one, selection
+/// cleared), and millimetres become metres here. Every call shape below was measured on SOLIDWORKS 2027 SP0 by plan
+/// 11.F's diagnostic pass (runs 20261202-145044-068 to 20261202-151904-261, each "-weldment-diagnostics"), through the
+/// add-in; nothing crashed SOLIDWORKS. What 2027 does not take through its API is out of 11.F: a member's gap, mirror and
+/// alignment (#86), a trim's weld gap (#87), an end cap's chamfer (#88), a polygonal or chamfered gusset (#89).
 /// </summary>
 internal sealed partial class SolidWorksDocument
 {
-    /// <summary>[MEASURED] Whether the Weldment feature must be inserted before the first member: InsertStructuralWeldment5 may add it itself.</summary>
-    const bool WeldmentFirst = true;
+    /// <summary>
+    /// The mark InsertStructuralWeldment2 reads its path segments with: 0. Measured: the L's two 3D-sketch lines selected
+    /// at mark 0 made two members of 534.796 mm² × their lengths.
+    /// </summary>
+    const int MemberSegmentMark = 0;
 
-    /// <summary>[MEASURED] The trim's options: the trimmed members may be extended to the boundary (swWeldmentTrimExtendOption_AllowTrimmedExtensionTrim).</summary>
-    const int TrimOptions = (int)swWeldmentTrimExtendOptionType_e.swWeldmentTrimExtendOption_AllowTrimmedExtensionTrim;
+    /// <summary>The marks InsertWeldmentTrimFeature reads the members (1) and the boundary (2) with; measured: a member trimmed to a plane at 80 of its 100 mm.</summary>
+    const int TrimMemberMark = 1;
 
-    /// <summary>[MEASURED] The mark InsertGussetFeature3 reads its two faces with.</summary>
-    const int GussetFaceMark = 0;
+    const int TrimBoundaryMark = 2;
 
-    /// <summary>[MEASURED] InsertGussetFeature3's BIsProfile for a triangle (IGussetFeatureData.ProfileType reads back which it made).</summary>
-    const bool TriangleIsProfile = true;
+    /// <summary>The mark InsertEndCapFeature3 reads its faces with: 0 (InsertEndCapFeature2 made nothing at 0 or 1, or with the faces passed).</summary>
+    const int EndCapFaceMark = 0;
 
-    /// <summary>[MEASURED] Whether the cut list needs a rebuild after IBodyFolder.UpdateCutList before its items' properties read right.</summary>
+    /// <summary>The mark InsertGussetFeature3 reads its two faces with: 1 (it made nothing with them at 0/0 or 1/2).</summary>
+    const int GussetFaceMark = 1;
+
+    /// <summary>
+    /// Whether the cut list needs a rebuild after IBodyFolder.UpdateCutList before its items read right: no. Measured: a
+    /// member's items read their bodies and resolved LENGTH, ANGLE1/2 and DESCRIPTION alike without an update, with one,
+    /// and after a forced rebuild.
+    /// </summary>
     static readonly bool RebuildAfterCutListUpdate = false;
 
     public bool IsWeldment() => Doc is IPartDoc part && part.IsWeldment();
 
     /// <summary>
-    /// InsertStructuralWeldment5 with one IStructuralMemberGroup per group (segments, rotation, corner treatment, gap,
-    /// mirror and alignment set on the group), simple cuts where segments meet, no protrusion, the size as the library
-    /// feature's configuration. [MEASURED] whether it makes the part a weldment itself, whether it takes a profile path
-    /// outside the preference's folders, and whether the groups pass as an array of StructuralMemberGroup.
+    /// The Weldment feature first when the part is not a weldment (InsertWeldmentFeature; InsertStructuralWeldment2 does
+    /// not add it, and leaves IsWeldment false and no cut list), then InsertStructuralWeldment2 with the segments selected
+    /// at <see cref="MemberSegmentMark"/>: the corner treatment and the rotation (radians) are its own arguments, Merge
+    /// false. It takes no size and makes the library feature's first configuration (20 x 20 x 2 for ISO square tube), so
+    /// the size is then set as IStructuralMemberFeatureData.ConfigurationName through ModifyDefinition, which reads back.
+    /// Measured: InsertStructuralWeldment5, 4 and 3 with groups (plain or DispatchWrapper arrays, the segments selected or
+    /// not, protrusion allowed or not, the Weldment feature there or not) made nothing (#86). A mitred L of ISO 40 x 40 x 4
+    /// was 53479.657 and 42784.393 mm³ (534.796 mm² × 100 and 80 mm); butt1 with a 30° rotation read back both. The
+    /// member is named for its profile ("Square tube 40 X 40 X 4(1)") and its bodies "…(1)[1]", "…(1)[2]".
     /// </summary>
-    public object? StructuralMember(StructuralMemberSpec s) => MakeSurface(() => { }, () =>
+    public object? StructuralMember(StructuralMemberSpec s) => MakeSurface(() =>
     {
-        var fm = Doc.FeatureManager;
-        if (WeldmentFirst && !IsWeldment()) fm.InsertWeldmentFeature();
-        object[] groups = s.Groups.Select(g => (object)Group(fm, g, s)).ToArray();
-        return fm.InsertStructuralWeldment5(s.ProfilePath, (int)swConnectedSegmentsOption_e.swConnectedSegments_SimpleCut, false, groups, s.Configuration);
-    });
-
-    static SolidWorks.Interop.sldworks.StructuralMemberGroup Group(IFeatureManager fm, List<object> segments, StructuralMemberSpec s)
+        if (!IsWeldment()) Doc.FeatureManager.InsertWeldmentFeature();
+        Doc.ClearSelection2(true);
+        int i = 0;
+        foreach (var segment in s.Groups.SelectMany(g => g)) Pick(segment, append: i++ > 0, mark: MemberSegmentMark);
+    }, () =>
     {
-        var group = fm.CreateStructuralMemberGroup();
-        group.Segments = segments.ToArray();
-        group.Angle = s.RotationDeg * Math.PI / 180;
-        group.ApplyCornerTreatment = s.Corner != null;
-        if (s.Corner != null) group.CornerTreatmentType = EndCondition(s.Corner.Value);
-        group.GapWithinGroup = s.GapMm / Mm;
-        group.GapForOtherGroups = s.GapMm / Mm;
-        group.MirrorProfile = s.Mirror != null;
-        if (s.Mirror != null) group.MirrorProfileAxis = s.Mirror == ProfileAxis.Vertical ? 1 : 0;
-        if (s.AlignTo != null)
+        var made = Doc.FeatureManager.InsertStructuralWeldment2(s.ProfilePath, s.Corner == null ? 0 : EndCondition(s.Corner.Value), s.RotationDeg * Math.PI / 180, false);
+        if (made is IFeature feature && s.Configuration.Length > 0)
         {
-            group.AlignmentVector = s.AlignTo;
-            group.AlignAxis = s.AlignAxis == ProfileAxis.Vertical ? 1 : 0;
+            var data = (IStructuralMemberFeatureData)feature.GetDefinition();
+            data.AccessSelections((ModelDoc2)Doc, null);
+            data.ConfigurationName = s.Configuration;
+            feature.ModifyDefinition(data, (ModelDoc2)Doc, null);
         }
-        return group;
-    }
+        return made;
+    });
 
     static int EndCondition(CornerTreatment c) => c switch
     {
@@ -91,28 +99,38 @@ internal sealed partial class SolidWorksDocument
     };
 
     /// <summary>
-    /// InsertWeldmentTrimFeature2 with the members (their folders' bodies) and the boundary passed as arrays, the weld
-    /// gap option with a gap. [MEASURED] whether a plane passes in BodiesOrFaces, or must be selected.
+    /// InsertWeldmentTrimFeature with the members (their Solid Bodies folder bodies) at <see cref="TrimMemberMark"/> and
+    /// the boundary (faces, planes, or other members' bodies) at <see cref="TrimBoundaryMark"/>. Measured: ISO 40 x 40 x 4
+    /// along x 200 to 300 trimmed to a plane at x 280 was 42783.716 mm³ (534.796 × 80), its end on the plane, and read
+    /// back end_trim; the trimmed body takes the feature's name (Trim/Extend1). InsertWeldmentTrimFeature2, with arrays,
+    /// a selection or both, returned a feature that was not kept, so a weld gap is not offered (#87).
     /// </summary>
-    public object? WeldmentTrim(IReadOnlyList<object> members, IReadOnlyList<object> boundary, WeldmentTrimSpec s) => MakeSurface(() => { }, () =>
+    public object? WeldmentTrim(IReadOnlyList<object> members, IReadOnlyList<object> boundary, WeldmentTrimSpec s) => MakeSurface(() =>
     {
-        int options = TrimOptions | (s.GapMm > 0 ? (int)swWeldmentTrimExtendOptionType_e.swWeldmentTrimExtendOption_WeldGap : 0);
-        object[] trimmed = members.Select(m => (object)FolderBody(m)).ToArray();
-        object[] bounds = boundary.Select(b => b is IBody2 ? FolderBody(b) : b).ToArray();
-        return Doc.FeatureManager.InsertWeldmentTrimFeature2(EndCondition(s.Type), options, s.GapMm / Mm, trimmed, bounds);
-    });
+        int i = 0;
+        foreach (var m in members) Pick(FolderBody(m), append: i++ > 0, mark: TrimMemberMark);
+        foreach (var b in boundary) Pick(b is IBody2 ? FolderBody(b) : b, append: true, mark: TrimBoundaryMark);
+    }, () => Doc.FeatureManager.InsertWeldmentTrimFeature(EndCondition(s.Type)));
 
     /// <summary>
-    /// InsertEndCapFeature2 with the faces passed: the thickness, the inset given (BIsGivenOffset, so no wall-thickness
-    /// ratio), corners chamfered when asked. [MEASURED] whether OffsetValue is the inset from the outer edges.
+    /// InsertEndCapFeature3 with the faces selected at <see cref="EndCapFaceMark"/>: the thickness, the inset given
+    /// (BIsGivenOffset, OffsetValue the inset), no chamfer, no corner treatment, outward. Measured on ISO 40 x 40 x 4's end
+    /// (its outer corners rounded): 5 mm thick, 8000 mm³ (40 × 40, the corners made square); inset 2 mm, 6480 mm³
+    /// (36 × 36). Thickness and OffsetDistance read back. A chamfer reads back UseChamferCorners with ChamferDistance 0,
+    /// even after ModifyDefinition, so it is not offered (#88).
     /// </summary>
-    public object? EndCap(IReadOnlyList<object> faces, EndCapSpec s) => MakeSurface(() => { }, () =>
-        Doc.FeatureManager.InsertEndCapFeature2(s.ThicknessMm / Mm, true, s.ChamferMm != null, s.InsetMm / Mm, 0.5, (s.ChamferMm ?? 0) / Mm, faces.ToArray()));
+    public object? EndCap(IReadOnlyList<object> faces, EndCapSpec s) => MakeSurface(() =>
+    {
+        int i = 0;
+        foreach (var f in faces) Pick(f, append: i++ > 0, mark: EndCapFaceMark);
+    }, () => Doc.FeatureManager.InsertEndCapFeature3(s.ThicknessMm / Mm, true, false, s.InsetMm / Mm, 0.5, 0, false, 0, false, 0));
 
     /// <summary>
-    /// InsertGussetFeature3 with the two faces selected (<see cref="GussetFaceMark"/>): the thickness to both sides of
-    /// the profile, at its location, d1 and d2 as the legs and d3 the polygon's, lengths not angles (BUseLenDim), a chamfer
-    /// of equal legs when asked. [MEASURED] which leg is d1, and whether ProfileD3 is the polygon's cut height.
+    /// InsertGussetFeature3 with the two faces selected at <see cref="GussetFaceMark"/>: BIsProfile false (true made
+    /// nothing), the thickness to both sides of the profile, at its location, d1 and d2 the legs as lengths (BUseLenDim),
+    /// no offset, no chamfer. Measured: legs 30 and 30 mm between faces at 90°, 5 mm thick, was 2250 mm³ exactly, centred
+    /// on the profile (z −2.5 to 2.5), and read back triangle (ProfileType 1), d1 30, d2 30, thickness 5. A ProfileD3, or a
+    /// chamfer (BNeedChamferInGusset with ProfileD5/D6), changed nothing, so neither is offered (#89).
     /// </summary>
     public object? Gusset(object face1, object face2, GussetSpec s) => MakeSurface(() =>
     {
@@ -120,14 +138,11 @@ internal sealed partial class SolidWorksDocument
         Pick(face2, append: true, mark: GussetFaceMark);
     }, () =>
     {
-        bool triangle = s.Shape == GussetShape.Triangular;
         short location = (short)(s.Location == GussetLocation.Start ? swGussetProfileLocationType_e.swGussetProfileLocationStart
             : s.Location == GussetLocation.End ? swGussetProfileLocationType_e.swGussetProfileLocationEnd
             : swGussetProfileLocationType_e.swGussetProfileLocationCenter);
-        double c = (s.ChamferMm ?? 0) / Mm;
         return Doc.FeatureManager.InsertGussetFeature3(s.ThicknessMm / Mm, (short)swGussetThicknessType_e.swGussetThicknessBothSides, location,
-            triangle ? TriangleIsProfile : !TriangleIsProfile, s.D1Mm / Mm, s.D2Mm / Mm, s.D3Mm / Mm, Math.PI / 4, 0,
-            false, 0, 0, false, false, true, c, c, Math.PI / 4, true, s.ChamferMm != null);
+            false, s.D1Mm / Mm, s.D2Mm / Mm, 0, Math.PI / 4, 0, false, 0, 0, false, false, true, 0, 0, Math.PI / 4, true, false);
     });
 
     /// <summary>The definition read back in mm and degrees (IFeature.GetDefinition, cast by kind); null for another feature.</summary>
@@ -139,11 +154,8 @@ internal sealed partial class SolidWorksDocument
             case IStructuralMemberFeatureData m:
                 d.Texts["profile"] = m.WeldmentProfilePath ?? "";
                 d.Texts["configuration"] = m.ConfigurationName ?? "";
-                var g = (m.Groups as object[] ?? new object[0]).OfType<IStructuralMemberGroup>().FirstOrDefault();
-                bool treated = g?.ApplyCornerTreatment ?? m.ApplyCornerTreatment;
-                d.Texts["corner"] = treated ? EndConditionName(g?.CornerTreatmentType ?? m.CornerTreatmentType) : "none";
-                d.Numbers["rotation_deg"] = (g?.Angle ?? m.RotationAngle) * 180 / Math.PI;
-                if (treated && g != null) d.Numbers["gap_mm"] = g.GapWithinGroup * Mm;
+                d.Texts["corner"] = m.ApplyCornerTreatment ? EndConditionName(m.CornerTreatmentType) : "none";
+                d.Numbers["rotation_deg"] = m.RotationAngle * 180 / Math.PI;
                 return d;
             case IWeldmentTrimExtendFeatureData t:
                 d.Texts["corner"] = EndConditionName(t.CornerType);
@@ -151,15 +163,12 @@ internal sealed partial class SolidWorksDocument
             case IEndCapFeatureData e:
                 d.Numbers["thickness_mm"] = e.Thickness * Mm;
                 d.Numbers["inset_mm"] = e.OffsetDistance * Mm;
-                if (e.UseChamferCorners) d.Numbers["chamfer_mm"] = e.ChamferDistance * Mm;
                 return d;
             case IGussetFeatureData gs:
-                bool polygon = gs.ProfileType == (int)swGussetProfileType_e.swGussetProfilePolygon;
-                d.Texts["shape"] = polygon ? "polygonal" : "triangular";
+                d.Texts["shape"] = gs.ProfileType == (int)swGussetProfileType_e.swGussetProfilePolygon ? "polygonal" : "triangular";
                 d.Numbers["thickness_mm"] = gs.Thickness * Mm;
                 d.Numbers["d1_mm"] = gs.ProfileDistance1 * Mm;
                 d.Numbers["d2_mm"] = gs.ProfileDistance2 * Mm;
-                if (polygon) d.Numbers["d3_mm"] = gs.ProfileDistance3 * Mm;
                 return d;
             default:
                 return null;

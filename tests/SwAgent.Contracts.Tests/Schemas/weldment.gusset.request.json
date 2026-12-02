@@ -1,6 +1,6 @@
 {
   "type": "object",
-  "description": "Adds a gusset plate between two planar faces of structural members that meet at an edge: its profile along the two faces, thickness_mm thick, centred on its profile, at the start, middle or end of the shared edge. Lengths in mm. Checked: the feature exists as a gusset and reads back with the legs, height and thickness asked; one new solid body, of the profile's area × the thickness, to 1e-6 relative: d1 × d2 × sin α / 2 for a triangle with the faces at α, d1 × (d2 + d3) / 2 for a polygon with the faces square (otherwise reported), less c² × sin α / 2 for a chamfer c; the part's other bodies unchanged. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "description": "Adds a triangular gusset plate between two planar faces of structural members that meet at an edge: legs d1_mm and d2_mm along the two faces, thickness_mm thick, centred on its profile, at the start, middle or end of the shared edge. Lengths in mm. Polygonal profiles and chamfered inner corners are not offered: SOLIDWORKS 2027 makes neither through its API (issue #89). Checked: the feature exists as a gusset and reads back with the legs and thickness asked, as a triangle; one new solid body of d1 × d2 × sin α / 2 × the thickness, to 1e-6 relative, with the faces at α; the part's other bodies unchanged. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
   "properties": {
     "document": {
       "type": "string",
@@ -16,14 +16,6 @@
     "profile": {
       "type": "object",
       "properties": {
-        "shape": {
-          "type": "string",
-          "enum": [
-            "triangular",
-            "polygonal"
-          ],
-          "description": "triangular (the default) or polygonal (its tip cut square)."
-        },
         "d1_mm": {
           "type": "number",
           "description": "Its leg along the first face, mm: more than 0."
@@ -31,14 +23,6 @@
         "d2_mm": {
           "type": "number",
           "description": "Its leg along the second face, mm: more than 0."
-        },
-        "d3_mm": {
-          "type": "number",
-          "description": "Polygonal only: the height of its square-cut tip at the end of d1, measured along the second face, mm: more than 0 and less than d2_mm."
-        },
-        "chamfer_mm": {
-          "type": "number",
-          "description": "A chamfer on its inner corner (for a weld), mm along each face: more than 0 and less than both legs. None when absent."
         }
       },
       "required": [

@@ -1,6 +1,6 @@
 {
   "type": "object",
-  "description": "Closes the open ends of structural members with end caps: one cap body on each planar end face, thickness_mm thick, its outline the face's outer edges, inset by inset_mm, its corners chamfered by chamfer_mm. Lengths in mm. Checked: the feature exists as an end cap and reads back with the thickness, inset and chamfer asked; one new solid body per face, each the outline's area × the thickness, to 1e-6 relative (with an inset, the outline offset inward by it, where that is predictable; with a chamfer, less than unchamfered, and reported); the part's other bodies unchanged. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "description": "Closes the open ends of structural members with end caps: one cap body on each planar end face, thickness_mm thick, its outline the face's outer edges with any rounded corners made square (as SOLIDWORKS 2027 caps them), inset by inset_mm. Lengths in mm. Chamfered corners are not offered: SOLIDWORKS 2027 does not take the chamfer through its API (issue #88). Checked: the feature exists as an end cap and reads back with the thickness and inset asked; one new solid body per face, each the squared outline's area × the thickness, to 1e-6 relative (with an inset, that outline offset inward by it; where the outline is not a convex loop of lines and corner arcs, reported); the part's other bodies unchanged. Otherwise the feature is deleted and the part is as it was (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
   "properties": {
     "document": {
       "type": "string",
@@ -20,10 +20,6 @@
     "inset_mm": {
       "type": "number",
       "description": "How far the cap's outline lies inside the face's outer edges, mm: at least 0. Default 0."
-    },
-    "chamfer_mm": {
-      "type": "number",
-      "description": "Chamfer the cap's corners by this much, mm: more than 0. Not chamfered when absent."
     }
   },
   "required": [

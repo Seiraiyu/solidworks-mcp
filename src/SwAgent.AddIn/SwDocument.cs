@@ -694,9 +694,9 @@ public sealed class CutListFacts
 }
 
 /// <summary>
-/// What a weldment feature's definition reads back (plan 11.F), mm and degrees. Numbers: rotation_deg, gap_mm (a
-/// member); gap_mm (a trim); thickness_mm, inset_mm, chamfer_mm (an end cap); thickness_mm, d1_mm, d2_mm, d3_mm (a
-/// gusset). Texts: profile, configuration, corner (a member); corner (a trim); shape (a gusset).
+/// What a weldment feature's definition reads back (plan 11.F), mm and degrees. Numbers: rotation_deg (a member);
+/// thickness_mm, inset_mm (an end cap); thickness_mm, d1_mm, d2_mm (a gusset). Texts: profile, configuration, corner
+/// (a member); corner (a trim); shape (a gusset).
 /// </summary>
 public sealed class WeldmentDefinition
 {
