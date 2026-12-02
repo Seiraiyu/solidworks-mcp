@@ -107,6 +107,15 @@ tools and their parameters.
   sketch, as they are or offset by a distance, checked by length and distance and rolled back on failure.
 - The add-in and swmcp speak protocol 28.
 
+### Appearances
+
+- `sw_appearance_list`, `sw_appearance_set` and `sw_appearance_clear`: the colour and transparency of a part or
+  assembly, and of a body, feature, face or component, per configuration (a body's in the active configuration).
+  Each change is read back within 1/255 and rolled back on failure.
+- A known limit on SOLIDWORKS 2027: once a part has its own colour in one configuration, the others show their
+  material's colour as their own (README, **Appearances**).
+- The add-in and swmcp speak protocol 29.
+
 ### Import
 
 - `sw_file_import`: a STEP or IGES file as a new native part or assembly (never a 3D Interconnect link), checked
@@ -117,7 +126,7 @@ tools and their parameters.
   without units needs `units`. Rolled back on failure.
 - `sw_document_save_as` refuses an assembly whose parts have never been saved, naming them, instead of letting
   SOLIDWORKS ask where to save them.
-- The add-in and swmcp speak protocol 29.
+- The add-in and swmcp speak protocol 30.
 
 ## 0.5.0 (2026-11-28)
 

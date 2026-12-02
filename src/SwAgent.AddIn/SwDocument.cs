@@ -286,6 +286,25 @@ public interface ISwDocument
     string? SetBodyMaterial(string configuration, string body, string databasePath, string name);
 
     /// <summary>
+    /// The target's own appearance in a configuration: SOLIDWORKS' nine MaterialPropertyValues (red, green, blue,
+    /// ambient, diffuse, specular, shininess, transparency, emission, each 0 to 1); null when it has none of its own
+    /// there. A body's is read in the active configuration only. Design 1123, Appearances; plan 9.D.
+    /// </summary>
+    double[]? OwnAppearance(AppearanceSubject subject, string configuration);
+
+    /// <summary>
+    /// What the target shows in a configuration: its own; else what is beneath it (a face its feature's, then its body's;
+    /// a feature or body the part's; a component its file's); and the document its own, else its material's.
+    /// </summary>
+    double[] ShownAppearance(AppearanceSubject subject, string configuration);
+
+    /// <summary>Gives the target these nine values as its own in the configurations named (a body: the active one). It returns nothing: the caller reads back.</summary>
+    void SetAppearance(AppearanceSubject subject, System.Collections.Generic.IReadOnlyList<string> configurations, double[] values);
+
+    /// <summary>Removes the target's own appearance in the configurations named (a body: the active one); false when SOLIDWORKS refused.</summary>
+    bool ClearAppearance(AppearanceSubject subject, System.Collections.Generic.IReadOnlyList<string> configurations);
+
+    /// <summary>
     /// Every body of a part, solid then surface, hidden ones included, as the Solid Bodies and Surface Bodies folders hold
     /// them, each measured now; empty for an assembly or drawing (design 1135, Bodies).
     /// </summary>
@@ -632,4 +651,29 @@ public sealed class DimensionReading
     public double Value { get; }
 
     public bool Angle { get; }
+}
+
+/// <summary>
+/// What an appearance belongs to (design 1123, Appearances; plan 9.D): the document itself, a solid body by name, or a
+/// feature, face or component object of the document.
+/// </summary>
+public sealed class AppearanceSubject
+{
+    /// <summary>The part or assembly itself.</summary>
+    public static readonly AppearanceSubject Document = new AppearanceSubject(AppearanceTargetKind.Document, "", null);
+
+    public AppearanceSubject(AppearanceTargetKind kind, string name, object? entity)
+    {
+        Kind = kind;
+        Name = name;
+        Entity = entity;
+    }
+
+    public AppearanceTargetKind Kind { get; }
+
+    /// <summary>A body's, feature's or component's name; for a face, the feature that made it; "" for the document.</summary>
+    public string Name { get; }
+
+    /// <summary>The feature, face or component; null for the document, and for a body, which is found by name when it is read or written.</summary>
+    public object? Entity { get; }
 }

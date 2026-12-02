@@ -42,6 +42,7 @@ public static class OperationFamilies
         ["platform"] = TimeSpan.FromSeconds(120),
         ["body"] = TimeSpan.FromSeconds(60),
         ["equation"] = TimeSpan.FromSeconds(60),
+        ["appearance"] = TimeSpan.FromSeconds(30),
         ["file"] = TimeSpan.FromSeconds(120),
     };
 
