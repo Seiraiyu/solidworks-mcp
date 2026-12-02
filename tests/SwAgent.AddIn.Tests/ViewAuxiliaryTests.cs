@@ -140,10 +140,10 @@ public class ViewAuxiliaryTests : ViewExtrasTestBase
     public void The_command_SOLIDWORKS_leaves_open_is_ended()
     {
         Drw.AuxiliaryLeavesCommand = "Auxiliary View";
-        Drw.EndCommandCloses = 1;
+        Drw.EndCommandCloses = 0;
         Aux();
         Assert.Null(Sw.OpenCommand());
-        Assert.Equal(1, Drw.EndCommands[Drw.EndCommands.Count - 1]);
+        Assert.Equal(new[] { 0 }, Drw.EndCommands);
     }
 
     [Fact]

@@ -83,5 +83,7 @@ public class ViewExtraRecipesTests
         Assert.Null(ViewExtraRecipes.OptionGap("aligned_false"));
         Assert.Null(ViewExtraRecipes.Gap(ViewExtraKind.Auxiliary));
         Assert.Null(ViewExtraRecipes.Gap(ViewExtraKind.Break));
+        // Extras live run 20261202-155514-769 and probe 20261202-160710-518: the Auxiliary View command left open ends by recipe 0.
+        Assert.Equal(new[] { 0 }, ViewExtraRecipes.EndCommand());
     }
 }

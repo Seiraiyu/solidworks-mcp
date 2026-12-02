@@ -55,7 +55,7 @@ public static class ViewExtraRecipes
     /// (extras live run 20261202-155514-769: every call after view.auxiliary was refused as the user's); null until measured,
     /// when every candidate is tried in turn while a command stays open.
     /// </summary>
-    static readonly int? EndCommandPinned = null;
+    static readonly int? EndCommandPinned = 0; // ended it each of 4 times in run 20261202-160710-518
 
     /// <summary>How many ways there are to end a command an auxiliary view leaves open.</summary>
     public static int EndCommandCount => EndCommandCandidates.Length;
