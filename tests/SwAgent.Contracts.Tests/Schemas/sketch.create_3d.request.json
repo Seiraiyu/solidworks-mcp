@@ -1,0 +1,357 @@
+{
+  "type": "object",
+  "description": "Draws a whole 3D sketch in one call: lines, centerlines, splines and points anywhere in the part's own space (mm), the part's edges and faces' loops or other sketches' entities converted into it, then its relations, then its named driving dimensions; then closes it and checks it. Relations: coincident, tangent, parallel, perpendicular, equal, midpoint, collinear, fix, along_x, along_y and along_z (a line, or two points, along the part's axis), and on_plane (an entity, then a plane or planar face by reference). Dimensions: a line's length, the distance between two points, the angle between two lines. A 3D sketch can be the path or a guide of feature.sweep and a guide of feature.loft. Checked: it holds what was asked, every point is where it was asked to 1e-6 mm, every dimension reads back at its value, it is not over defined, and each convert's segments are as long as what it converted; otherwise nothing is left of it (rolled back). Busy with user_editing while the user is editing a sketch or has a command open. References are opaque: pass one back exactly as it was given, and never build or change one.",
+  "properties": {
+    "document": {
+      "type": "string",
+      "description": "The part: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent."
+    },
+    "name": {
+      "type": "string",
+      "description": "The sketch's name; SOLIDWORKS names it (3DSketch1, 3DSketch2 …) when absent. It must not already be a feature's name."
+    },
+    "lines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A line in a 3D sketch, from start to end in the part's own space.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Your own short name for it, unique in the request: a letter, then letters, digits or _. Relations and dimensions name it, with .start or .end for its ends."
+          },
+          "start": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "description": "X, mm."
+              },
+              "y": {
+                "type": "number",
+                "description": "Y, mm."
+              },
+              "z": {
+                "type": "number",
+                "description": "Z, mm."
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false,
+            "description": "Where it starts, mm in the part."
+          },
+          "end": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "description": "X, mm."
+              },
+              "y": {
+                "type": "number",
+                "description": "Y, mm."
+              },
+              "z": {
+                "type": "number",
+                "description": "Z, mm."
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false,
+            "description": "Where it ends, mm in the part."
+          },
+          "construction": {
+            "type": "boolean",
+            "description": "A construction line (it shapes the sketch but makes no geometry). Default false."
+          }
+        },
+        "required": [
+          "id",
+          "start",
+          "end"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Lines."
+    },
+    "center_lines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A centerline in a 3D sketch: a construction line, mm in the part.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Your own short name for it, unique in the request; .start and .end name its ends."
+          },
+          "start": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "description": "X, mm."
+              },
+              "y": {
+                "type": "number",
+                "description": "Y, mm."
+              },
+              "z": {
+                "type": "number",
+                "description": "Z, mm."
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false,
+            "description": "Where it starts, mm in the part."
+          },
+          "end": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "description": "X, mm."
+              },
+              "y": {
+                "type": "number",
+                "description": "Y, mm."
+              },
+              "z": {
+                "type": "number",
+                "description": "Z, mm."
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false,
+            "description": "Where it ends, mm in the part."
+          }
+        },
+        "required": [
+          "id",
+          "start",
+          "end"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Centerlines (construction)."
+    },
+    "splines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A spline in a 3D sketch through points, in order.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Your own short name for it, unique in the request."
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A point in the part's model space, in millimetres.",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "description": "X, mm."
+                },
+                "y": {
+                  "type": "number",
+                  "description": "Y, mm."
+                },
+                "z": {
+                  "type": "number",
+                  "description": "Z, mm."
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "z"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The points it passes through, mm in the part: at least 2, no two in a row the same."
+          }
+        },
+        "required": [
+          "id",
+          "points"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Splines."
+    },
+    "points": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A point in a 3D sketch.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Your own short name for it, unique in the request."
+          },
+          "at": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "description": "X, mm."
+              },
+              "y": {
+                "type": "number",
+                "description": "Y, mm."
+              },
+              "z": {
+                "type": "number",
+                "description": "Z, mm."
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false,
+            "description": "Where it is, mm in the part."
+          }
+        },
+        "required": [
+          "id",
+          "at"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Sketch points."
+    },
+    "converts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "The part's edges, faces' outer loops and other sketches' entities brought into this sketch as they are (SOLIDWORKS' Convert Entities), kept on them by on-edge relations. In a 2D sketch they are projected onto its plane.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Your own short name for it, unique in the request. Relations and dimensions name what it made: the id alone when it made one segment, or id.1, id.2 … in SOLIDWORKS' order, which is the order of its references in the result."
+          },
+          "entities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What to convert, by reference exactly as a result gave it: the part's edges, faces (their outer loop), or another sketch's entities."
+          }
+        },
+        "required": [
+          "id",
+          "entities"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The part's edges, faces' loops or other sketches' entities converted into the sketch, after everything is drawn."
+    },
+    "relations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A relation between sketch entities, or between them and the part's edges and vertices.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "horizontal",
+              "vertical",
+              "coincident",
+              "tangent",
+              "parallel",
+              "perpendicular",
+              "equal",
+              "concentric",
+              "midpoint",
+              "collinear",
+              "symmetric",
+              "fix",
+              "along_x",
+              "along_y",
+              "along_z",
+              "on_plane"
+            ],
+            "description": "horizontal or vertical (one line, or two points), coincident, tangent, concentric, perpendicular (two), parallel, equal, collinear (two or more), midpoint (a point, then a line), symmetric (two entities, then a centerline), fix (one or more); in a 3D sketch also along_x, along_y, along_z (one line, or two points, along the part's axis) and on_plane (an entity, then a plane or planar face by reference), and not horizontal, vertical, concentric or symmetric."
+          },
+          "entities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What it relates: your ids (with .start, .end, .center or a side such as .bottom for a point or a side), origin for the sketch's origin, or references to the part's edges and vertices exactly as a result gave them."
+          }
+        },
+        "required": [
+          "type",
+          "entities"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Relations, added after everything is drawn and converted."
+    },
+    "dimensions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A driving dimension.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name, so it reads name@Sketch3: a letter, then letters, digits or _. SOLIDWORKS names it (D1, D2 …) when absent."
+          },
+          "entities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What it measures, named as in relations: one line (its length), one circle or arc (diameter or radius), or two entities (the distance or angle between them)."
+          },
+          "value": {
+            "type": "number",
+            "description": "Its value: mm, or degrees for an angle; more than 0 (an angle less than 360)."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "linear",
+              "horizontal",
+              "vertical",
+              "radius",
+              "diameter",
+              "angle"
+            ],
+            "description": "linear, horizontal, vertical, radius, diameter or angle. Default: diameter for a circle, radius for an arc, linear otherwise."
+          }
+        },
+        "required": [
+          "entities",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Driving dimensions, added after the relations."
+    }
+  },
+  "additionalProperties": false
+}
