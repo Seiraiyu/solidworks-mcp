@@ -143,7 +143,7 @@ public sealed class MaterialSetOperation : ModelChangeOperation<MaterialSetReque
         _bodies = Bodies(doc, request.Bodies);
         _active = doc.ActiveConfiguration();
         double massBefore = BodiesBefore == 0 ? 0 : doc.Mass()?.MassG ?? 0;
-        string path = _entry == null ? "" : _library.PathOf(_entry.Database)!;
+        string path = _entry == null ? "" : _library.PathOf(_entry.Database, _entry.Name)!;
         string value = _entry?.Name ?? "";
         string after = MaterialScopes.Shown(_entry?.Name, _entry?.Database);
         if (_bodies.Count == 0)
@@ -153,7 +153,7 @@ public sealed class MaterialSetOperation : ModelChangeOperation<MaterialSetReque
                 var before = doc.MaterialOf(c);
                 doc.SetMaterial(c, path, value);
                 tx.Edited(new ChangedItem { Name = c, Property = "material", Before = MaterialScopes.Shown(before?.Name, before?.Database), After = after },
-                    () => doc.SetMaterial(c, before == null ? "" : _library.PathOf(before.Database) ?? before.Database, before?.Name ?? ""));
+                    () => doc.SetMaterial(c, before == null ? "" : _library.PathOf(before.Database, before.Name) ?? before.Database, before?.Name ?? ""));
             }
         }
         else
@@ -194,7 +194,7 @@ public sealed class MaterialSetOperation : ModelChangeOperation<MaterialSetReque
                 tx.Edited(new ChangedItem { Name = $"{body} ({c})", Property = "body_material", Before = own ? MaterialScopes.Shown(had.Material, had.Database) : "", After = after }, () =>
                 {
                     string? back = own
-                        ? doc.SetBodyMaterial(c, body, _library.PathOf(had.Database) ?? had.Database, had.Material)
+                        ? doc.SetBodyMaterial(c, body, _library.PathOf(had.Database, had.Material) ?? had.Database, had.Material)
                         : doc.SetBodyMaterial(c, body, "", "");
                     if (back != null) throw new SwAgentException(ErrorCode.OperationFailed, $"SOLIDWORKS did not give the body {body} its old material back in {c} ({back})");
                 });

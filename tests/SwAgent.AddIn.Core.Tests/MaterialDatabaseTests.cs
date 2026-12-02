@@ -89,17 +89,31 @@ public class MaterialDatabaseTests : IDisposable
         Assert.Contains("not materials", Assert.Single(MaterialLibrary.Load(new[] { other }).Unreadable).Reason);
     }
 
+    /// <summary>
+    /// 9.B live run: SOLIDWORKS 2027 lists its own Custom Materials.sldmat beside 2026's. Both are read, so neither's
+    /// materials are hidden; only the same path twice is read once.
+    /// </summary>
     [Fact]
-    public void A_second_database_of_the_same_name_is_not_read()
+    public void A_second_database_of_the_same_name_is_read_too()
     {
         string first = Install();
         string sub = Path.Combine(_folder, "sub");
         Directory.CreateDirectory(sub);
         string second = Path.Combine(sub, "solidworks materials.sldmat");
-        File.Copy(first, second);
-        var library = MaterialLibrary.Load(new[] { first, second, first });
-        Assert.Equal(new[] { first }, library.Paths);
-        Assert.Contains("another database named solidworks materials", Assert.Single(library.Unreadable).Reason);
+        File.WriteAllText(second, "<?xml version=\"1.0\" encoding=\"utf-16\"?>\r\n<mstns:materials xmlns:mstns=\"http://www.solidworks.com/sldmaterials\" version=\"2008.03\">"
+            + "<classification name=\"Steel\">" + Material("Tool Steel X", "0.78E+04") + Material("AISI 1020", "0.70E+04") + "</classification></mstns:materials>", Encoding.Unicode);
+        var library = MaterialLibrary.Load(new[] { first, second, first.ToUpperInvariant() });
+        Assert.Equal(new[] { first, second }, library.Paths);
+        Assert.Equal(new[] { "solidworks materials" }, library.Names);
+        Assert.Empty(library.Unreadable);
+        var tool = library.Find("Tool Steel X", null, "material");
+        Assert.Equal(("solidworks materials", 7800.0), (tool.Database, tool.DensityKgM3!.Value));
+        Assert.Equal(second, library.PathOf("solidworks materials", "Tool Steel X"));
+        // A name in both files is the first's, in SOLIDWORKS' order, and listed once.
+        Assert.Equal(7900.0, library.Find("AISI 1020", null, "material").DensityKgM3);
+        Assert.Single(library.Materials, m => m.Name == "AISI 1020");
+        Assert.Equal(first, library.PathOf("solidworks materials", "aisi 1020"));
+        Assert.Equal(first, library.PathOf("solidworks materials"));
     }
 
     [Fact]

@@ -66,14 +66,17 @@ public static class MaterialDatabase
 }
 
 /// <summary>
-/// The materials of every database SOLIDWORKS uses, in its order (design 1123, Material). A database that cannot be read,
-/// or that has the name of one read before it (SOLIDWORKS names databases by file name), is kept in
-/// <see cref="Unreadable"/> with the reason, and the others are still read.
+/// The materials of every database SOLIDWORKS uses, in its order (design 1123, Material). A database that cannot be read
+/// is kept in <see cref="Unreadable"/> with the reason, and the others are still read. Two files can share a name
+/// (SOLIDWORKS 2027 lists its own Custom Materials.sldmat beside 2026's, 9.B live run): both are read, and each material
+/// keeps the file it came from. SOLIDWORKS names a material's database by name only, so a material name both files have
+/// is the first's, in SOLIDWORKS' order, and listed once. The same path twice is read once.
 /// </summary>
 public sealed class MaterialLibrary
 {
     readonly List<(string Name, string Path)> _databases = new List<(string, string)>();
     readonly List<MaterialEntry> _materials = new List<MaterialEntry>();
+    readonly Dictionary<MaterialEntry, string> _fileOf = new Dictionary<MaterialEntry, string>();
     readonly List<UnreadableDatabase> _unreadable = new List<UnreadableDatabase>();
 
     public static MaterialLibrary Load(IEnumerable<string> paths)
@@ -82,16 +85,16 @@ public sealed class MaterialLibrary
         foreach (string path in paths.Where(p => !string.IsNullOrWhiteSpace(p)).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             string name = MaterialDatabase.NameOf(path);
-            if (library._databases.Any(d => Same(d.Name, name)))
-            {
-                library._unreadable.Add(new UnreadableDatabase { Path = path, Reason = $"another database named {name} comes first, and SOLIDWORKS names databases by file name" });
-                continue;
-            }
             try
             {
                 var read = MaterialDatabase.Read(path);
                 library._databases.Add((name, path));
-                library._materials.AddRange(read);
+                foreach (var m in read)
+                {
+                    if (library._materials.Any(x => Same(x.Database, m.Database) && Same(x.Name, m.Name))) continue;
+                    library._materials.Add(m);
+                    library._fileOf[m] = path;
+                }
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is XmlException || e is InvalidDataException)
             {
@@ -101,8 +104,8 @@ public sealed class MaterialLibrary
         return library;
     }
 
-    /// <summary>Each database read, by name, in SOLIDWORKS' order.</summary>
-    public IReadOnlyList<string> Names => _databases.Select(d => d.Name).ToList();
+    /// <summary>Each database read, by name, in SOLIDWORKS' order; a name two files share once.</summary>
+    public IReadOnlyList<string> Names => _databases.Select(d => d.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>Each database read, by full path, in SOLIDWORKS' order.</summary>
     public IReadOnlyList<string> Paths => _databases.Select(d => d.Path).ToList();
@@ -111,10 +114,18 @@ public sealed class MaterialLibrary
 
     public IReadOnlyList<UnreadableDatabase> Unreadable => _unreadable;
 
-    /// <summary>The full path of the database named <paramref name="database"/> (a name or a path), or null when none was read.</summary>
-    public string? PathOf(string database)
+    /// <summary>
+    /// The full path of the database named <paramref name="database"/> (a name or a path), or null when none was read.
+    /// With <paramref name="material"/>, the file that material was listed from, when two files share the name.
+    /// </summary>
+    public string? PathOf(string database, string? material = null)
     {
         string name = MaterialDatabase.NameOf(database);
+        if (!string.IsNullOrWhiteSpace(material))
+        {
+            var entry = _materials.FirstOrDefault(m => Same(m.Database, name) && Same(m.Name, material!.Trim()));
+            if (entry != null) return _fileOf[entry];
+        }
         return _databases.Where(d => Same(d.Name, name)).Select(d => (string?)d.Path).FirstOrDefault();
     }
 
