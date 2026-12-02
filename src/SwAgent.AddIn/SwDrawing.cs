@@ -311,6 +311,53 @@ public interface ISwDrawing
     /// DXF and DWG go through ISwDocument.Export, which writes the sheet shown.
     /// </summary>
     SaveOutcome ExportPdf(string path, IReadOnlyList<string> sheets);
+
+    /// <summary>
+    /// An auxiliary view of <paramref name="parent"/> looking square to <paramref name="edge"/> (an edge of the parent's
+    /// model, as ViewEntities resolves it), centred near <paramref name="at"/> (sheet mm): the parent's sheet shown, the edge
+    /// selected as auxiliary recipe <paramref name="recipe"/> says (ViewExtraRecipes), then IDrawingDoc.CreateAuxiliaryViewAt2
+    /// (NotAligned is !aligned; the arrow labelled and shown; flipped when asked), or for recipe 3 CreateAuxiliaryViewAt with
+    /// the new view found by name. Its name, or null when SOLIDWORKS made none. The selection is cleared either way.
+    /// </summary>
+    string? AuxiliaryView(string parent, object edge, SheetPoint at, bool aligned, string label, bool flip, int recipe);
+
+    /// <summary>An auxiliary view's arrow label, flip and alignment as SOLIDWORKS gives them; null for a view that is not auxiliary.</summary>
+    AuxiliaryFacts? ReadAuxiliary(string view);
+
+    /// <summary>
+    /// Breaks a view across a band: its sheet shown and the view selected by name; IView.InsertBreak3 with
+    /// ViewExtraRecipes.Lines, the band's two ends in the frame <see cref="BreakSpec.Frame"/> names (ViewExtraRecipes.ToSolidWorks,
+    /// from the view's transform and position read now), ViewExtraRecipes.Style, shape intensity 1 and sketch blocks not
+    /// broken; IView.BreakLineGap when a gap is given; then IDrawingDoc.BreakView with the view selected. False when
+    /// SOLIDWORKS made no break line or would not break the view, in which case each line it made is deleted again.
+    /// </summary>
+    bool Break(string view, BreakSpec spec);
+
+    /// <summary>The break lines a view holds (IView.GetBreakLines), each as SOLIDWORKS gives it; empty for none.</summary>
+    IReadOnlyList<BreakLineFacts> BreakLines(string view);
+
+    /// <summary>A view's break-line gap (IView.BreakLineGap) as SOLIDWORKS gives it, metres (ViewExtraRecipes.GapMm reads it).</summary>
+    double BreakGap(string view);
+
+    /// <summary>Sets a view's break-line gap (IView.BreakLineGap), metres as SOLIDWORKS takes it.</summary>
+    void SetBreakGap(string view, double raw);
+
+    /// <summary>
+    /// Takes every break out of a view: IDrawingDoc.UnBreakView with the view selected, then every break line left deleted
+    /// (IBreakLine.Select, DeleteSelection2). False when a line is left or the view still reads broken.
+    /// </summary>
+    bool Unbreak(string view);
+
+    /// <summary>
+    /// Crops a view to a closed profile (sheet mm) the add-in draws in the view's own sketch, as DetailView draws its
+    /// circle (the view activated; ViewCutGeometry.ToViewSketch): a circle, or a rectangle corner to corner; every segment
+    /// selected; then IView.Crop (crop recipe 0) or IView.Crop2 (1). SOLIDWORKS' answer (swCropViewErrors_e), or null when
+    /// nothing could be drawn or selected. Unless it is no error, the profile is deleted again.
+    /// </summary>
+    int? Crop(string view, CropProfile profile, int recipe);
+
+    /// <summary>Takes a crop off a view as uncrop recipe <paramref name="recipe"/> says (ViewExtraRecipes). False when SOLIDWORKS refused or nothing could be selected; the caller reads the view back.</summary>
+    bool Uncrop(string view, int recipe);
 }
 
 /// <summary>A sheet as SOLIDWORKS holds it, or the values to give one. Sheet mm.</summary>
@@ -577,4 +624,59 @@ public sealed class PropertyFacts
     public string Value { get; }
 
     public string Resolved { get; }
+}
+
+/// <summary>An auxiliary view's arrow, flip and alignment, as SOLIDWORKS holds them.</summary>
+public sealed class AuxiliaryFacts
+{
+    /// <summary>Its arrow's label (IView.GetProjectionArrow, IProjectionArrow.GetLabel); null when SOLIDWORKS gives no arrow.</summary>
+    public string? Label { get; set; }
+
+    /// <summary>IView.FlipView.</summary>
+    public bool Flipped { get; set; }
+
+    /// <summary>IView.GetAlignment, as SOLIDWORKS numbers it.</summary>
+    public int Alignment { get; set; }
+}
+
+/// <summary>A break to make: the way it shortens the view, the band in model mm along the view's axis, its style, its gap and the frame its positions are given in.</summary>
+public sealed class BreakSpec
+{
+    public BreakOrientation Orientation { get; set; }
+
+    public double FromMm { get; set; }
+
+    public double ToMm { get; set; }
+
+    public BreakStyle Style { get; set; }
+
+    /// <summary>The gap as IView.BreakLineGap takes it (metres; ViewExtraRecipes.GapRaw); the view's own when null.</summary>
+    public double? GapRaw { get; set; }
+
+    /// <summary>The frame the positions are given in (ViewExtraRecipes' break recipes).</summary>
+    public int Frame { get; set; }
+}
+
+/// <summary>A break line as SOLIDWORKS holds it: its swBreakLineOrientation_e, its swBreakLineStyle_e and its two positions (IBreakLine.GetPosition(0) and (1)).</summary>
+public sealed class BreakLineFacts
+{
+    public int Orientation { get; set; }
+
+    public int Style { get; set; }
+
+    public double Position1 { get; set; }
+
+    public double Position2 { get; set; }
+}
+
+/// <summary>A crop's closed profile as the view draws it, sheet mm: a circle (centre and radius), or a rectangle (two opposite corners).</summary>
+public sealed class CropProfile
+{
+    public SheetPoint? Centre { get; set; }
+
+    public double RadiusMm { get; set; }
+
+    public SheetPoint? CornerA { get; set; }
+
+    public SheetPoint? CornerB { get; set; }
 }
