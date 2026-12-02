@@ -24,6 +24,8 @@ internal sealed partial class SolidWorksDrawing
     public string? RevisionTableOf(string sheet) =>
         (_drawing.get_Sheet(sheet) as ISheet)?.RevisionTable is ITableAnnotation t ? t.GetAnnotation()?.GetName() : null;
 
+    // 12.F diagnostic pass (run 20261202-164415-505): recipe 0 makes it at the sheet format's anchor with SOLIDWORKS' default
+    // template (no template file in the user's folders); its columns are 301 to 305 (zone, rev., description, date, approved).
     public string? InsertRevisionTable(string sheet, SheetPoint? at, TableAnchor anchor, int recipe)
     {
         var s = _drawing.get_Sheet(sheet) as ISheet ?? throw new SwAgentException(ErrorCode.ApiError, $"SOLIDWORKS gives no sheet {sheet}");
@@ -41,6 +43,9 @@ internal sealed partial class SolidWorksDrawing
         }
     }
 
+    // 12.F pass: recipe 0; it leaves nothing open (the symbol option needed no change); description, date and approved read
+    // back as written, and with no date SOLIDWORKS writes today's (12/2/2026). The revision property is NOT updated (#97),
+    // and CurrentRevision lags after a row is deleted: callers check the rows read back.
     public int? AddRevision(string sheet, string table, string revision, string? description, string? date, string? approved, int recipe)
     {
         var t = TableNamed(sheet, table);
@@ -102,6 +107,8 @@ internal sealed partial class SolidWorksDrawing
     public string RevisionPropertySources() =>
         $"drawing '{_doc.Extension.GetUserPreferenceString(TableRecipes.RevisionPropertyName, 0)}'; SOLIDWORKS '{_sw.GetUserPreferenceStringValue(TableRecipes.RevisionPropertyName)}'";
 
+    // 12.F pass: marks 1/2 make it; its cells are in mm to 2 decimals with trailing zeros suppressed (20, 15), sizes read
+    // <MOD-DIAM>6.00 THRU; X runs right and Y up from the origin; one row per hole with combine off.
     public string? InsertHoleTable(string view, object origin, IReadOnlyList<object> holes, SheetPoint? at, TableAnchor anchor, int recipe)
     {
         var v = View(view);

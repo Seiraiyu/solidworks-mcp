@@ -37,7 +37,10 @@ public static class TableRecipes
 
     static readonly (int Origin, int Holes)[] HoleMarks = { (1, 2), (0, 0), (2, 1), (1, 4) };
 
-    /// <summary>The template file names SOLIDWORKS installs; Task 9 changes them if the pass finds others.</summary>
+    /// <summary>
+    /// The template file names SOLIDWORKS installs. The 12.F pass found neither in the template folders on seiraiyu2, so
+    /// SOLIDWORKS' own default template was used for both (it gives the columns asked for); they are kept for installs that have them.
+    /// </summary>
     public const string RevisionTemplateFile = "standard revision block.sldrevtbt";
 
     public const string HoleTemplateFile = "standard hole table--letters.sldholtbt";
@@ -63,17 +66,28 @@ public static class TableRecipes
     /// <summary>swRevisionTableSymbolShape_e.swRevisionTable_CircleSymbol.</summary>
     public const int CircleSymbol = 1;
 
-    // Pinned by 12.F's diagnostic pass (Task 9 writes the comment and the values).
-    static readonly Dictionary<TableCallKind, int> Pinned = new Dictionary<TableCallKind, int>();
+    // Pinned by 12.F's diagnostic pass (SOLIDWORKS 2027 SP0, 2026-12-02, run 20261202-164415-505-table-diagnostics):
+    // revision table 0, revision 0, hole table 0 (marks 1/2). No call left a command open, and nothing crashed.
+    static readonly Dictionary<TableCallKind, int> Pinned = new Dictionary<TableCallKind, int>
+    {
+        [TableCallKind.RevisionTable] = 0,
+        [TableCallKind.Revision] = 0,
+        [TableCallKind.HoleTable] = 0,
+    };
 
     /// <summary>Recipes that crashed or hung SOLIDWORKS, with the run that found it: never asked again.</summary>
     static readonly Dictionary<(TableCallKind Kind, int Index), string> Crashed = new Dictionary<(TableCallKind, int), string>();
 
     /// <summary>
     /// What SOLIDWORKS 2027 cannot do, with why and the issue: a kind by its wire name (revision_table, revision,
-    /// hole_table), or an option (date, approved, holes, face). Filled by Task 9.
+    /// hole_table), or an option (date, approved, holes, face, revision_property). Filled by Task 9.
     /// </summary>
-    static readonly Dictionary<string, string> Gaps = new Dictionary<string, string>(StringComparer.Ordinal);
+    static readonly Dictionary<string, string> Gaps = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        // The pass and its follow-up probe: rows read back as written, but the drawing had no custom property at all
+        // after AddRevision, a rebuild or a save, though SOLIDWORKS names Revision as the one it drives.
+        ["revision_property"] = "SOLIDWORKS 2027 SP0 adds the revision row but does not update the drawing's Revision custom property (12.F diagnostic pass, #97)",
+    };
 
     /// <summary>1, or -1 where the pass found a hole table measuring X against the view's right. Pinned by the pass.</summary>
     public static readonly int HoleXSign = 1;

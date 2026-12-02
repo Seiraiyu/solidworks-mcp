@@ -18,12 +18,22 @@ public class TableRecipesTests
     }
 
     [Fact]
-    public void Before_the_pass_every_candidate_is_tried_in_order()
+    public void The_pass_pinned_what_it_found()
     {
-        Assert.Equal(new[] { 0, 1 }, TableRecipes.For(TableCallKind.RevisionTable));
-        Assert.Equal(new[] { 0, 1, 2 }, TableRecipes.For(TableCallKind.Revision));
-        Assert.Equal(new[] { 0, 1, 2, 3 }, TableRecipes.For(TableCallKind.HoleTable));
+        // 12.F diagnostic pass, run 20261202-164415-505-table-diagnostics, and the follow-up table-revision-probe.
+        Assert.Equal(new[] { 0 }, TableRecipes.For(TableCallKind.RevisionTable));
+        Assert.Equal(new[] { 0 }, TableRecipes.For(TableCallKind.Revision));
+        Assert.Equal(new[] { 0 }, TableRecipes.For(TableCallKind.HoleTable));
         Assert.Equal(0, TableRecipes.Use(TableCallKind.HoleTable));
+        Assert.Equal(1, TableRecipes.HoleXSign);
+        Assert.Equal(1, TableRecipes.HoleYSign);
+        Assert.False(TableRecipes.RevisionPropertyAfterRebuild);
+        Assert.Contains("#97", TableRecipes.OptionGap("revision_property"));
+        Assert.Null(TableRecipes.Gap(TableCallKind.Revision));
+        Assert.Null(TableRecipes.OptionGap("date"));
+        Assert.Null(TableRecipes.OptionGap("approved"));
+        Assert.Null(TableRecipes.OptionGap("holes"));
+        Assert.Null(TableRecipes.OptionGap("face"));
     }
 
     [Theory]
