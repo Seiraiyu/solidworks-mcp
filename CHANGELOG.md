@@ -3,6 +3,17 @@
 Each release of solidworks-mcp. The version numbers follow semantic versioning; until 1.0.0 a minor version may change
 tools and their parameters.
 
+## Unreleased
+
+### Custom properties
+
+- `sw_property_list`, `sw_property_set` and `sw_property_delete`: typed custom properties (text, number, date,
+  yes/no) of parts, assemblies and drawings, the file's own and each configuration's, with links resolved. Every
+  write is checked and rolled back on failure.
+- `sw_drawing_properties` is deprecated: use `sw_property_list` and `sw_property_set`. It still works, and is
+  removed in a later release.
+- The add-in and swmcp speak protocol 19.
+
 ## 0.5.0 (2026-11-28)
 
 The SOLIDWORKS 2027 release: solidworks-mcp now runs on SOLIDWORKS 2027, on any service pack, and no longer on

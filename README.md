@@ -14,6 +14,7 @@ It offers these tools:
 - `sw_reconnect` connects again, to a named SOLIDWORKS when several run.
 - Documents: `sw_document_new` (a part, an assembly or a drawing from your default template, saved at once when given a path), `sw_document_open`, `sw_document_save`, `sw_document_save_as`, `sw_document_close` and `sw_document_rebuild`.
 - Inspection of parts: `sw_model_tree`, `sw_model_mass`, `sw_model_bounding_box`, `sw_model_rebuild_status` and `sw_model_find`.
+- Custom properties: `sw_property_list`, `sw_property_set` and `sw_property_delete` read and write the typed custom properties of parts, assemblies and drawings, the file's own and each configuration's. See **Custom properties**.
 - Assemblies: `sw_assembly_insert` puts a part or subassembly in as a component, `sw_assembly_components` lists them with their placement and state, `sw_component_place` moves one, `sw_component_set` fixes, floats, suppresses, resolves, hides it or changes its configuration, and `sw_component_delete` deletes components (and component patterns). `sw_model_find`, `sw_model_measure`, `sw_model_mass`, `sw_model_bounding_box`, `sw_model_rebuild_status`, `sw_selection_get` and the configuration tools take assemblies too. See **Assemblies**.
 - `sw_selection_get` reads what is selected in a part.
 - Sketches: `sw_sketch_create` draws a whole sketch in one call (lines, centerlines, arcs, circles, rectangles, polygons, slots, splines and points, then relations, then named driving dimensions), `sw_sketch_read` reads one back and `sw_sketch_modify` adds to or removes from one.
@@ -30,7 +31,7 @@ It offers these tools:
 - `sw_assembly_interference` lists each pair of components that overlap, with the volume (mm³) and box of the overlap; touching faces count only when asked. SOLIDWORKS' interference session is always closed. The check changes nothing in the model, but on SOLIDWORKS (2026 SP4 and 2027 SP0) the session can mark a saved assembly as having unsaved changes, and the API cannot clear that flag: the result then says `marked_dirty: true`, and the assembly is not saved behind you. Since the flag then no longer shows a change, the add-in compares where every component is and the mate count before and after, and fails `document_unchanged` if any moved. Save it with `sw_document_save`, or close it with `discard: true`, if you want it clean. An assembly that already had unsaved changes keeps them and is not marked.
 - Exploded views: `sw_explode_create` makes a whole exploded view in one call, each step checked where it moved its components; `sw_explode_list`, `sw_explode_show` (explode or collapse) and `sw_explode_delete` (which empties a view: see **Assemblies** for what SOLIDWORKS allows).
 - `sw_export_assembly` writes a copy of an assembly as STEP, Parasolid, STL (one file) or 3MF.
-- Drawings: `sw_drawing_read` reads a drawing as a drafter does; `sw_sheet_add`, `sw_sheet_set`, `sw_sheet_activate` and `sw_sheet_delete` manage its sheets; `sw_view_create`, `sw_view_project`, `sw_view_section`, `sw_view_detail`, `sw_view_flat_pattern`, `sw_view_set` and `sw_view_delete` place and change views, and `sw_view_entities` lists what a view shows; `sw_annotation_import`, `sw_annotation_dimension`, `sw_annotation_note`, `sw_annotation_centre_marks`, `sw_annotation_centre_lines`, `sw_annotation_datum`, `sw_annotation_gtol`, `sw_annotation_balloons`, `sw_annotation_list`, `sw_annotation_set` and `sw_annotation_delete` annotate it; `sw_table_bom`, `sw_table_read` and `sw_table_delete` make and read bills of materials; `sw_drawing_properties` fills the title block through the drawing's custom properties; and `sw_export_drawing` writes its sheets as PDF, DXF or DWG. See **Drawings**.
+- Drawings: `sw_drawing_read` reads a drawing as a drafter does; `sw_sheet_add`, `sw_sheet_set`, `sw_sheet_activate` and `sw_sheet_delete` manage its sheets; `sw_view_create`, `sw_view_project`, `sw_view_section`, `sw_view_detail`, `sw_view_flat_pattern`, `sw_view_set` and `sw_view_delete` place and change views, and `sw_view_entities` lists what a view shows; `sw_annotation_import`, `sw_annotation_dimension`, `sw_annotation_note`, `sw_annotation_centre_marks`, `sw_annotation_centre_lines`, `sw_annotation_datum`, `sw_annotation_gtol`, `sw_annotation_balloons`, `sw_annotation_list`, `sw_annotation_set` and `sw_annotation_delete` annotate it; `sw_table_bom`, `sw_table_read` and `sw_table_delete` make and read bills of materials; `sw_property_set` fills the title block through the drawing's custom properties (`sw_drawing_properties` still does, and is deprecated); and `sw_export_drawing` writes its sheets as PDF, DXF or DWG. See **Drawings**.
 - `sw_api_call`, the escape hatch, calls any member of SOLIDWORKS' API the other tools do not cover yet. It can be turned off (see **The escape hatch**).
 
 There is one tool per add-in operation, named `sw_` and the operation with underscores (`document.save_as` is `sw_document_save_as`).
@@ -132,6 +133,14 @@ Drawing changes (sheets, views, annotations, `sw_drawing_properties`) are guarde
 - Projected, section and detail views are not shown exploded, and which of several exploded views a drawing view shows is not chosen (the API names none).
 - A DWG's contents are not read: it is checked by its header and size only. A DXF is checked against its sheet and its largest view.
 - Sheet formats and title-block geometry, automatic dimensioning, broken-out, half and aligned sections, auxiliary, crop and break views, hole, revision and weldment tables, and surface-finish and weld symbols are not offered; `sw_api_call` reaches them.
+
+### Custom properties
+
+`sw_property_list` reads a part's, an assembly's or a drawing's custom properties. By default it reads the file's own, as SOLIDWORKS' Custom tab shows them. With `configuration` it reads one configuration's (the Configuration Specific tab), and with `all_configurations` both. Each property comes with its type (`text`, `number`, `date`, `yes_no`), its value as written, and its value as SOLIDWORKS resolves it: `$PRP:"PartNo" block` resolves to `BLK-001 block`, and `"SW-Mass@block.SLDPRT"` to the part's mass.
+
+`sw_property_set` writes properties to the file or to one configuration, without making that configuration active. Write numbers with a point (`12.5`), dates as `yyyy-mm-dd` and yes/no as `yes` or `no`. A value that is not of its type is refused before anything is written. Each property must read back with its value and type, and a link must resolve to something. A link to a property that does not exist is refused, and everything the call wrote is rolled back. `sw_property_delete` deletes properties by name. A name the scope does not have is refused, with the names it has. Neither tool rebuilds or saves the document, and both are refused for another document they would mark as changed.
+
+A drawing has only its own properties, which its title block shows. `sw_drawing_properties` still writes them as text, but it is deprecated and will be removed in a later release: use `sw_property_set`.
 
 ### Closing documents
 
@@ -482,5 +491,17 @@ Remove-Item env:SWMCP_LIVE
 Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-drawings-suite\report.md`.
 
 Its case 40 is the make-a-drawing scenario. It plays `tests/SwAgent.Live.Tests/Scenarios/drawing.transcript.json` through the MCP server's own tools: the block and a Ø10 x 30 mm pin, sketched, extruded and assembled with an exploded view; a drawing with the block's front, top and right views and section A, its dimensions imported, its width and the hole's diameter dimensioned, datum A and a position tolerance of Ø0.1 to A; an Assembly sheet with the assembly exploded, a bill of materials and balloons; then the drawing saved and written as PDF. The width must read 60.000 mm, the diameter 10.000 mm, the bill two rows, and the PDF two A3 pages. The calls and their answers are kept in the run's `drawing-transcript.jsonl`.
+
+#### Model-data suite
+
+`ModelDataSuite` checks custom properties (and, from plans 9.B to 9.D, materials, equations and appearances). A 40 x 20 x 10 mm block takes typed properties on its file and on two configurations. They read back typed, and the active configuration does not change. `$PRP:"PartNo" block` resolves to `BLK-001 block`, and `"SW-Mass@block.SLDPRT"` resolves to the mass `sw_model_mass` gives. A property deleted is gone, and an unknown name deletes nothing. An assembly takes file and configuration properties. A drawing's properties written through `sw_property_set` read the same through `sw_drawing_properties`. It never ends SOLIDWORKS. It needs the add-in loaded with diagnostics on, as the other suites do, and stops if any document it did not create is open:
+
+```powershell
+$env:SWMCP_LIVE = "1"
+dotnet test tests/SwAgent.Live.Tests -c Release --filter "FullyQualifiedName~SwAgent.Live.Tests.ModelDataSuite"
+Remove-Item env:SWMCP_LIVE
+```
+
+Its report is in `%LOCALAPPDATA%\solidworks-mcp\live-runs\<run>-model-data-suite\report.md`.
 
 The canary, `Canary`, checks that a sketch call made through COM from outside SOLIDWORKS still crashes it. It is expected to crash SOLIDWORKS. It crashed SOLIDWORKS 2027 SP0 as it did 2026 SP4 (7.C). It never runs by default: it needs `SWMCP_CANARY=1` as well, and is run on its own with `--filter "FullyQualifiedName~Canary"`, after a SOLIDWORKS update.
