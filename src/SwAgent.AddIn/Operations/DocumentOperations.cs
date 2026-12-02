@@ -288,6 +288,25 @@ public sealed class DocumentOpenOperation : Operation<DocumentOpenRequest, Docum
     }
 }
 
+/// <summary>Design 1124, Guards: swmcp never saves a document that lives on the 3DEXPERIENCE platform.</summary>
+static class PlatformGuard
+{
+    /// <summary>platform_document when <paramref name="info"/> lives on the platform; <paramref name="why"/> says what would have saved it.</summary>
+    public static void RefuseSave(DocumentInfo info, string why)
+    {
+        if (info.Platform == null) return;
+        throw new SwAgentException(ErrorCode.PlatformDocument,
+            $"{info.Title} lives on the 3DEXPERIENCE platform (PLM id {info.Platform.PlmId}): {why}. swmcp never writes to the platform; " +
+            "use platform.export to keep a local copy, or document.close with discard to leave it",
+            new JsonObject
+            {
+                ["document"] = DocumentLocator.Label(info),
+                ["plm_id"] = info.Platform.PlmId,
+                ["use"] = "platform.export",
+            });
+    }
+}
+
 /// <summary>What document.save and document.save_as share: the save itself, then proof on disk that it happened.</summary>
 static class Saving
 {
@@ -296,6 +315,7 @@ static class Saving
 
     public static DocumentSaveResult Save(ISwDocument doc, string path, Func<SaveOutcome> save, IOperationContext context)
     {
+        PlatformGuard.RefuseSave(doc.Info(), "saving it would save it to the platform");
         if (doc.ReadOnly)
         {
             throw new SwAgentException(ErrorCode.OperationFailed,
@@ -350,6 +370,13 @@ public sealed class DocumentSaveOperation : Operation<DocumentSaveRequest, Docum
     {
         var doc = DocumentLocator.Find(_services.SolidWorks, request.Document);
         var info = doc.Info();
+        PlatformGuard.RefuseSave(info, "document.save would save it to the platform");
+        if (info.Type != DocumentType.Part)
+        {
+            // Before anything is saved: SaveUsed saves the dirty documents this one uses first.
+            foreach (var used in DocumentUse.Used(_services.SolidWorks, doc).Select(d => d.Info()).Where(i => i.Dirty))
+                PlatformGuard.RefuseSave(used, $"document.save of {info.Title}, which uses it, would save it to the platform first");
+        }
         if (info.Path == null)
         {
             throw new SwAgentException(ErrorCode.InvalidArgument,
@@ -413,6 +440,7 @@ public sealed class DocumentSaveAsOperation : Operation<DocumentSaveAsRequest, D
     {
         var doc = DocumentLocator.Find(_services.SolidWorks, request.Document);
         var info = doc.Info();
+        PlatformGuard.RefuseSave(info, "document.save_as of a platform document is not known to stay local, so it is refused");
         string extension = info.Type switch
         {
             DocumentType.Assembly => ".SLDASM",
