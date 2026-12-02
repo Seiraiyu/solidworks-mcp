@@ -1,0 +1,127 @@
+{
+  "type": "object",
+  "description": "What one Pack and Go did.",
+  "properties": {
+    "names": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A source and its copy, as Pack and Go listed them before writing.",
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "The source file."
+          },
+          "target": {
+            "type": "string",
+            "description": "Its copy; empty when Pack and Go does not copy it."
+          }
+        },
+        "required": [
+          "source",
+          "target"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Each source with the copy Pack and Go listed for it before writing."
+    },
+    "names_match": {
+      "type": "boolean",
+      "description": "Whether the copies written are the ones listed before writing, in the same order."
+    },
+    "dirty_after_names": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Open documents whose unsaved-changes flag changed when the names were listed: key: before->after."
+    },
+    "dirty_after_save": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Open documents whose unsaved-changes flag changed when the copies were written: key: before->after."
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "One file Pack and Go wrote, or tried to.",
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "The source file."
+          },
+          "saved_to": {
+            "type": "string",
+            "description": "Where Pack and Go wrote it."
+          },
+          "status": {
+            "type": "string",
+            "description": "swPackAndGoSaveStatus_e, by name."
+          },
+          "bytes": {
+            "type": "integer",
+            "description": "The copy's size in bytes; 0 when it is not on disk."
+          },
+          "source_bytes": {
+            "type": "integer",
+            "description": "The source's size in bytes."
+          },
+          "same_bytes": {
+            "type": "boolean",
+            "description": "Whether the copy's bytes are the source's."
+          },
+          "stored": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The references the copy stores (GetDocumentDependencies2, no search)."
+          },
+          "resolved": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The references SOLIDWORKS resolves for the copy with search on, while the originals are open."
+          }
+        },
+        "required": [
+          "source",
+          "saved_to",
+          "status",
+          "bytes",
+          "source_bytes",
+          "same_bytes",
+          "stored",
+          "resolved"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Each file Pack and Go wrote, or tried to."
+    },
+    "originals": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Each original's size and write time before and after: path: bytes a->b, written t1->t2."
+    },
+    "seconds": {
+      "type": "number",
+      "description": "Seconds SavePackAndGo took."
+    }
+  },
+  "required": [
+    "names",
+    "names_match",
+    "dirty_after_names",
+    "dirty_after_save",
+    "files",
+    "originals",
+    "seconds"
+  ],
+  "additionalProperties": false
+}
