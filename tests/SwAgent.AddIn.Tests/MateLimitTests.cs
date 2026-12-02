@@ -46,7 +46,6 @@ public class MateLimitTests : MateTestBase
     public void A_limit_distance_mate_is_made_with_its_limits()
     {
         Asm.OnMate = (_, _) => Move(Block, 10, 0, 0);
-        LimitAt(15);
         var r = AddLimited(10, 5, 15);
         Assert.Equal((5.0, 15.0), (r.Mate.MinMm!.Value, r.Mate.MaxMm!.Value));
         var made = Asm.MateItems.Single().Facts;
@@ -57,7 +56,6 @@ public class MateLimitTests : MateTestBase
     public void mate_edit_sets_new_limits()
     {
         Asm.OnMate = (_, _) => Move(Block, 10, 0, 0);
-        LimitAt(15);
         AddLimited(10, 5, 15);
         Asm.OnMate = null;
         var r = Run(new MateEditOperation(Services), new MateEditRequest { Document = "stand.SLDASM", Mate = Asm.MateItems.Single().Facts.Name, MinMm = 2, MaxMm = 30 });
@@ -68,7 +66,6 @@ public class MateLimitTests : MateTestBase
     public void A_limit_mate_reports_its_value_within_the_limits()
     {
         Asm.OnMate = (_, _) => Move(Block, 10, 0, 0);
-        LimitAt(15);
         var r = AddLimited(10, 5, 15);
         Assert.Contains(r.Measured, m => m.Condition == "distance_within_limits_mm" && m.Measured == 10);
     }
@@ -84,16 +81,6 @@ public class MateLimitTests : MateTestBase
     }
 
     [Fact]
-    public void The_fake_drag_moves_a_component_and_says_so()
-    {
-        var to = MateDriveTarget(Block, 5);
-        var outcome = Asm.Drag(Block.Entity, to);
-        Assert.True(outcome.Moved);
-        Assert.Equal(5, Block.Info.Transform.Origin.X, 9);
-        Assert.Contains("drag block-1", Asm.Calls);
-    }
-
-    [Fact]
     public void A_failed_edit_that_gave_a_plain_mate_limits_leaves_it_plain()
     {
         Asm.OnMate = (_, _) => Move(Block, 10, 0, 0);
@@ -106,47 +93,14 @@ public class MateLimitTests : MateTestBase
         Assert.Null(facts.MaxMm);
     }
 
-    void LimitAt(double max) => Asm.OnDrag = (c, to) =>
-    {
-        double wanted = to.Origin.X - c.Info.Transform.Origin.X;
-        double room = max - (c.Info.Transform.Origin.X + 0);
-        Move(c, Math.Min(wanted, room), 0, 0);
-        return true;
-    };
-
     [Fact]
-    public void Driven_past_its_upper_limit_a_limit_mate_stops_there_and_the_block_is_put_back()
+    public void A_limit_mate_is_checked_by_reading_back_and_never_driven()
     {
         Asm.OnMate = (_, _) => Move(Block, 10, 0, 0);
-        LimitAt(15);
-        var r = AddLimited(10, 5, 15);
-        var driven = r.Measured.Single(m => m.Condition == "driven_distance_mm");
-        Assert.Equal(15, driven.Expected, 9);
-        Assert.Equal(15, driven.Measured, 9);
-        Assert.Contains("block-1", r.Drive);
-        Assert.Equal(10, Block.Info.Transform.Origin.X, 9);
-    }
-
-    [Fact]
-    public void A_limit_that_does_not_stop_the_drive_fails_and_the_mate_is_deleted()
-    {
-        Asm.OnMate = (_, _) => Move(Block, 10, 0, 0);
-        Asm.OnDrag = (c, to) => { Move(c, to.Origin.X - c.Info.Transform.Origin.X, 0, 0); return true; };
-        var e = Fails(() => AddLimited(10, 5, 15));
-        Assert.Equal("driven_distance_mm", e.Error.Details!["check"]);
-        Assert.Empty(Asm.MateItems);
-    }
-
-    [Fact]
-    public void A_drive_SOLIDWORKS_does_not_make_leaves_a_static_check_and_says_why()
-    {
-        Asm.OnMate = (_, _) => Move(Block, 10, 0, 0);
-        Asm.OnDrag = (_, _) => false;
         var r = AddLimited(10, 5, 15);
         Assert.DoesNotContain(r.Measured, m => m.Condition == "driven_distance_mm");
-        Assert.Contains("checked by reading them back only", r.Drive);
+        Assert.DoesNotContain(Asm.Calls, c => c.StartsWith("drag", StringComparison.Ordinal));
+        Assert.Contains("IDragOperator", r.Drive);
+        Assert.Equal(10, Block.Info.Transform.Origin.X, 9);
     }
-
-    static Transform MateDriveTarget(FakeComponent c, double dx) =>
-        SwAgent.AddIn.Core.MateDrive.Translated(c.Info.Transform, new Vector3(dx, 0, 0));
 }

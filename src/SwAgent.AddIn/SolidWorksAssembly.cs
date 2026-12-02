@@ -428,9 +428,11 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
     /// </summary>
     static readonly Dictionary<MateKind, (int[] Marks, bool Reversed)[]> AdvancedRecipes = new Dictionary<MateKind, (int[], bool)[]>
     {
-        [MateKind.Symmetric] = new[] { (new[] { 1, 2 }, false), (new[] { 0, 0 }, false), (new[] { 0, 0 }, true) },
+        // Pinned by 12.A's live run (SOLIDWORKS 2027 SP0, 2026-12-02): symmetric took marks 1/2 and profile centre marks 0
+        // at the first attempt. Width took none of its candidates (two fixed walls); its list stays until a run makes one.
+        [MateKind.Symmetric] = new[] { (new[] { 1, 2 }, false) },
         [MateKind.Width] = new[] { (new[] { 1, 2 }, false), (new[] { 0, 0 }, false), (new[] { 2, 1 }, false), (new[] { 1, 2 }, true) },
-        [MateKind.ProfileCenter] = new[] { (new[] { 0 }, false), (new[] { 1 }, false) },
+        [MateKind.ProfileCenter] = new[] { (new[] { 0 }, false) },
     };
 
     public object? AddAdvancedMate(AdvancedMateSpec spec, out string? error, out string recipe)
@@ -478,46 +480,6 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
                 return made;
             }
             tried.Add($"{how}: {SolidWorksCodes.AddMateError(status)}");
-        }
-        if (spec.Kind == MateKind.Width && spec.Groups.Count == 2)
-        {
-            // No selection at all: the width mate's definition carries its two groups (IAssemblyDoc.CreateMate).
-            int before = Mates().Count;
-            string how = "CreateMate with WidthSelection/TabSelection";
-            try
-            {
-                _doc.ClearSelection2(true);
-                if (_asm.CreateMateData((int)swMateType_e.swMateWIDTH) is IWidthMateFeatureData data)
-                {
-                    data.WidthSelection = spec.Groups[0].ToArray();
-                    data.TabSelection = spec.Groups[1].ToArray();
-                    data.ConstraintType = SolidWorksCodes.WidthOption(spec.Option ?? WidthOption.Centred);
-                    if (spec.Option == WidthOption.Distance) data.DistanceFromEnd = (spec.DistanceMm ?? 0) / Mm;
-                    if (spec.Option == WidthOption.Percent) data.PercentDistanceFromEnd = (spec.Percent ?? 0) / 100;
-                    data.FlipDimension = spec.Flip;
-                    object? created = _asm.CreateMate(data);
-                    if (created == null) tried.Add($"{how}: CreateMate returned nothing (width {string.Join(",", spec.Groups[0].Select(e => e.GetType().Name))}, tab {string.Join(",", spec.Groups[1].Select(e => e.GetType().Name))})");
-                }
-                else tried.Add($"{how}: CreateMateData gave no width data");
-            }
-            catch (COMException e)
-            {
-                tried.Add($"{how}: {e.Message}");
-            }
-            finally
-            {
-                _doc.ClearSelection2(true);
-            }
-            var all = Mates();
-            if (all.Count > before)
-            {
-                var made = (IFeature)all[all.Count - 1];
-                if (spec.Name != null) made.Name = spec.Name;
-                tried.Add(how + " (made)");
-                recipe = string.Join("; ", tried);
-                return made;
-            }
-            if (!tried[tried.Count - 1].StartsWith(how, StringComparison.Ordinal)) tried.Add($"{how}: no mate made");
         }
         recipe = string.Join("; ", tried);
         error = "SOLIDWORKS took none of the selections tried: " + recipe;
@@ -823,59 +785,6 @@ internal sealed partial class SolidWorksAssembly : ISwAssembly
     }
 
     public void Rebuild() => _doc.EditRebuild3();
-
-    /// <summary>
-    /// IDragOperator.TransformType is a short with no enum in the 2027 interop, and the help could not be read when 12.A
-    /// was planned. The candidates are tried in order, each with an absolute target, and the first that moves the component
-    /// is kept; DragOutcome.How names it, and 12.A's live run pins it here (design 1142's drive check).
-    /// </summary>
-    static readonly short[] DragTransformTypes = { 2, 0, 1 };
-
-    /// <summary>
-    /// Each candidate is tried with IDragOperator.DragAsUI first (the drag the user makes, which solves mates and their
-    /// limits as it goes), then with IDragOperator.Drag. The live run records every attempt, with DragCorrected and where
-    /// the component ended, so the one that respects a limit can be pinned.
-    /// </summary>
-    public DragOutcome Drag(object component, Transform to)
-    {
-        var c = (IComponent2)component;
-        var math = (IMathUtility)_sw.GetMathUtility();
-        var tried = new List<string>();
-        foreach (bool asUi in new[] { true, false })
-        {
-            foreach (short type in DragTransformTypes)
-            {
-                var before = Read(component).Transform;
-                bool dragged = false, corrected = false;
-                var drag = _asm.GetDragOperator() as IDragOperator;
-                if (drag == null) return new DragOutcome(false, "IAssemblyDoc.GetDragOperator gave nothing");
-                string how = $"{(asUi ? "DragAsUI" : "Drag")} TransformType {type}";
-                try
-                {
-                    drag.TransformType = type;
-                    drag.UseAbsoluteTransform = true;
-                    drag.CollisionDetectionEnabled = false;
-                    if (drag.AddComponent(c, false) && drag.BeginDrag())
-                    {
-                        var target = (MathTransform)math.CreateTransform(Placement.ToArray(to));
-                        dragged = asUi ? drag.DragAsUI(target) : drag.Drag(target);
-                        corrected = drag.DragCorrected;
-                        drag.EndDrag();
-                    }
-                }
-                catch (COMException e)
-                {
-                    tried.Add($"{how}: {e.Message}");
-                    continue;
-                }
-                var after = Read(component).Transform;
-                bool moved = Placement.Moved(before, after);
-                tried.Add($"{how}: {(dragged ? "true" : "false")}, corrected {(corrected ? "true" : "false")}, {(moved ? "moved" : "did not move")}");
-                if (moved) return new DragOutcome(true, string.Join("; ", tried));
-            }
-        }
-        return new DragOutcome(false, string.Join("; ", tried));
-    }
 
     public bool EditInContext(object component)
     {

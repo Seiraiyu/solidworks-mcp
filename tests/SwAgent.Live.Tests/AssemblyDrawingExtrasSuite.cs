@@ -65,6 +65,24 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
         return block.Path!;
     }
 
+    /// <summary>
+    /// A 50 x 60 x 30 block with a 30 mm slot cut 20 mm deep from its front face along its whole length (x 10 to 40,
+    /// z 0 to 20), so one part carries both width faces (x 10 facing +x, x 40 facing -x): saved in scratch and closed.
+    /// </summary>
+    async Task<string> ClosedSlot(string name)
+    {
+        var block = await Call<DiagScratchBlockRequest, DocumentInfo>(new DiagScratchBlockRequest { Path = New(name, ".SLDPRT"), XMm = 50, YMm = 60, ZMm = 30 });
+        var sketch = await Call<SketchCreateRequest, SketchCreateResult>(new SketchCreateRequest
+        {
+            Document = block.Path, On = "front", Rectangles = new List<SketchRectangle> { new SketchRectangle { Id = "slot", Corner1 = new Point2(10, 0), Corner2 = new Point2(40, 60) } },
+        });
+        var cut = await Call<FeatureExtrudeRequest, FeatureResult>(new FeatureExtrudeRequest { Document = block.Path, Sketch = sketch.Sketch.Name, Mode = FeatureMode.Cut, End = ExtrudeEnd.Blind, DepthMm = 20 });
+        Assert.Equal(50 * 60 * 30 - 30 * 60 * 20, cut.Change.VolumeAfterMm3, 0);
+        await Call<DocumentSaveRequest, DocumentSaveResult>(new DocumentSaveRequest { Document = block.Path });
+        await Call<DocumentCloseRequest, DocumentCloseResult>(new DocumentCloseRequest { Document = block.Path });
+        return block.Path!;
+    }
+
     async Task<string> NewAssembly(string name)
     {
         var made = await Call<DocumentNewRequest, DocumentNewResult>(new DocumentNewRequest { Type = DocumentType.Assembly, Path = New(name, ".SLDASM") });
@@ -109,13 +127,13 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
     });
 
     [SkippableFact, Step(2)]
-    public Task The_extras_assembly_is_built() => _run.CaseAsync(2, "extras.SLDASM: base 100 x 60 x 10 fixed; slider 20 x 20 x 20 at (40, 20, 10); cubes 10 mm at (-30, 80, 0) and (25, 80, 0); walls 10 x 60 x 30 fixed at x 0 and x 40, y 200; tab 10 x 20 x 20 at (12, 210, 0); pads 20 x 20 x 10 fixed at (0, 300, 0) and at (40, 300, 30)", async () =>
+    public Task The_extras_assembly_is_built() => _run.CaseAsync(2, "extras.SLDASM: base 100 x 60 x 10 fixed; slider 20 x 20 x 20 at (40, 20, 10); cubes 10 mm at (-30, 80, 0) and (25, 80, 0); slot 50 x 60 x 30 with a 30 mm slot (x 10 to 40, z 0 to 20) fixed at (0, 200, 0); tab 10 x 20 x 20 at (12, 210, 0); pads 20 x 20 x 10 fixed at (0, 300, 0) and at (40, 300, 30)", async () =>
     {
         await _run.RequireOnlyOwnDocumentsAsync();
         string baseBlock = await ClosedBlock("base", 100, 60, 10);
         string slider = await ClosedBlock("slider", 20, 20, 20);
         string cube = await ClosedBlock("cube", 10, 10, 10);
-        string wall = await ClosedBlock("wall", 10, 60, 30);
+        string slot = await ClosedSlot("slot");
         string tab = await ClosedBlock("tab", 10, 20, 20);
         string pad = await ClosedBlock("pad", 20, 20, 10);
         Made["assembly"] = await NewAssembly("extras");
@@ -128,8 +146,7 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
         Made["slider"] = await Insert(slider, new Point3(40, 20, 10), false);
         Made["cube1"] = await Insert(cube, new Point3(-30, 80, 0), false);
         Made["cube2"] = await Insert(cube, new Point3(25, 80, 0), false);
-        Made["wall1"] = await Insert(wall, new Point3(0, 200, 0), true);
-        Made["wall2"] = await Insert(wall, new Point3(40, 200, 0), true);
+        Made["slot"] = await Insert(slot, new Point3(0, 200, 0), true);
         Made["tab"] = await Insert(tab, new Point3(12, 210, 0), false);
         Made["pad1"] = await Insert(pad, new Point3(0, 300, 0), true);
         Made["pad2"] = await Insert(pad, new Point3(40, 300, 30), false);
@@ -172,7 +189,7 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
     });
 
     [SkippableFact, Step(5)]
-    public Task A_limit_distance_mate_holds_and_stops_the_drive_at_its_maximum() => _run.CaseAsync(5, "limit distance 10 mm (5 to 15) between the base's left face (x 0) and the slider's left face; reads back 5 and 15; driven past 15 the slider stops at 15; put back at 10", async () =>
+    public Task A_limit_distance_mate_reads_back_its_limits_and_value() => _run.CaseAsync(5, "limit distance 10 mm (5 to 15) between the base's left face (x 0) and the slider's left face; reads back 5 and 15 with the value 10 within them; not driven, and drive says why", async () =>
     {
         var r = await Call<MateAddRequest, MateAddResult>(new MateAddRequest
         {
@@ -182,8 +199,9 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
         Assert.Equal((5.0, 15.0), (r.Mate.MinMm!.Value, r.Mate.MaxMm!.Value));
         var within = r.Measured.Single(m => m.Condition == "distance_within_limits_mm");
         Assert.Equal(10, within.Measured, 3);
-        var driven = r.Measured.SingleOrDefault(m => m.Condition == "driven_distance_mm");
-        return $"{r.Mate.Name}: within {within.Measured:0.###}; driven {(driven == null ? "none" : driven.Measured.ToString("0.###"))}; drive: {r.Drive}";
+        Assert.DoesNotContain(r.Measured, m => m.Condition == "driven_distance_mm");
+        Assert.Contains("IDragOperator", r.Drive);
+        return $"{r.Mate.Name}: limits {r.Mate.MinMm:0.###} to {r.Mate.MaxMm:0.###}; within {within.Measured:0.###}; drive: {r.Drive}";
     });
 
     [SkippableFact, Step(6)]
@@ -199,12 +217,12 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
     });
 
     [SkippableFact, Step(7)]
-    public Task A_10_mm_tab_is_centred_in_a_30_mm_gap() => _run.CaseAsync(7, "width: wall1's right face (x 10) and wall2's left face (x 40), the tab's two x faces; centred: the tab's faces at x 20 and 30", async () =>
+    public Task A_10_mm_tab_is_centred_in_a_30_mm_gap() => _run.CaseAsync(7, "width: the slot's two inner faces (x 10 and x 40, one part), the tab's two x faces; centred: the tab's faces at x 20 and 30", async () =>
     {
         var r = await Call<MateWidthRequest, AdvancedMateResult>(new MateWidthRequest
         {
             Document = Extras,
-            Width = { new MateEntity { Entity = await FaceOf(Made["wall1"], new Vector3(1, 0, 0), new Point3(10, 230, 15)) }, new MateEntity { Entity = await FaceOf(Made["wall2"], new Vector3(-1, 0, 0), new Point3(40, 230, 15)) } },
+            Width = { new MateEntity { Entity = await FaceOf(Made["slot"], new Vector3(1, 0, 0), new Point3(10, 230, 10)) }, new MateEntity { Entity = await FaceOf(Made["slot"], new Vector3(-1, 0, 0), new Point3(40, 230, 10)) } },
             Tab = { new MateEntity { Entity = await FaceOf(Made["tab"], new Vector3(-1, 0, 0), new Point3(12, 220, 10)) }, new MateEntity { Entity = await FaceOf(Made["tab"], new Vector3(1, 0, 0), new Point3(22, 220, 10)) } },
         });
         Assert.Equal(WidthOption.Centred, r.Mate.Option);
@@ -235,7 +253,11 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
     {
         var list = await Call<MateListRequest, MateListResult>(new MateListRequest { Document = Extras });
         Assert.Contains(list.Mates, m => m.MinMm == 5 && m.MaxMm == 15);
-        foreach (var kind in new[] { MateKind.Symmetric, MateKind.Width, MateKind.ProfileCenter }) Assert.Contains(list.Mates, m => m.Kind == kind);
+        foreach (var kind in new[] { MateKind.Symmetric, MateKind.Width, MateKind.ProfileCenter })
+        {
+            if (!list.Mates.Any(m => m.Kind == kind))
+                throw new Xunit.Sdk.XunitException($"mate.list has no {WireNames.ForEnum(kind)} mate (listed: {string.Join(", ", list.Mates.Select(m => m.Name))})");
+        }
         string symmetric = list.Mates.First(m => m.Kind == MateKind.Symmetric).Name;
         var off = await Call<MateEditRequest, MateEditResult>(new MateEditRequest { Document = Extras, Mate = symmetric, Suppressed = true });
         var on = await Call<MateEditRequest, MateEditResult>(new MateEditRequest { Document = Extras, Mate = symmetric, Suppressed = false });

@@ -92,13 +92,6 @@ public interface ISwAssembly
     /// <summary>Rebuilds the assembly, solving its mates.</summary>
     void Rebuild();
 
-    /// <summary>
-    /// Moves <paramref name="component"/> towards <paramref name="to"/> as Move Component does, its mates respected
-    /// (IAssemblyDoc.GetDragOperator): the solver moves what the mates couple to it and stops what they limit. Moved says
-    /// whether the component moved at all; How says which drag settings were tried and which SOLIDWORKS took.
-    /// </summary>
-    DragOutcome Drag(object component, Transform to);
-
     /// <summary>The assembly's own mates (its MateGroup's) in tree order; a subassembly's mates are in its own document.</summary>
     IReadOnlyList<object> Mates();
 
@@ -217,20 +210,6 @@ public sealed class ComponentIdentity
     public string? Path { get; }
 
     public ComponentState State { get; }
-}
-
-/// <summary>How a drag went.</summary>
-public sealed class DragOutcome
-{
-    public DragOutcome(bool moved, string how)
-    {
-        Moved = moved;
-        How = how;
-    }
-
-    public bool Moved { get; }
-
-    public string How { get; }
 }
 
 /// <summary>An advanced mate to make: its kind, the entities to select in groups, and its values.</summary>

@@ -190,7 +190,7 @@ public sealed class MateInfo
 }
 
 [Operation("mate.add", typeof(MateAddResult))]
-[Description("Adds a standard mate between two entities of an assembly's components, or two components for lock. Lengths in mm, angles in degrees, everything in the assembly's coordinates. An entity is a reference issued in the assembly (model.find), name@component for a component's planes, axes and points (front@bracket-1, Axis1@sub-1/pin-1), the assembly's own front, top, right or origin, or a reference issued in a component's own part with its component. Checked by measuring after the solve, not by SOLIDWORKS' word: the mate exists without an error, nothing is newly over defined, and its condition holds within 0.001 mm and 0.01 degrees (coincident and tangent touch, concentric axes collinear, parallel at 0, perpendicular at 90, distance and angle at their values, lock leaves the two where they were). Otherwise the mate is deleted and every component the solve moved is put back where it was. measured gives each condition; change.moved lists the components the solve moved. Busy with user_editing while the user is editing a sketch, has a command open or edits a component in context. Place components near where they belong first (component.place): closest alignment depends on where they are. Distance and angle mates take min_mm/max_mm or min_deg/max_deg to become limit mates, checked by reading the limits back, by the value lying within them, and by driving a component past the upper limit, which must stop there (see drive); limit angle mates are not driven until hinge mates arrive, so theirs are checked by reading back and by the value lying within them. References are opaque: pass one back exactly as it was given, and never build or change one.")]
+[Description("Adds a standard mate between two entities of an assembly's components, or two components for lock. Lengths in mm, angles in degrees, everything in the assembly's coordinates. An entity is a reference issued in the assembly (model.find), name@component for a component's planes, axes and points (front@bracket-1, Axis1@sub-1/pin-1), the assembly's own front, top, right or origin, or a reference issued in a component's own part with its component. Checked by measuring after the solve, not by SOLIDWORKS' word: the mate exists without an error, nothing is newly over defined, and its condition holds within 0.001 mm and 0.01 degrees (coincident and tangent touch, concentric axes collinear, parallel at 0, perpendicular at 90, distance and angle at their values, lock leaves the two where they were). Otherwise the mate is deleted and every component the solve moved is put back where it was. measured gives each condition; change.moved lists the components the solve moved. Busy with user_editing while the user is editing a sketch, has a command open or edits a component in context. Place components near where they belong first (component.place): closest alignment depends on where they are. Distance and angle mates take min_mm/max_mm or min_deg/max_deg to become limit mates, checked by reading the limits back and by the value lying within them; they are not driven past a limit, because on SOLIDWORKS 2027 IDragOperator moves a component without respecting its mates (see drive). References are opaque: pass one back exactly as it was given, and never build or change one.")]
 public sealed class MateAddRequest
 {
     [Description("The assembly: its title, its full path, or its file name with the extension (e.g. part.SLDPRT, part.SLDDRW), which picks exactly that document. A name several open documents share is refused with the candidates. The active document when absent.")]
@@ -247,7 +247,7 @@ public sealed class MateAddResult : IAssemblyChangeResult
     [Description("What changed in the assembly; moved lists the components the solve moved.")]
     public AssemblyChange Change { get; set; } = new AssemblyChange();
 
-    [Description("For a limit mate: how the drive check went. Either what was driven past the upper limit and where SOLIDWORKS stopped it, or why nothing could be driven, in which case the limits were checked by reading them back only.")]
+    [Description("For a limit mate: how its limits were checked. They are read back and the value must lie within them; nothing is driven past a limit, and this says why.")]
     public string? Drive { get; set; }
 }
 
@@ -305,7 +305,7 @@ public sealed class MateEditResult : IAssemblyChangeResult
     [Description("What changed in the assembly; changed lists each property with its value before and after.")]
     public AssemblyChange Change { get; set; } = new AssemblyChange();
 
-    [Description("For a limit mate: how the drive check went. Either what was driven past the upper limit and where SOLIDWORKS stopped it, or why nothing could be driven, in which case the limits were checked by reading them back only.")]
+    [Description("For a limit mate: how its limits were checked. They are read back and the value must lie within them; nothing is driven past a limit, and this says why.")]
     public string? Drive { get; set; }
 }
 

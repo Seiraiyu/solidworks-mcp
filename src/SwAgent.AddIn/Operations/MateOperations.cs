@@ -49,6 +49,13 @@ public static class MateRequests
 /// <summary>Describing and measuring mates, for every mate operation.</summary>
 public static class MateChecks
 {
+    /// <summary>
+    /// A limit mate's drive note. The 12.A live run (SOLIDWORKS 2027 SP0, 2026-12-02) found that IDragOperator moves a
+    /// component straight past a limit mate's maximum (DragAsUI and Drag alike), and a rebuild puts it back at the mate's
+    /// value, so dragging proves nothing about a limit: limits are checked by reading them back and the value within them.
+    /// </summary>
+    public const string NoDrive = "limits checked by reading them back and the value lying within them: on SOLIDWORKS 2027, IDragOperator moves a component without respecting its mates (12.A live run), so the add-in cannot drive a limit";
+
     /// <summary>A side read again after the solve: resolved afresh from its reference when it has one, and described as it is now.</summary>
     public static (object Entity, EntityInfo Info) Again(ReferenceService references, ISwDocument doc, ResolvedSide side, string field)
     {
@@ -203,24 +210,8 @@ public sealed class MateAddOperation : AssemblyChangeOperation<MateAddRequest, M
                 MateChecks.Again(Services.References, doc, _b!, "/entities/1/entity"),
                 request.DistanceMm, request.AngleDeg);
         result.Measured.AddRange(MateChecks.Within(facts, result.Measured).ToList());
-        if (request.Type == MateType.Distance && facts.MaxMm is double max && result.Measured.FirstOrDefault(m => m.Condition == "distance_mm") is MateMeasurement d)
-        {
-            var (driven, note) = LimitDrive.Distance(doc, asm, Services.References, _a!, _b!, d.Measured, max);
-            if (driven != null) result.Measured.Add(driven);
-            result.Drive = note;
-        }
-        try
-        {
-            MateChecks.Require(result.Measured, facts.Name);
-        }
-        catch (SwAgentException e) when (result.Drive != null)
-        {
-            // The drive is part of what failed: say how the component was driven, as the result would have.
-            e.Error.Message += $" (drive: {result.Drive})";
-            e.Error.Details ??= new JsonObject();
-            e.Error.Details["drive"] = result.Drive;
-            throw;
-        }
+        if (facts.MinMm != null || facts.MinDeg != null) result.Drive = MateChecks.NoDrive;
+        MateChecks.Require(result.Measured, facts.Name);
         result.Mate.Alignment = facts.Alignment;
         result.Mate.MinMm = facts.MinMm;
         result.Mate.MaxMm = facts.MaxMm;
@@ -345,6 +336,7 @@ public sealed class MateEditOperation : AssemblyChangeOperation<MateEditRequest,
         var b = facts.Entities[1].Entity;
         result.Measured = MateChecks.Measure(doc, facts.Type!.Value, (a, Services.References.Describe(doc, a)), (b, Services.References.Describe(doc, b)), facts.DistanceMm, facts.AngleDeg);
         result.Measured.AddRange(MateChecks.Within(facts, result.Measured).ToList());
+        if (facts.MinMm != null || facts.MinDeg != null) result.Drive = MateChecks.NoDrive;
         MateChecks.Require(result.Measured, facts.Name);
     }
 

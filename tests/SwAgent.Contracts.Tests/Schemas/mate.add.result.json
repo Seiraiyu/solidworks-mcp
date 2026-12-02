@@ -726,7 +726,7 @@
     },
     "drive": {
       "type": "string",
-      "description": "For a limit mate: how the drive check went. Either what was driven past the upper limit and where SOLIDWORKS stopped it, or why nothing could be driven, in which case the limits were checked by reading them back only."
+      "description": "For a limit mate: how its limits were checked. They are read back and the value must lie within them; nothing is driven past a limit, and this says why."
     }
   },
   "required": [
