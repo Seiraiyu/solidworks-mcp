@@ -24,6 +24,29 @@ public class PlatformExportTests : IDisposable
         public ILog Log => NullLog.Instance;
     }
 
+    sealed class LinesLog : ILog
+    {
+        public System.Collections.Generic.List<string> Lines { get; } = new System.Collections.Generic.List<string>();
+        public bool IsDebugEnabled => false;
+        public void Debug(string message) { }
+        public void Info(string message) => Lines.Add("INFO " + message);
+        public void Warn(string message) => Lines.Add("WARN " + message);
+        public void Error(string message, Exception? exception = null) => Lines.Add("ERROR " + message);
+    }
+
+    sealed class Recorded : IOperationContext
+    {
+        public Recorded(DateTime deadlineUtc)
+        {
+            DeadlineUtc = deadlineUtc;
+        }
+
+        public string Method => "platform.export";
+        public DateTime DeadlineUtc { get; }
+        public LinesLog Lines { get; } = new LinesLog();
+        public ILog Log => Lines;
+    }
+
     public PlatformExportTests()
     {
         _services = new AddInServices(_sw, "0.1.0-test") { PlatformAddInPath = () => null };
@@ -160,6 +183,49 @@ public class PlatformExportTests : IDisposable
         Assert.False(result.Complete);
         Assert.Equal(PlatformExportStatus.NotStarted, Assert.Single(result.Items).Outcome);
         Assert.Empty(_sw.OpenedByPlmId);
+    }
+
+    [Fact]
+    public void Every_SOLIDWORKS_step_of_an_item_is_logged_before_it_starts_and_when_it_returns()
+    {
+        // #101: platform.export blocked for 4 minutes with no log line after it started, so nothing said which step.
+        var context = new Recorded(DateTime.UtcNow.AddMinutes(10));
+        Export(new PlatformExportRequest { PlmIds = { AsmId } }, context);
+        var lines = context.Lines.Lines;
+        string[] steps = { "opening it by its PLM id", "reading the documents swmcp-assembly.SLDASM uses", "packing swmcp-assembly.SLDASM with Pack and Go", "closing it", "checking the copy's references" };
+        int last = -1;
+        foreach (var step in steps)
+        {
+            int before = lines.FindIndex(l => l.StartsWith($"INFO platform.export: {AsmId}: {step}") && !l.Contains(" done in "));
+            int after = lines.FindIndex(l => l.StartsWith($"INFO platform.export: {AsmId}: {step}") && l.Contains(" done in "));
+            Assert.True(before > last, $"'{step}' not logged before it started, in order: {string.Join(" | ", lines)}");
+            Assert.True(after > before, $"'{step}' not logged when it returned: {string.Join(" | ", lines)}");
+            last = after;
+        }
+    }
+
+    [Fact]
+    public void A_deadline_that_nears_inside_an_item_stops_it_before_its_next_step_and_the_next_item_is_not_started()
+    {
+        // #101: the deadline was checked only between items, so an item that ran long went on step after step.
+        var now = DateTime.UtcNow;
+        var services = new AddInServices(_sw, "0.1.0-test", new AgentRuntime("0.1.0-test", 0, NullLog.Instance, () => now)) { PlatformAddInPath = () => null };
+        var deadline = now.AddMinutes(2);
+        _sw.PlatformItems[AsmId].Packed = () => now = deadline.AddSeconds(-5);
+        var request = new PlatformExportRequest { PlmIds = { AsmId, PartId }, Target = _target };
+        var context = new Recorded(deadline);
+        IOperation op = new PlatformExportOperation(services);
+        var result = (PlatformExportResult)op.Run(request, context);
+        op.Verify(request, result, context);
+        Assert.False(result.Complete);
+        var asm = result.Items[0];
+        Assert.Equal(PlatformExportStatus.Failed, asm.Outcome);
+        Assert.Contains("deadline was near before checking the copy's references", asm.Reason);
+        Assert.Contains("swmcp-assembly.SLDASM", _sw.ClosedTitles);
+        Assert.Equal(PlatformExportStatus.NotStarted, result.Items[1].Outcome);
+        Assert.Equal(new[] { (AsmId, true) }, _sw.OpenedByPlmId.ToArray());
+        Assert.Contains(context.Lines.Lines, l => l.StartsWith("WARN platform.export: " + AsmId + ": stopped before checking the copy's references"));
+        Assert.Empty(_sw.Docs);
     }
 
     [Fact]

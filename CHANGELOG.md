@@ -272,6 +272,10 @@ the new add-in.
 - `sw_view_entities` names the edges and vertices of a projected top (or any non-front) view that SOLIDWORKS has
   activated, so `sw_table_hole`, dimensions and notes accept them; SOLIDWORKS shifts an activated view's entities by
   the view's place on the sheet, which was matched only for views facing the front (#102).
+- `sw_platform_export` logs each SOLIDWORKS step of each item (open by PLM id, the documents it uses, Pack and Go,
+  close, the reference check) before it starts and when it returns, and checks the deadline before each step rather
+  than only between items, so an item that runs long is stopped with a reason and the next is not started. A single
+  SOLIDWORKS call that never returns still cannot be interrupted; the log now names it (#101).
 
 ## 0.5.0 (2026-11-28)
 
