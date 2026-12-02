@@ -25,7 +25,8 @@ public sealed class AssemblyDrawingExtrasSuiteRun : LiveRun
 /// changes, the advanced mates and the mechanical mates, each driven or measured): every case drives seiraiyu2's SOLIDWORKS through SwAgent.Client exactly as swmcp serve does, in
 /// [Step] order. It builds its own blocks and one assembly of them, checks that a model change, an assembly change and a
 /// rebuild put the user's selection back (issue #52), and makes a limit, a symmetric and a profile-centre mate,
-/// each measured. It never ends SOLIDWORKS, stops the run if a document it did not create is open, and closes everything
+/// each measured. For 12.C, it checks that component.mirror is not offered (a stated gap, #76 and #77), and it replaces a
+/// pin, keeping its mates or putting it back. It never ends SOLIDWORKS, stops the run if a document it did not create is open, and closes everything
 /// it made at the end. Skipped unless SWMCP_LIVE=1.
 /// </summary>
 [TestCaseOrderer(StepOrderer.TypeName, StepOrderer.AssemblyName)]
@@ -350,8 +351,90 @@ public sealed class AssemblyDrawingExtrasSuite : IClassFixture<AssemblyDrawingEx
             + " || " + string.Join(" | ", recipes);
     });
 
+    static MirrorModels? _mirrorModels;
+
+    MirrorModels Mir => _mirrorModels ??= new MirrorModels(_run);
+
+    /// <summary>The pin's original file, read in case 17; a replaced component is found by its file, never by its name.</summary>
+    static string _pinFile = "";
+
+    /// <summary>The one component that uses <paramref name="path"/>, with its name as SOLIDWORKS has it now.</summary>
+    async Task<ComponentInfo> Using(string path) =>
+        Assert.Single((await Call<AssemblyComponentsRequest, AssemblyComponentsResult>(new AssemblyComponentsRequest { Document = Mir.Assembly })).Components,
+            c => string.Equals(c.Path, path, StringComparison.OrdinalIgnoreCase));
+
+    async Task<MateListResult> MatesHaveNoError()
+    {
+        var mates = await Call<MateListRequest, MateListResult>(new MateListRequest { Document = Mir.Assembly });
+        Assert.All(mates.Mates, m => Assert.True(m.Error == null, $"{m.Name}: {m.Error}"));
+        return mates;
+    }
+
     [SkippableFact, Step(17)]
-    public Task Everything_the_suite_made_is_closed() => _run.CaseAsync(17, "the suite's documents closed", async () =>
+    public Task The_mirror_models_are_built() => _run.CaseAsync(17, "mir-mirrors.SLDASM: bracket 40 x 20 x 10 at (30, 0, 0), L-bracket at (30, 100, 0), plate fixed at (-30, 270, 0), pin concentric in its hole and on the front plane; longpin and stub saved", async () =>
+    {
+        await Mir.BuildAsync();
+        _pinFile = (await Call<AssemblyComponentsRequest, AssemblyComponentsResult>(new AssemblyComponentsRequest { Document = Mir.Assembly })).Components.Single(c => c.Name == Mir["pin"]).Path!;
+        return string.Join(", ", Mir.Components.Select(c => $"{c.Key} {c.Value}"));
+    });
+
+    [SkippableFact, Step(18)]
+    public Task Component_mirror_is_not_offered() => _run.CaseAsync(18, "component.mirror is not offered: SOLIDWORKS 2027 SP0 mirrors neither copies nor opposite-hand parts by selection, and the object-array probe failed (#76, #77)", () =>
+    {
+        Assert.Null(OperationCatalog.Find("component.mirror"));
+        return Task.FromResult("component.mirror is not in the catalog (#76, #77)");
+    });
+
+    [SkippableFact, Step(19)]
+    public Task A_pin_is_replaced_by_a_longer_pin() => _run.CaseAsync(19, "component.replace: the pin by mir-longpin.SLDPRT (same diameter). Either both mates are kept and it uses longpin, or (as 12.C's pass measured) verification_failed names the broken mates and the pin is put back; either way mate.list shows no mate error", async () =>
+    {
+        try
+        {
+            var r = await Call<ComponentReplaceRequest, ComponentReplaceResult>(new ComponentReplaceRequest { Document = Mir.Assembly, Components = { (await Using(_pinFile)).Name }, Path = Mir.LongPin });
+            var c = Assert.Single(r.Components);
+            Assert.Equal(Mir.LongPin, c.Path, ignoreCase: true);
+            Assert.Equal(2, r.Mates.Count);
+            Assert.All(r.Mates, m => Assert.Equal(ReplacedMateState.Kept, m.State));
+            await MatesHaveNoError();
+            // Put the pin back, so that the cases after this one start from the same assembly either way.
+            var back = await Call<ComponentReplaceRequest, ComponentReplaceResult>(new ComponentReplaceRequest { Document = Mir.Assembly, Components = { c.Name }, Path = _pinFile });
+            await MatesHaveNoError();
+            return $"kept: {c.Was} -> {c.Name} ({c.Configuration}), moved {c.Moved}; mates {string.Join(", ", r.Mates.Select(m => $"{m.Name} {m.State}"))}; back as {Assert.Single(back.Components).Name}";
+        }
+        catch (SwAgentException e) when (e.Code == ErrorCode.VerificationFailed)
+        {
+            Assert.Equal("mates_broken", e.Error.Details!["check"]?.ToString());
+            var pin = await Using(_pinFile);
+            var mates = await MatesHaveNoError();
+            return $"refused and put back: {e.Message}; {pin.Name} uses {Path.GetFileName(pin.Path)} again; {mates.Mates.Count} mates, none in error";
+        }
+    });
+
+    [SkippableFact, Step(20)]
+    public Task A_replacement_that_breaks_a_mate_is_refused_and_put_back() => _run.CaseAsync(20, "component.replace: the pin by mir-stub.SLDPRT (no cylinder): verification_failed naming the broken concentric; put back, the pin uses its own file again and mate.list shows no mate error", async () =>
+    {
+        var e = await Assert.ThrowsAsync<SwAgentException>(async () => await Call<ComponentReplaceRequest, ComponentReplaceResult>(new ComponentReplaceRequest { Document = Mir.Assembly, Components = { (await Using(_pinFile)).Name }, Path = Mir.Stub }));
+        Assert.Equal(ErrorCode.VerificationFailed, e.Code);
+        Assert.Contains("Concentric", e.Message);
+        var pin = await Using(_pinFile);
+        var mates = await MatesHaveNoError();
+        return $"{e.Code}: {e.Message}; {pin.Name} uses {Path.GetFileName(pin.Path)} again; {mates.Mates.Count} mates, none in error";
+    });
+
+    [SkippableFact, Step(21)]
+    public Task Allowed_broken_mates_are_kept_and_listed_then_the_pin_is_put_back() => _run.CaseAsync(21, "component.replace with allow_broken_mates: the pin by mir-stub.SLDPRT is kept, the concentric listed broken with its error; then replaced back by its own file, and mate.list shows no mate error", async () =>
+    {
+        var r = await Call<ComponentReplaceRequest, ComponentReplaceResult>(new ComponentReplaceRequest { Document = Mir.Assembly, Components = { (await Using(_pinFile)).Name }, Path = Mir.Stub, AllowBrokenMates = true });
+        var c = Assert.Single(r.Components);
+        Assert.Equal(Mir.Stub, c.Path, ignoreCase: true);
+        Assert.Contains(r.Mates, m => m.Name.StartsWith("Concentric", StringComparison.Ordinal) && m.State == ReplacedMateState.Broken && m.Error != null);
+        var back = await Call<ComponentReplaceRequest, ComponentReplaceResult>(new ComponentReplaceRequest { Document = Mir.Assembly, Components = { c.Name }, Path = _pinFile, AllowBrokenMates = true });
+        var mates = await MatesHaveNoError();
+        return $"{c.Was} -> {c.Name}; mates {string.Join(", ", r.Mates.Select(m => $"{m.Name} {m.State} {m.Error}"))}; back as {Assert.Single(back.Components).Name}, mates {string.Join(", ", back.Mates.Select(m => $"{m.Name} {m.State}"))}; {mates.Mates.Count} mates, none in error";
+    });
+
+    [SkippableFact, Step(22)]
+    public Task Everything_the_suite_made_is_closed() => _run.CaseAsync(22, "the suite's documents closed", async () =>
     {
         var state = await _run.RequireOnlyOwnDocumentsAsync();
         int closed = 0;
