@@ -1,0 +1,107 @@
+{
+  "type": "object",
+  "description": "What a bookmark export wrote.",
+  "properties": {
+    "target": {
+      "type": "string",
+      "description": "The folder written to."
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "One file an export wrote.",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Its full path."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "part",
+              "assembly",
+              "drawing"
+            ],
+            "description": "part, assembly or drawing; absent for other files."
+          },
+          "plm_id": {
+            "type": "string",
+            "description": "The PLM id SOLIDWORKS reads from the file; absent for none."
+          },
+          "item": {
+            "type": "string",
+            "description": "The item it was exported for."
+          },
+          "bytes": {
+            "type": "integer",
+            "description": "Its size in bytes."
+          }
+        },
+        "required": [
+          "path",
+          "item",
+          "bytes"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Every file written."
+    },
+    "complete": {
+      "type": "boolean",
+      "description": "True when the download finished; false when the deadline stopped it or the add-in reported a failure."
+    },
+    "code": {
+      "type": "integer",
+      "description": "The add-in's return code (0 when it finished)."
+    },
+    "steps": {
+      "type": "integer",
+      "description": "How many progress steps the add-in reported."
+    },
+    "locally_modified": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Files the add-in did not download because they are modified locally."
+    },
+    "duplicate": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Bookmarks the add-in reported as duplicates."
+    },
+    "wrong": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Bookmarks the add-in reported as wrong."
+    },
+    "outside": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "References of the downloaded assemblies and drawings that point outside target."
+    },
+    "resume": {
+      "type": "string",
+      "description": "How to finish an incomplete export; absent when complete."
+    }
+  },
+  "required": [
+    "target",
+    "files",
+    "complete",
+    "code",
+    "steps",
+    "locally_modified",
+    "duplicate",
+    "wrong",
+    "outside"
+  ],
+  "additionalProperties": false
+}

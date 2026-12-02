@@ -342,3 +342,67 @@ public sealed class PlatformExportFile
     [Description("Its size in bytes.")]
     public long Bytes { get; set; }
 }
+
+/// <summary>Which revisions a bookmark export takes (EnoSwApiItf's eBookmarkContentMaturity).</summary>
+public enum PlatformMaturity
+{
+    Any,
+    FrozenOrReleased,
+    ReleasedOnly,
+}
+
+[Operation("platform.bookmark_export", typeof(PlatformBookmarkExportResult))]
+[Description("Downloads a whole 3DEXPERIENCE bookmark to a local folder as native SOLIDWORKS files, through the PLM Services add-in's API, with operation.progress events. Runs to the request's deadline (at most one hour) and then stops cleanly, returning what it wrote with complete false and a resume hint. target must not exist or be empty. When the add-in's API cannot be used (platform.status says), it answers platform_unavailable: export the bookmark's items with platform.export instead. Nothing is written to the platform.")]
+public sealed class PlatformBookmarkExportRequest
+{
+    [Required]
+    [Description("The bookmark's id, from platform.bookmarks or platform.item.")]
+    public string BookmarkId { get; set; } = "";
+
+    [Description("any (the default), frozen_or_released or released_only.")]
+    public PlatformMaturity? Maturity { get; set; }
+
+    [Required]
+    [Description("A full path to a folder that does not exist or is empty.")]
+    public string Target { get; set; } = "";
+}
+
+[Description("What a bookmark export wrote.")]
+public sealed class PlatformBookmarkExportResult
+{
+    [Required]
+    [Description("The folder written to.")]
+    public string Target { get; set; } = "";
+
+    [Required]
+    [Description("Every file written.")]
+    public List<PlatformExportFile> Files { get; set; } = new List<PlatformExportFile>();
+
+    [Description("True when the download finished; false when the deadline stopped it or the add-in reported a failure.")]
+    public bool Complete { get; set; }
+
+    [Description("The add-in's return code (0 when it finished).")]
+    public int Code { get; set; }
+
+    [Description("How many progress steps the add-in reported.")]
+    public int Steps { get; set; }
+
+    [Required]
+    [Description("Files the add-in did not download because they are modified locally.")]
+    public List<string> LocallyModified { get; set; } = new List<string>();
+
+    [Required]
+    [Description("Bookmarks the add-in reported as duplicates.")]
+    public List<string> Duplicate { get; set; } = new List<string>();
+
+    [Required]
+    [Description("Bookmarks the add-in reported as wrong.")]
+    public List<string> Wrong { get; set; } = new List<string>();
+
+    [Required]
+    [Description("References of the downloaded assemblies and drawings that point outside target.")]
+    public List<string> Outside { get; set; } = new List<string>();
+
+    [Description("How to finish an incomplete export; absent when complete.")]
+    public string? Resume { get; set; }
+}
