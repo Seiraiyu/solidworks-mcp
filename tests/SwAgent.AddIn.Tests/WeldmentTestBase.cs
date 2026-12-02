@@ -98,4 +98,13 @@ public abstract class WeldmentTestBase : FeatureTestBase
         };
         return Services.References.Describe(doc, face).Reference!;
     }
+
+    internal WeldmentResult Gusset(WeldmentGussetRequest request) => Run(new WeldmentGussetOperation(Services), request);
+
+    /// <summary>A planar face with that outward normal (an inner face of a frame's corner); its reference.</summary>
+    internal string FlatFace(FakeDocument doc, Vector3 normal, GeometryType geometry = GeometryType.Plane) =>
+        Services.References.Describe(doc, doc.Add(ReferenceKind.Face, new EntityInfo { Geometry = geometry, Normal = normal, Feature = "Structural Member1" })).Reference!;
+
+    /// <summary>The bottom member's inner face (+y) and the left member's (+x): square to each other.</summary>
+    internal List<string> Corner(FakeDocument doc) => new List<string> { FlatFace(doc, new Vector3(0, 1, 0)), FlatFace(doc, new Vector3(1, 0, 0)) };
 }

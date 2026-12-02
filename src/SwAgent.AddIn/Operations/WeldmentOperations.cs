@@ -736,3 +736,105 @@ public sealed class WeldmentEndCapOperation : WeldmentOperation<WeldmentEndCapRe
         WeldmentFacts.Untouched(doc, result, What, Before, Array.Empty<string>());
     }
 }
+
+/// <summary>weldment.gusset (design 1135, Weldments): a plate between two planar faces, checked against its profile's area × its thickness.</summary>
+public sealed class WeldmentGussetOperation : WeldmentOperation<WeldmentGussetRequest>
+{
+    GussetSpec _spec = new GussetSpec();
+    double _angle;
+    double? _area;
+
+    public WeldmentGussetOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "gusset";
+
+    protected override string Type => WeldmentFacts.GussetType;
+
+    protected override string? DocumentOf(WeldmentGussetRequest request) => request.Document;
+
+    protected override object Make(ISwDocument doc, WeldmentGussetRequest r, ModelTransaction tx)
+    {
+        if (r.Faces == null || r.Faces.Count != 2) throw FeatureFacts.Invalid("faces", "faces: a gusset joins exactly two planar faces that meet at an edge");
+        var faces = FeatureFacts.Entities(Services.References, doc, r.Faces, "faces", ReferenceKind.Face);
+        var normals = new List<Vector3>();
+        for (int i = 0; i < 2; i++)
+        {
+            var info = doc.Describe(faces[i]);
+            if (info.Geometry != GeometryType.Plane || info.Normal == null)
+                throw FeatureFacts.Invalid($"/faces/{i}", $"/faces/{i}: a gusset stands on planar faces, and this face is a {WireNames.ForEnum(info.Geometry)}");
+            normals.Add(info.Normal);
+        }
+        var cross = SketchCurves.Cross(SketchCurves.Unit(normals[0]), SketchCurves.Unit(normals[1]));
+        if (Math.Sqrt(SketchCurves.Dot(cross, cross)) < 1e-9) throw FeatureFacts.Invalid("/faces/1", "/faces/1 is parallel to /faces/0; a gusset joins two faces that meet at an edge");
+        var p = r.Profile ?? new GussetProfile();
+        var shape = p.Shape ?? GussetShape.Triangular;
+        double d1 = FeatureFacts.Length(p.D1Mm, "/profile/d1_mm", "a gusset");
+        double d2 = FeatureFacts.Length(p.D2Mm, "/profile/d2_mm", "a gusset");
+        double d3 = 0;
+        if (shape == GussetShape.Triangular && p.D3Mm != null) throw FeatureFacts.Invalid("/profile/d3_mm", "/profile/d3_mm is a polygonal gusset's; a triangle has only its two legs");
+        if (shape == GussetShape.Polygonal)
+        {
+            d3 = FeatureFacts.Length(p.D3Mm, "/profile/d3_mm", "a polygonal gusset");
+            if (d3 >= d2) throw FeatureFacts.Invalid("/profile/d3_mm", $"/profile/d3_mm must be less than d2_mm ({d2} mm): it is the height of the cut tip at the end of d1");
+        }
+        if (p.ChamferMm != null)
+        {
+            double c = FeatureFacts.Length(p.ChamferMm, "/profile/chamfer_mm", "a chamfered gusset");
+            if (c >= Math.Min(d1, d2)) throw FeatureFacts.Invalid("/profile/chamfer_mm", $"/profile/chamfer_mm must be less than both legs ({Math.Min(d1, d2)} mm), not {c}");
+        }
+        double thickness = FeatureFacts.Length(r.ThicknessMm, "thickness_mm", "a gusset");
+        _angle = Gussets.FaceAngleDeg(normals[0], normals[1]);
+        _area = Gussets.Area(shape, d1, d2, shape == GussetShape.Polygonal ? d3 : (double?)null, p.ChamferMm, _angle);
+        _spec = new GussetSpec { Shape = shape, D1Mm = d1, D2Mm = d2, D3Mm = d3, ChamferMm = p.ChamferMm, ThicknessMm = thickness, Location = r.Location ?? GussetLocation.Middle };
+        return doc.Gusset(faces[0], faces[1], _spec)
+            ?? throw FeatureFacts.NotMade(doc, What, "between the two faces", "check that the faces meet at an edge and the legs fit on them");
+    }
+
+    protected override WeldmentDefinition Asked(WeldmentGussetRequest r)
+    {
+        var d = new WeldmentDefinition();
+        d.Texts["shape"] = WireNames.ForEnum(_spec.Shape);
+        d.Numbers["thickness_mm"] = _spec.ThicknessMm;
+        d.Numbers["d1_mm"] = _spec.D1Mm;
+        d.Numbers["d2_mm"] = _spec.D2Mm;
+        if (_spec.Shape == GussetShape.Polygonal) d.Numbers["d3_mm"] = _spec.D3Mm;
+        return d;
+    }
+
+    /// <summary>One new body, of the profile's area × the thickness where that is predicted; the rest as it was.</summary>
+    protected override void Measure(ISwDocument doc, WeldmentGussetRequest r, WeldmentResult result)
+    {
+        var made = WeldmentFacts.NewSolids(doc, Before);
+        if (made.Count != 1)
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed, $"the {What} {result.Feature.Name} made {made.Count} bodies, not one plate",
+                new JsonObject { ["check"] = "gusset", ["expected"] = 1, ["measured"] = made.Count });
+        }
+        var plate = made[0];
+        double t = _spec.ThicknessMm;
+        string profile = _spec.Shape == GussetShape.Triangular
+            ? FormattableString.Invariant($"a triangle of {_spec.D1Mm:0.###} and {_spec.D2Mm:0.###} mm at {_angle:0.###}°")
+            : FormattableString.Invariant($"a polygon of {_spec.D1Mm:0.###}, {_spec.D2Mm:0.###} and {_spec.D3Mm:0.###} mm");
+        if (_spec.ChamferMm is double c) profile += FormattableString.Invariant($" less a {c:0.###} mm chamfer");
+        if (_area is double area)
+        {
+            double expected = area * t;
+            if (Math.Abs(plate.VolumeMm3 - expected) > WeldmentFacts.VolumeTolerance * Math.Max(1, expected))
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    FormattableString.Invariant($"the {What} {plate.Name} is {plate.VolumeMm3:0.######} mm³, not {profile}, {area:0.######} mm², × {t:0.###} mm = {expected:0.######} mm³"),
+                    new JsonObject { ["check"] = "gusset_volume", ["expected"] = expected, ["measured"] = plate.VolumeMm3 });
+            }
+            result.Checks.Add(FormattableString.Invariant($"{plate.Name} is {plate.VolumeMm3:0.###} mm³: {profile}, {area:0.###} mm², × {t:0.###} mm, to 1e-6 relative"));
+        }
+        else
+        {
+            result.Checks.Add(FormattableString.Invariant($"{plate.Name} is {plate.VolumeMm3:0.###} mm³; not predicted: a polygonal gusset between faces at {_angle:0.###}°"));
+        }
+        result.Bodies.Add(WeldmentFacts.Body(Services.References, doc, plate));
+        WeldmentFacts.Untouched(doc, result, What, Before, Array.Empty<string>());
+    }
+}
