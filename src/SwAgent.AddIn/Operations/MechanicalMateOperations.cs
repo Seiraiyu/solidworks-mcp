@@ -127,3 +127,62 @@ public sealed class MateRackPinionOperation : MechanicalMateOperation<MateRackPi
         return note;
     }
 }
+
+/// <summary>mate.screw (design 1142, Mechanical mates): concentric, and the relative slide is the relative turn / 360 x distance_per_turn_mm.</summary>
+public sealed class MateScrewOperation : MechanicalMateOperation<MateScrewRequest>
+{
+    public MateScrewOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override MateKind Kind => MateKind.Screw;
+
+    protected override string? DocumentOf(MateScrewRequest request) => request.Document;
+
+    protected override string? NameOf(MateScrewRequest request) => request.Name;
+
+    protected override IReadOnlyList<IReadOnlyList<PlacedSide>> Sides(ISwDocument doc, ISwAssembly asm, MateScrewRequest request)
+    {
+        MechanicalRequests.Positive("/distance_per_turn_mm", request.DistancePerTurnMm);
+        if (request.Entities.Count != 2) throw MateRequests.Invalid("/entities", $"a screw mate joins two entities; {request.Entities.Count} were given");
+        var a = Place(doc, asm, request.Entities[0], "/entities/0");
+        var b = Place(doc, asm, request.Entities[1], "/entities/1");
+        if (IsFixed(asm, a) && IsFixed(asm, b)) throw MateRequests.Invalid("/entities/1", "both components are fixed, so neither could turn on the other");
+        return new[] { (IReadOnlyList<PlacedSide>)new[] { a }, new[] { b } };
+    }
+
+    protected override string? Refusal(MateScrewRequest request, IReadOnlyList<IReadOnlyList<EntityInfo>> groups) =>
+        MechanicalMateGeometry.ScrewRefusal(groups[0][0], groups[1][0]);
+
+    protected override AdvancedMateSpec Spec(MateScrewRequest request) =>
+        new AdvancedMateSpec { DistancePerTurnMm = request.DistancePerTurnMm, Reverse = request.Reverse == true };
+
+    /// <summary>Concentric, as mate.add measures it (the closest distance is not needed for two axes).</summary>
+    protected override IEnumerable<MateMeasurement> Measure(MateScrewRequest request, IReadOnlyList<IReadOnlyList<EntityInfo>> groups) =>
+        MateGeometry.Measure(MateType.Concentric, groups[0][0], groups[1][0], null, null, () => double.NaN);
+
+    protected override void CheckValues(MateScrewRequest request, MateFacts facts)
+    {
+        MechanicalRequests.Value(facts, "distance_per_turn_mm", request.DistancePerTurnMm, facts.DistancePerTurnMm, MateGeometry.DistanceToleranceMm);
+        MechanicalRequests.Flag(facts, "reverse", request.Reverse == true, facts.Reverse);
+    }
+
+    protected override string? Drive(ISwDocument doc, ISwAssembly asm, MateScrewRequest request, IReadOnlyList<IReadOnlyList<PlacedSide>> sides, List<MateMeasurement> measured)
+    {
+        PlacedSide a = sides[0][0], b = sides[1][0];
+        var (driver, other) = IsFixed(asm, a) ? (b, a) : (a, b);
+        var axis = Now(doc, driver).Info.Axis!;
+        string? driverComponent = driver.Side.Info.Component, otherComponent = other.Side.Info.Component;
+        var ratios = new List<double>();
+        string note = Driven(doc, asm, driver, axis, new[] { otherComponent }, (step, i) =>
+        {
+            double turn = step.DriverTurnDeg - step.TurnDeg(otherComponent, axis);
+            double slide = step.SlideMm(driverComponent, axis) - step.SlideMm(otherComponent, axis);
+            ratios.Add(slide / turn);
+            return new[] { MateDrive.Slide(Step("screw_slide_mm", i), turn * request.DistancePerTurnMm / 360, slide) };
+        }, measured);
+        if (ratios.Count == 2) measured.Add(MateDrive.Sense("slide_sense", ratios[0], ratios[1]));
+        return note;
+    }
+}

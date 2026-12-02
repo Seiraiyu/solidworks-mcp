@@ -108,3 +108,43 @@ public class MateRackPinionTests : MechanicalMateTestBase
     [Fact]
     public void A_face_is_not_a_rack() => Assert.Equal(ErrorCode.InvalidArgument, Fails(() => RackPinion(rack: BlockFront)).Code);
 }
+
+public class MateScrewTests : MechanicalMateTestBase
+{
+    static readonly Point3 BoltAxis = new Point3(0, 200, 0);
+
+    AdvancedMateResult Screw(double perTurn = 1.5, FakeEntity? a = null, FakeEntity? b = null) =>
+        Run(new MateScrewOperation(Services) { Planes = (_, _, p, c) => PlaneOf(p, c) }, new MateScrewRequest
+        {
+            Document = "stand.SLDASM", Entities = { Side(Ref(a ?? NutHole)), Side(Ref(b ?? BoltSide)) }, DistancePerTurnMm = perTurn,
+        });
+
+    [Fact]
+    public void The_nut_advances_1_5_mm_per_turn_on_the_fixed_bolt()
+    {
+        Solve(Nut, d => Move(Nut, 0, 0, d * 1.5 / 360), BoltAxis);
+        var r = Screw();
+        Assert.Equal(1.5, r.Mate.DistancePerTurnMm);
+        Assert.Contains(r.Measured, m => m.Condition == "axis_offset_mm" && m.Measured < 1e-9);
+        Assert.Equal(1.5 * 10 / 360, r.Measured.Single(m => m.Condition == "screw_slide_mm").Measured, 9);
+        Assert.StartsWith("driven: nut-1", r.Drive);
+    }
+
+    [Fact]
+    public void A_nut_that_advances_twice_as_far_fails()
+    {
+        Solve(Nut, d => Move(Nut, 0, 0, d * 3.0 / 360), BoltAxis);
+        Assert.Equal("screw_slide_mm", Fails(() => Screw()).Error.Details!["check"]);
+    }
+
+    [Fact]
+    public void Both_fixed_is_refused()
+    {
+        var e = Fails(() => Screw(a: PlateHole, b: BoltSide));
+        Assert.Equal(ErrorCode.InvalidArgument, e.Code);
+        Assert.Equal("/entities/1", e.Error.Details!["field"]);
+    }
+
+    [Fact]
+    public void A_pitch_must_be_positive() => Assert.Equal("/distance_per_turn_mm", Fails(() => Screw(perTurn: -1)).Error.Details!["field"]);
+}
