@@ -730,3 +730,73 @@ public sealed class SurfaceTrimOperation : SurfaceOperation<SurfaceTrimRequest>
         result.Checks.Add($"each of the {_keep.Count} keep points lies on a surface it kept, to 1e-6 mm");
     }
 }
+
+/// <summary>
+/// surface.fill (design 1135, Surfaces; plan 11.E): a patch across a closed loop of edges. Unmerged it is a new surface
+/// bounded by exactly those edges; merged it closes them off, so the surfaces' open edges shrink by their length.
+/// </summary>
+public sealed class SurfaceFillOperation : SurfaceOperation<SurfaceFillRequest>
+{
+    List<ModelCurve> _loop = new List<ModelCurve>();
+    double _boundary;
+    double _openBefore;
+
+    public SurfaceFillOperation(AddInServices services)
+        : base(services)
+    {
+    }
+
+    protected override string What => "filled surface";
+
+    protected override string Type => SurfaceFacts.FillType;
+
+    protected override string? DocumentOf(SurfaceFillRequest request) => request.Document;
+
+    protected override SurfaceOutcome Outcome(SurfaceFillRequest request) => request.Merge == true ? SurfaceOutcome.Changed : SurfaceOutcome.NewSurface;
+
+    /// <summary>The total length of the open edges of <paramref name="bodies"/>, mm.</summary>
+    static double OpenLength(ISwDocument doc, IEnumerable<BodyFacts> bodies) =>
+        SurfaceAreas.Length(bodies.SelectMany(b => doc.OpenEdges(b.Body)).SelectMany(e => doc.CurvesOf(e)));
+
+    static IEnumerable<BodyFacts> Surfaces(ISwDocument doc) => doc.ListBodies().Where(b => b.Kind == BodyKind.Surface);
+
+    protected override object Make(ISwDocument doc, SurfaceFillRequest request)
+    {
+        if (request.Edges.Count == 0) throw FeatureFacts.Invalid("edges", "edges names no edge; give the edges of one closed loop around the hole to fill");
+        var edges = FeatureFacts.Entities(Services.References, doc, request.Edges, "edges", ReferenceKind.Edge);
+        _loop = edges.SelectMany(e => doc.CurvesOf(e)).ToList();
+        if (!SurfaceAreas.Closed(_loop)) throw FeatureFacts.Invalid("edges", "the edges do not close a loop: each edge's ends must meet another edge's");
+        _boundary = SurfaceAreas.Length(_loop);
+        _openBefore = OpenLength(doc, Surfaces(doc));
+        var spec = new SurfaceFillSpec { Continuity = request.Continuity ?? FillContinuity.Contact, Merge = request.Merge == true };
+        return doc.SurfaceFill(edges, spec)
+            ?? throw FeatureFacts.NotMade(doc, What, $"in {edges.Count} edges", "check that the edges close one loop and, for tangent or curvature, that each edge bounds a face");
+    }
+
+    /// <summary>Unmerged: bounded by the edges and by no more; merged: the open edges shorter by exactly the boundary.</summary>
+    protected override void Measure(ISwDocument doc, SurfaceFillRequest request, FeatureResult result, IReadOnlyList<BodyFacts> made)
+    {
+        if (request.Merge != true)
+        {
+            SurfaceFacts.Bounded(doc, result, What, made, _loop, "the boundary");
+            double open = OpenLength(doc, made);
+            if (Math.Abs(open - _boundary) > SurfaceFacts.AreaTolerance * Math.Max(1, _boundary))
+            {
+                throw new SwAgentException(ErrorCode.VerificationFailed,
+                    FormattableString.Invariant($"the {What} {result.Feature.Name} has {open:0.######} mm of open edges, not the boundary's {_boundary:0.######} mm: it is bounded by more than those edges"),
+                    new JsonObject { ["check"] = "boundary_length", ["expected"] = _boundary, ["measured"] = open });
+            }
+            result.Checks.Add(FormattableString.Invariant($"its open edges are the boundary's {_boundary:0.######} mm, no more"));
+            return;
+        }
+        double after = OpenLength(doc, Surfaces(doc));
+        double expected = _openBefore - _boundary;
+        if (Math.Abs(after - expected) > SurfaceFacts.AreaTolerance * Math.Max(1, _openBefore))
+        {
+            throw new SwAgentException(ErrorCode.VerificationFailed,
+                FormattableString.Invariant($"merged, the {What} {result.Feature.Name} left {after:0.######} mm of open edges, not {_openBefore:0.######} less the boundary's {_boundary:0.######} = {expected:0.######} mm: the boundary is not closed off"),
+                new JsonObject { ["check"] = "merged", ["expected"] = expected, ["measured"] = after });
+        }
+        result.Checks.Add(FormattableString.Invariant($"merged, it closed the boundary off: the surfaces' open edges went from {_openBefore:0.######} to {after:0.######} mm"));
+    }
+}

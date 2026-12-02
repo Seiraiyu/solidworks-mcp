@@ -14,6 +14,8 @@ public abstract class SurfaceEditTestBase : SurfaceTestBase
 
     internal static Point3 Q(double x, double y, double z) => new Point3(x, y, z);
 
+    internal FeatureResult Fill(SurfaceFillRequest request) => Run(new SurfaceFillOperation(Services), request);
+
     internal FeatureResult Trim(SurfaceTrimRequest request) => Run(new SurfaceTrimOperation(Services), request);
 
     internal FeatureResult Knit(SurfaceKnitRequest request) => Run(new SurfaceKnitOperation(Services), request);
@@ -216,5 +218,62 @@ public class SurfaceTrimTests : SurfaceEditTestBase
         Assert.Equal("/keep/0", Field(Assert.Throws<SwAgentException>(() => Trim(new SurfaceTrimRequest { Bodies = new List<string> { "far" }, Tool = "right", Keep = new List<Point3> { Q(85, 160, 0) } }))));
         Assert.Equal("tool", Field(Assert.Throws<SwAgentException>(() => Trim(new SurfaceTrimRequest { Bodies = new List<string> { "pad" }, Tool = "pad", Keep = new List<Point3> { Q(85, 160, 0) } }))));
         Assert.Empty(doc.SurfaceTrims);
+    }
+}
+
+public class SurfaceFillTests : SurfaceEditTestBase
+{
+    /// <summary>A 40 × 20 tube 10 mm tall, open at both ends (1200 mm²); its top edges' references.</summary>
+    List<string> Tube(FakeDocument doc)
+    {
+        var tube = doc.AddSurface("tube", 1200, FakeDocument.Rectangle(140, 60, 40, 20).Concat(FakeDocument.Rectangle(140, 60, 40, 20, 10)).ToArray());
+        return doc.OpenEdges(tube.Entity).Skip(4).Select(e => Services.References.Describe(doc, e).Reference!).ToList();
+    }
+
+    [Fact]
+    public void A_fill_is_a_new_surface_bounded_by_exactly_its_edges()
+    {
+        var doc = Part();
+        var made = Fill(new SurfaceFillRequest { Edges = Tube(doc) });
+        Assert.Equal("Surface-Fill1", made.Feature.Name);
+        Assert.Contains("it made 1 surface body (Surface-Fill1) of 800 mm²", made.Checks);
+        Assert.Contains("the boundary lies on its open edges, to 1e-6 mm", made.Checks);
+        Assert.Contains("its open edges are the boundary's 120 mm, no more", made.Checks);
+        Assert.Contains(made.Checks, c => c.StartsWith("the volume stayed"));
+        var spec = doc.SurfaceFills.Single().Spec;
+        Assert.Equal((FillContinuity.Contact, false), (spec.Continuity, spec.Merge));
+    }
+
+    [Fact]
+    public void A_merged_fill_closes_the_boundary_off()
+    {
+        var doc = Part();
+        var made = Fill(new SurfaceFillRequest { Edges = Tube(doc), Merge = true, Continuity = FillContinuity.Tangent });
+        Assert.Contains("merged, it closed the boundary off: the surfaces' open edges went from 240 to 120 mm", made.Checks);
+        Assert.Equal(FillContinuity.Tangent, doc.SurfaceFills.Single().Spec.Continuity);
+    }
+
+    [Fact]
+    public void A_fill_off_its_boundary_or_a_merge_that_leaves_it_open_is_rolled_back()
+    {
+        var doc = Part();
+        var edges = Tube(doc);
+        doc.SurfaceEdgeMissMm = 0.01;
+        Assert.Equal("boundary", Check(Assert.Throws<SwAgentException>(() => Fill(new SurfaceFillRequest { Edges = edges }))));
+        doc.SurfaceEdgeMissMm = 0;
+        doc.FillLeavesOpen = true;
+        Assert.Equal("merged", Check(Assert.Throws<SwAgentException>(() => Fill(new SurfaceFillRequest { Edges = edges, Merge = true }))));
+        var tube = doc.ListBodies().Single();
+        Assert.Equal(8, doc.OpenEdges(tube.Body).Count);
+    }
+
+    [Fact]
+    public void Edges_that_do_not_close_a_loop_are_refused()
+    {
+        var doc = Part();
+        var edges = Tube(doc);
+        var e = Assert.Throws<SwAgentException>(() => Fill(new SurfaceFillRequest { Edges = edges.Take(3).ToList() }));
+        Assert.Equal((ErrorCode.InvalidArgument, "edges"), (e.Code, Field(e)));
+        Assert.Empty(doc.SurfaceFills);
     }
 }
