@@ -252,6 +252,45 @@ public class PlatformExportTests : IDisposable
     }
 
     [Fact]
+    public void One_instance_retried_after_connecting_exports_once_SOLIDWORKS_finds_the_items()
+    {
+        // 6.A review: the registry keeps one operation instance for the add-in's life, so a retry after 'connecting'
+        // must not inherit the first call's count.
+        _services.SolidWorksStartedUtc = () => DateTime.UtcNow.AddSeconds(-20);
+        var items = _sw.PlatformItems.ToDictionary(p => p.Key, p => p.Value);
+        _sw.PlatformItems.Clear();
+        IOperation op = new PlatformExportOperation(_services);
+        var first = new PlatformExportRequest { PlmIds = { PartId }, Target = _target };
+        Assert.Equal(ErrorCode.PlatformUnavailable, Assert.Throws<SwAgentException>(() => op.Run(first, new TestContext())).Code);
+        foreach (var p in items) _sw.PlatformItems[p.Key] = p.Value;
+        var again = new PlatformExportRequest { PlmIds = { PartId }, Target = _target };
+        var result = (PlatformExportResult)op.Run(again, new TestContext());
+        op.Verify(again, result, new TestContext());
+        Assert.True(result.Complete);
+        Assert.Equal(PlatformExportStatus.Exported, Assert.Single(result.Items).Outcome);
+    }
+
+    [Fact]
+    public void One_instance_after_a_deadline_stop_reports_the_next_export_complete()
+    {
+        var now = DateTime.UtcNow;
+        var services = new AddInServices(_sw, "0.1.0-test", new AgentRuntime("0.1.0-test", 0, NullLog.Instance, () => now)) { PlatformAddInPath = () => null };
+        IOperation op = new PlatformExportOperation(services);
+        var deadline = now.AddMinutes(2);
+        _sw.PlatformItems[AsmId].Packed = () => now = deadline.AddSeconds(-5);
+        var stopped = new PlatformExportRequest { PlmIds = { AsmId }, Target = _target };
+        var first = (PlatformExportResult)op.Run(stopped, new Recorded(deadline));
+        Assert.False(first.Complete);
+        _sw.PlatformItems[AsmId].Packed = null;
+        now = DateTime.UtcNow;
+        var normal = new PlatformExportRequest { PlmIds = { PartId }, Target = Path.Combine(_target, "second") };
+        var second = (PlatformExportResult)op.Run(normal, new Recorded(now.AddMinutes(10)));
+        op.Verify(normal, second, new TestContext());
+        Assert.True(second.Complete);
+        Assert.Equal(PlatformExportStatus.Exported, Assert.Single(second.Items).Outcome);
+    }
+
+    [Fact]
     public void Bad_requests_are_refused_before_anything_opens()
     {
         Assert.Equal(ErrorCode.InvalidArgument, Assert.Throws<SwAgentException>(() => Export(new PlatformExportRequest())).Code);

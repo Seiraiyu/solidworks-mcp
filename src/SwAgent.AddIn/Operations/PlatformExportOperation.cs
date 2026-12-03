@@ -32,6 +32,10 @@ public sealed class PlatformExportOperation : Operation<PlatformExportRequest, P
 
     protected override PlatformExportResult Run(PlatformExportRequest request, IOperationContext context)
     {
+        // One instance serves every call for the add-in's life (6.A review): what a call counts starts from nothing.
+        _connecting = 0;
+        _connectingAge = null;
+        _deadlineStopped = false;
         var items = Items(request);
         string target = PlatformExportRules.Target(request.Target);
         var state = _services.SolidWorks.ReadPlatformState();
