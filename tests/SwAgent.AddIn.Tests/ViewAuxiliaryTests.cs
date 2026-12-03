@@ -147,6 +147,31 @@ public class ViewAuxiliaryTests : ViewExtrasTestBase
     }
 
     [Fact]
+    public void Nothing_made_with_the_command_left_open_ends_it_and_is_operation_failed()
+    {
+        Drw.AuxiliaryFails = true;
+        Drw.AuxiliaryLeavesCommand = "Auxiliary View";
+        Drw.EndCommandCloses = 0;
+        var e = Fails(() => Aux());
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.Null(Sw.OpenCommandTitle);
+        Assert.Equal(new[] { 0 }, Drw.EndCommands);
+        Assert.False(e.Error.Details!.ContainsKey("command_open"));
+        Assert.Equal(2, DrawingReader.ViewCount(Drw));
+    }
+
+    [Fact]
+    public void Nothing_made_with_a_command_that_will_not_end_names_it_in_the_failure()
+    {
+        Drw.AuxiliaryFails = true;
+        Drw.AuxiliaryLeavesCommand = "Auxiliary View";
+        Drw.EndCommandCloses = 99;
+        var e = Fails(() => Aux());
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.Contains("Auxiliary View", (string)e.Error.Details!["command_open"]!);
+    }
+
+    [Fact]
     public void A_command_that_will_not_end_fails_the_check_and_the_view_is_deleted()
     {
         Drw.AuxiliaryLeavesCommand = "Auxiliary View";

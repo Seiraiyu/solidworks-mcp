@@ -135,6 +135,31 @@ public class RequestLedgerTests
     }
 
     [Fact]
+    public void Busy_after_the_last_request_finished_says_it_finished_and_that_the_UI_thread_took_nothing_since()
+    {
+        // #104: SOLIDWORKS crashed right after model.measure returned. Every later call was answered "SOLIDWORKS was busy
+        // with model.measure (13 ms)", though model.measure had finished and nothing of swmcp's was running.
+        var ledger = new RequestLedger();
+        var reply = new CapturingReply();
+        var before = ledger.Enqueue(Requests.Echo(1, "measure"), T0, reply);
+        ledger.TryStart(T0, out _, out _);
+        ledger.Finish(before, T0.AddMilliseconds(13));
+        var late = ledger.Enqueue(Requests.Other(2, deadlineMs: 120000), T0.AddMilliseconds(20), reply);
+
+        var error = DeadlineErrors.Busy(late, null, before, 0, T0.AddMilliseconds(120020));
+
+        Assert.Equal(ErrorCode.Busy, error.Code);
+        Assert.DoesNotContain("was busy with", error.Message);
+        Assert.Contains("test.echo finished 120007 ms ago", error.Message);
+        Assert.Contains("has not taken a request since", error.Message);
+        Assert.Contains("sw_status", error.Message);
+        Assert.Contains("safe to retry", error.Message);
+        var running = (JsonObject)error.Details!["running"]!;
+        Assert.True(running["finished"] is true);
+        Assert.Equal(120007L, running["finished_ms_ago"]);
+    }
+
+    [Fact]
     public void Dialog_open_names_the_dialog_and_whether_the_request_started()
     {
         var ledger = new RequestLedger();

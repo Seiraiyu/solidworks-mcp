@@ -3,60 +3,17 @@
 Each release of solidworks-mcp. The version numbers follow semantic versioning; until 1.0.0 a minor version may change
 tools and their parameters.
 
-## Unreleased
+## 0.6.0
 
-### Revision and hole tables
-
-- `sw_table_revision` puts a revision table on a sheet (one per sheet). `sw_table_add_revision` adds a revision (the next letter or number when none is given) with its description, date and approval, each read back from its new row. A failed row is deleted with its symbols.
-- `sw_table_hole` makes a hole table of a view of a part from an origin vertex and its holes or a face. Each row's X, Y and size is checked against the model as numbers in the drawing's unit, to the precision the cell shows. Same-size holes are not combined.
-- `sw_table_read` and `sw_table_delete` read and delete revision and hole tables (`kind: revision`, `kind: hole`; a revision table's `current_revision`).
-- Any command SOLIDWORKS leaves open after a table call is ended, and the call fails if one stays open.
-- On SOLIDWORKS 2027 SP0 a revision table does not update the drawing's Revision property, and its current revision lags after a row is deleted (#97): `sw_table_add_revision` reports the property but does not check it.
-- `sw_table_hole` refuses a view of an assembly (#98).
-- The add-in and swmcp speak protocol 40.
-
-### Assembly and drawing extras: what SOLIDWORKS 2027 SP0 cannot do
-
-Stage 12 (design 1142) ends with these stated gaps, each refused naming its issue: width mates (#61); driving limit mates (#60) and gears (#70); rack and pinion (#69), hinge (#68) and cam (#67) mates; a slot mate's percent (#72); mirroring components, copies (#76) and opposite hand (#77); an auxiliary view's label (#91) and flip (#92); a break's gap (#93) and a second break (#95); crops (#94); and, from 12.F, the Revision property a revision table should drive (#97, reported, not checked) and hole tables of assembly views (#98). Pack and Go's `flatten: false` is refused without an issue (SOLIDWORKS offers no strings-only way to do it).
-
-### Auxiliary, break and crop views
-
-- `sw_view_auxiliary` makes an auxiliary view square to a straight edge a view shows, aligned on its projection line or placed freely; checked by its facing (square to the edge, in its parent's view plane, 0.01°), its place, what it draws and no command left open (SOLIDWORKS 2027 leaves its Auxiliary View command open; the add-in ends it). On SOLIDWORKS 2027 SP0 `label` (#91) and `flip` (#92) do not read back and are refused.
-- `sw_view_break` breaks a model, projected or auxiliary view across a band of its model, in a style; checked by the break's positions and style read back and its dimensions keeping their values. A broken view's drawn edges do not read on 2027, so its drawn length is not measured; `gap_mm` is refused (#93). One break per view (#95). `sw_view_set` takes a break out (`broken: false`).
-- `sw_view_crop` and `sw_view_set` `cropped: false` are refused on SOLIDWORKS 2027 SP0: nothing takes a crop off again, so a failed crop could not be rolled back (#94).
-- A view's type reads `auxiliary`, and views read `broken` and `cropped`. The default drawing template is Letter (279.4 x 215.9 mm); views are placed against the sheet's real size.
-- The add-in and swmcp speak protocol 39.
-
-### Pack and Go
-
-- `sw_document_pack_and_go` copies a saved part, assembly or drawing, with every document it uses, into a folder with SOLIDWORKS' Pack and Go: `include_drawings`, `prefix` and `suffix`; Toolbox parts stay where they are (`kept_outside`).
-- Refused before anything is written: a document never saved (an imported part counts, whatever its path), unsaved changes (Pack and Go copies what SOLIDWORKS holds in memory), a 3DEXPERIENCE document (use `sw_platform_export`), a target file that exists, the document's own folder with no prefix or suffix, and `flatten: false` (a known gap: SOLIDWORKS 2027 SP0 keeps each copy's full source path instead of the folders below the document's).
-- Checked on disk: every copy is there and not empty, every reference a copy stores is found in the folder before the original (`found_at`), and the originals are unchanged; a failed check deletes every file the call wrote. A Pack and Go that does not list the document itself fails before anything is written. An assembly it packs, and its drawing with `include_drawings`, are listed in `marked_dirty` and never saved behind you.
-- The add-in and swmcp speak protocol 37.
-
-### Custom properties
-
-- `sw_property_list`, `sw_property_set` and `sw_property_delete`: typed custom properties (text, number, date,
-  yes/no) of parts, assemblies and drawings, the file's own and each configuration's, with links resolved. Every
-  write is checked and rolled back on failure.
-- `sw_drawing_properties` is deprecated: use `sw_property_list` and `sw_property_set`. It still works, and is
-  removed in a later release.
-- The add-in and swmcp speak protocol 19.
-
-### Materials
-
-- `sw_material_list`, `sw_material_get` and `sw_material_set`: materials from SOLIDWORKS' material databases, with
-  their densities, set on a part's configurations or on its bodies. Each change is checked by reading it back and by
-  the mass it gives, and rolled back on failure. An assembly is refused with its part files.
-- The add-in and swmcp speak protocol 20.
-
-### Screenshots
-
-- `sw_document_screenshot`: SOLIDWORKS' own picture of a part, an assembly or a drawing sheet, as a PNG returned to
-  the agent as an image and kept on disk, checked not to be blank. The view, display style, sheet, selection and
-  active document are put back afterwards and read back to prove it; nothing is saved. A drawing sheet keeps its
-  layout; only a model is re-centred.
-- The add-in and swmcp speak protocol 21.
+The 3DEXPERIENCE and API gaps release. solidworks-mcp now knows which documents live on the 3DEXPERIENCE platform and
+never writes to them; it opens platform items read-only by PLM id and exports them as local files. It adds custom
+properties, materials, equations and appearances; screenshots, import, references and where-used, and Pack and Go;
+bodies, 3D sketches, curves and cosmetic threads, surfaces and weldments; advanced and mechanical mates and component
+replacement; auxiliary and break views; and revision and hole tables. Every change is checked by measuring what
+SOLIDWORKS built and rolled back on failure. Where SOLIDWORKS 2027 SP0's API cannot do something, the tool refuses it
+and names its issue (see Known limits). Still SOLIDWORKS 2027, any service pack. The add-in and swmcp speak protocol 40
+(0.5.0 spoke 18). Install 0.6.0, then close SOLIDWORKS and start it again from the 3DEXPERIENCE dashboard so it loads
+the new add-in.
 
 ### 3DEXPERIENCE awareness and guards
 
@@ -69,28 +26,7 @@ Stage 12 (design 1142) ends with these stated gaps, each refused naming its issu
   `SaveTo3DExperience`, `Make3DExperienceCompatible`, `Set3DExperienceType` and any save of a platform document.
 - `platform_unavailable` (exit 23) and the `operation.progress` event, for the platform calls to come.
 - On SOLIDWORKS R2027x the PLM Services add-in does not hand out its API object, so its calls are reported
-  unavailable; finding another route is plan 8.B's first task.
-- The add-in and swmcp speak protocol 22.
-
-### Equations
-
-- `sw_equation_list`, `sw_equation_set` and `sw_equation_delete`: equations and global variables of parts and
-  assemblies. They are listed with what they evaluate to (dimensions in mm and degrees), added or changed in every
-  configuration or in those named, and deleted. Each change is solved, rebuilt, checked by the dimensions it drives,
-  and rolled back on failure.
-- `sw_dimension_set` refuses a dimension an equation drives and names the equation. Until now it set the value, and
-  the next rebuild undid it.
-- The add-in and swmcp speak protocol 23.
-
-### Bodies
-
-- `sw_body_list`, `sw_body_combine`, `sw_body_move_copy` and `sw_body_delete`: a part's solid and surface bodies
-  listed with references, volumes and centres, and combined, moved, copied and deleted, each
-  checked by the bodies' measured volumes and centres and rolled back on failure.
-- Bodies are references (`r1.body.…`). `sw_model_find` takes `body`; `sw_feature_extrude`, `sw_feature_revolve`,
-  `sw_feature_sweep` and `sw_feature_loft` take `bodies`, the bodies they act on.
-- Every model change reports surface bodies before and after, and their area.
-- The add-in and swmcp speak protocol 24.
+  unavailable; no other route binds it (#58).
 
 ### 3DEXPERIENCE export
 
@@ -102,20 +38,6 @@ Stage 12 (design 1142) ends with these stated gaps, each refused naming its issu
   is unavailable on R2027x (#58), so it says so and points to `sw_platform_export`.
 - The escape hatch refuses Save members on a document that uses a platform document with unsaved changes, and the
   platform bridge binds again after a sign-out or a lost add-in (#54).
-- The add-in and swmcp speak protocol 25.
-
-### Advanced mates
-
-- `sw_mate_symmetric` and `sw_mate_profile_center`: advanced mates, each checked by measuring its
-  condition after the solve (0.001 mm, 0.01°) and deleted with the components put back if it does not hold.
-- Limit mates: `sw_mate_add` and `sw_mate_edit` take `min_mm`/`max_mm` or `min_deg`/`max_deg`. Limits are checked by
-  reading them back and the value within them; `drive` in the result says why nothing is driven (SOLIDWORKS 2027's
-  IDragOperator moves a component without respecting its mates, #60). `sw_mate_list` reads every mate's kind, limits and values, and `sw_mate_edit` suppresses any mate.
-- Width mates are not made: SOLIDWORKS 2027 SP0 refused AddMate5 for every selection tried (12.A live run, #61);
-  `sw_mate_list` reads existing width mates.
-- Every change, and `sw_document_rebuild`, puts back what the user had selected (SOLIDWORKS 2027 clears the selection
-  on rebuild); anything the change deleted is listed as `selection_lost` (issue #52).
-- The add-in and swmcp speak protocol 26.
 
 ### 3DEXPERIENCE: open from the platform
 
@@ -127,14 +49,28 @@ Stage 12 (design 1142) ends with these stated gaps, each refused naming its issu
 - The README's new **3DEXPERIENCE** section says what works on R2027x (awareness, guards, open by PLM id, export) and
   what does not (whole-bookmark download, revisions, maturity and bookmarks: #58), with the backup workflow.
 
-### 3D sketches, convert and offset
+### Custom properties
 
-- `sw_sketch_create_3d`: 3D sketches of lines, centerlines, splines and points, with along-x/y/z and on-plane
-  relations and dimensions, checked point by point. `sw_sketch_read` and `sw_sketch_modify` read and change them, and
-  sweeps and lofts take them as paths and guides.
-- `converts` and `offsets` in sketches: the part's edges, faces' loops and other sketches' entities brought into a
-  sketch, as they are or offset by a distance, checked by length and distance and rolled back on failure.
-- The add-in and swmcp speak protocol 28.
+- `sw_property_list`, `sw_property_set` and `sw_property_delete`: typed custom properties (text, number, date,
+  yes/no) of parts, assemblies and drawings, the file's own and each configuration's, with links resolved. Every
+  write is checked and rolled back on failure.
+- `sw_drawing_properties` is deprecated: use `sw_property_list` and `sw_property_set`. It still works, and is
+  removed in a later release.
+
+### Materials
+
+- `sw_material_list`, `sw_material_get` and `sw_material_set`: materials from SOLIDWORKS' material databases, with
+  their densities, set on a part's configurations or on its bodies. Each change is checked by reading it back and by
+  the mass it gives, and rolled back on failure. An assembly is refused with its part files.
+
+### Equations
+
+- `sw_equation_list`, `sw_equation_set` and `sw_equation_delete`: equations and global variables of parts and
+  assemblies. They are listed with what they evaluate to (dimensions in mm and degrees), added or changed in every
+  configuration or in those named, and deleted. Each change is solved, rebuilt, checked by the dimensions it drives,
+  and rolled back on failure.
+- `sw_dimension_set` refuses a dimension an equation drives and names the equation. Until now it set the value, and
+  the next rebuild undid it.
 
 ### Appearances
 
@@ -143,35 +79,23 @@ Stage 12 (design 1142) ends with these stated gaps, each refused naming its issu
   Each change is read back within 1/255 and rolled back on failure.
 - A known limit on SOLIDWORKS 2027: once a part has its own colour in one configuration, the others show their
   material's colour as their own (README, **Appearances**).
-- The add-in and swmcp speak protocol 29.
 
-### Import
+### Bodies
 
-- `sw_file_import`: a STEP or IGES file as a new native part or assembly (never a 3D Interconnect link), checked
-  against the file's own solids and assembly occurrences, with its box, volume and units; saved with its parts when
-  asked. The preferences it needs are set for the call and put back. A check that fails closes the import unsaved.
-- `sw_sketch_import_dxf`: a DXF profile in a new sketch on a plane or planar face, its INSERTed blocks expanded,
-  checked against the DXF's counts and extents within 0.01 mm, with the closed contours an extrude needs. A DXF
-  without units needs `units`. Rolled back on failure.
-- `sw_document_save_as` refuses an assembly whose parts have never been saved, naming them, instead of letting
-  SOLIDWORKS ask where to save them.
-- The add-in and swmcp speak protocol 30.
+- `sw_body_list`, `sw_body_combine`, `sw_body_move_copy` and `sw_body_delete`: a part's solid and surface bodies
+  listed with references, volumes and centres, and combined, moved, copied and deleted, each
+  checked by the bodies' measured volumes and centres and rolled back on failure.
+- Bodies are references (`r1.body.…`). `sw_model_find` takes `body`; `sw_feature_extrude`, `sw_feature_revolve`,
+  `sw_feature_sweep` and `sw_feature_loft` take `bodies`, the bodies they act on.
+- Every model change reports surface bodies before and after, and their area.
 
-### Mechanical mates
+### 3D sketches, convert and offset
 
-- `sw_mate_gear`, `sw_mate_screw` and `sw_mate_slot`: mechanical mates made by selection, with their values read back
-  and their conditions measured. A value SOLIDWORKS does not hold fails the check, and the mate is deleted with the
-  components put back. A screw is driven through the mate solver: a temporary angle mate turns the driver 10° and then
-  5° back, solved by rebuilding, with the advance measured at each step. `IDragOperator` ignores mates on SOLIDWORKS
-  2027 (#60). The result's `drive` says how each mate was checked. If the driver turns on the first step but is held
-  on the second, the first step is still measured, so a wrong advance fails. A driver that does not turn at all is
-  checked statically, and `drive` says why.
-- A gear's ratio reads as SOLIDWORKS holds it, `ratio_b / ratio_a`. A gear is checked statically (#70).
-- A screw's advance is set through the mate's own dimension: its definition's setter does not take it on 2027 SP0.
-- `sw_mate_rack_pinion` (#69), `sw_mate_hinge` (#68) and `sw_mate_cam` (#67), and a slot's `option: percent` (#72),
-  refuse on SOLIDWORKS 2027 SP0 before anything is selected: 12.B's diagnostic passes could not make them hold.
-- `sw_mate_list` reads a mate's `pinion_diameter_mm` and `reverse`.
-- The add-in and swmcp speak protocol 31.
+- `sw_sketch_create_3d`: 3D sketches of lines, centerlines, splines and points, with along-x/y/z and on-plane
+  relations and dimensions, checked point by point. `sw_sketch_read` and `sw_sketch_modify` read and change them, and
+  sweeps and lofts take them as paths and guides.
+- `converts` and `offsets` in sketches: the part's edges, faces' loops and other sketches' entities brought into a
+  sketch, as they are or offset by a distance, checked by length and distance and rolled back on failure.
 
 ### Curves and cosmetic threads
 
@@ -181,7 +105,6 @@ Stage 12 (design 1142) ends with these stated gaps, each refused naming its issu
 - `sw_feature_cosmetic_thread`: cosmetic threads on holes and shafts by ISO or ANSI metric size, the cylinder checked
   against the size before anything is made, and the thread read back after.
 - Split lines are not offered yet: on SOLIDWORKS 2027 no call shape of its API made one (#73).
-- The add-in and swmcp speak protocol 32.
 
 ### Surfaces from sketches
 
@@ -190,25 +113,6 @@ Stage 12 (design 1142) ends with these stated gaps, each refused naming its issu
   measuring the surface bodies SOLIDWORKS built (their area against the profile's, their open edges against the
   profile) and rolled back on failure. Surfaces leave the solid bodies as they were.
 - Capped surface-extrude ends are not offered yet: on SOLIDWORKS 2027 the API caps only one end (#78).
-- Fixed: `sw_body_list` and every change's evidence gave a surface body's boundary length as its area (SOLIDWORKS'
-  mass properties of a surface body). A surface body's area is now the sum of its faces'. Solid bodies are unchanged.
-- The add-in and swmcp speak protocol 33.
-
-### Mirror and replace components
-
-- `sw_component_replace` replaces components' file with another part or assembly by selection, with mates
-  re-attached, in the configuration given or the file's active one. `all_instances` replaces every top-level instance of
-  the same file. Each mate that used them is listed `kept` or `broken`. A broken mate puts the old file back unless
-  `allow_broken_mates` is true, so broken mates are never left silently. The result says which old component became
-  which: SOLIDWORKS renames a replaced component after its new file, and one replaced back gets a new instance number.
-- **On SOLIDWORKS 2027 SP0 a replace usually breaks mates**, even with a part of the same shape. In 12.C's live
-  measurement, a concentric and a coincident mate both broke when a pin was replaced by a pin of the same diameter.
-  Expect `verification_failed`, and pass `allow_broken_mates` only when you will fix the mates yourself.
-- Mirroring components is not offered. SOLIDWORKS 2027 SP0's `MirrorComponents3` made nothing, neither copies (#76) nor
-  opposite-hand parts (#77), by any selection tried. The object-array probe (Q1564) made nothing at its first copy.
-- `diag.mirror_components` and `diag.replace_component` (internal, diagnostics on) ask one recipe at a time and read
-  back what SOLIDWORKS made. Assembly changes can now tolerate the rebuild errors a request allows.
-- The add-in and swmcp speak protocol 34.
 
 ### Surface editing
 
@@ -218,19 +122,6 @@ Stage 12 (design 1142) ends with these stated gaps, each refused naming its issu
 - Trimming surfaces is not offered yet: on SOLIDWORKS 2027 the API trims only a side it picks itself (#81).
 - `sw_model_find` without `body` searches every body of a part, surface bodies too (it searched the solid bodies
   only, so a surface's edges could be found only by naming its body).
-- The add-in and swmcp speak protocol 35.
-
-### References and where-used
-
-- `sw_file_references`: the files an open document or a file on disk uses (components, drawing models, external
-  references), each with the path it stores, where SOLIDWORKS finds it, and found, substituted, missing or unsaved;
-  nested by level; an open document's external references with their feature, status and configuration. Checked
-  against the disk, `sw_assembly_components` and `sw_drawing_read`. A file on disk is read without opening it.
-- `sw_file_where_used`: the assemblies, drawings and parts in given folders that use a file, directly or through
-  another, by stored path or by file name. Stops at `max_files` or 80% of the deadline with `complete: false`
-  instead of timing out, and reading the users again stops at 95%; unreadable files are listed and skipped.
-- The README's upgrade note no longer names a protocol version; each release's entry here does.
-- The add-in and swmcp speak protocol 36.
 
 ### Weldments
 
@@ -244,7 +135,157 @@ Stage 12 (design 1142) ends with these stated gaps, each refused naming its issu
 - Not offered yet, because SOLIDWORKS 2027 does not take them through its API: a member's corner gap, mirror and
   alignment, or several groups of segments in one call (#86: a second group is refused; make it with its own call),
   a trim's weld gap (#87), chamfered end caps (#88), and polygonal or chamfered gussets (#89).
-- The add-in and swmcp speak protocol 38.
+
+### Import
+
+- `sw_file_import`: a STEP or IGES file as a new native part or assembly (never a 3D Interconnect link), checked
+  against the file's own solids and assembly occurrences, with its box, volume and units; saved with its parts when
+  asked. The preferences it needs are set for the call and put back. A check that fails closes the import unsaved.
+- `sw_sketch_import_dxf`: a DXF profile in a new sketch on a plane or planar face, its INSERTed blocks expanded,
+  checked against the DXF's counts and extents within 0.01 mm, with the closed contours an extrude needs. A DXF
+  without units needs `units`. Rolled back on failure.
+- `sw_document_save_as` refuses an assembly whose parts have never been saved, naming them, instead of letting
+  SOLIDWORKS ask where to save them.
+
+### References and where-used
+
+- `sw_file_references`: the files an open document or a file on disk uses (components, drawing models, external
+  references), each with the path it stores, where SOLIDWORKS finds it, and found, substituted, missing or unsaved;
+  nested by level; an open document's external references with their feature, status and configuration. Checked
+  against the disk, `sw_assembly_components` and `sw_drawing_read`. A file on disk is read without opening it.
+- `sw_file_where_used`: the assemblies, drawings and parts in given folders that use a file, directly or through
+  another, by stored path or by file name. Stops at `max_files` or 80% of the deadline with `complete: false`
+  instead of timing out, and reading the users again stops at 95%; unreadable files are listed and skipped.
+
+### Pack and Go
+
+- `sw_document_pack_and_go` copies a saved part, assembly or drawing, with every document it uses, into a folder with SOLIDWORKS' Pack and Go: `include_drawings`, `prefix` and `suffix`; Toolbox parts stay where they are (`kept_outside`).
+- Refused before anything is written: a document never saved (an imported part counts, whatever its path), unsaved changes (Pack and Go copies what SOLIDWORKS holds in memory), a 3DEXPERIENCE document (use `sw_platform_export`), a target file that exists, the document's own folder with no prefix or suffix, and `flatten: false` (a known gap: SOLIDWORKS 2027 SP0 keeps each copy's full source path instead of the folders below the document's).
+- Checked on disk: every copy is there and not empty, every reference a copy stores is found in the folder before the original (`found_at`), and the originals are unchanged; a failed check deletes every file the call wrote. A Pack and Go that does not list the document itself fails before anything is written. An assembly it packs, and its drawing with `include_drawings`, are listed in `marked_dirty` and never saved behind you.
+
+### Screenshots
+
+- `sw_document_screenshot`: SOLIDWORKS' own picture of a part, an assembly or a drawing sheet, as a PNG returned to
+  the agent as an image and kept on disk, checked not to be blank. The view, display style, sheet, selection and
+  active document are put back afterwards and read back to prove it; nothing is saved. A drawing sheet keeps its
+  layout; only a model is re-centred.
+
+### Advanced mates
+
+- `sw_mate_symmetric` and `sw_mate_profile_center`: advanced mates, each checked by measuring its
+  condition after the solve (0.001 mm, 0.01°) and deleted with the components put back if it does not hold.
+- Limit mates: `sw_mate_add` and `sw_mate_edit` take `min_mm`/`max_mm` or `min_deg`/`max_deg`. Limits are checked by
+  reading them back and the value within them; `drive` in the result says why nothing is driven (SOLIDWORKS 2027's
+  IDragOperator moves a component without respecting its mates, #60). `sw_mate_list` reads every mate's kind, limits and values, and `sw_mate_edit` suppresses any mate.
+- Width mates are not made: SOLIDWORKS 2027 SP0 refused AddMate5 for every selection tried (#61); `sw_mate_list`
+  reads existing width mates.
+- Every change, and `sw_document_rebuild`, puts back what the user had selected (SOLIDWORKS 2027 clears the selection
+  on rebuild); anything the change deleted is listed as `selection_lost` (issue #52).
+
+### Mechanical mates
+
+- `sw_mate_gear`, `sw_mate_screw` and `sw_mate_slot`: mechanical mates made by selection, with their values read back
+  and their conditions measured. A value SOLIDWORKS does not hold fails the check, and the mate is deleted with the
+  components put back. A screw is driven through the mate solver: a temporary angle mate turns the driver 10° and then
+  5° back, solved by rebuilding, with the advance measured at each step. `IDragOperator` ignores mates on SOLIDWORKS
+  2027 (#60). The result's `drive` says how each mate was checked. If the driver turns on the first step but is held
+  on the second, the first step is still measured, so a wrong advance fails. A driver that does not turn at all is
+  checked statically, and `drive` says why.
+- A gear's ratio reads as SOLIDWORKS holds it, `ratio_b / ratio_a`. A gear is checked statically (#70).
+- A screw's advance is set through the mate's own dimension: its definition's setter does not take it on 2027 SP0.
+- `sw_mate_rack_pinion` (#69), `sw_mate_hinge` (#68) and `sw_mate_cam` (#67), and a slot's `option: percent` (#72),
+  refuse on SOLIDWORKS 2027 SP0 before anything is selected: no selection tried made them hold.
+- `sw_mate_list` reads a mate's `pinion_diameter_mm` and `reverse`.
+
+### Mirror and replace components
+
+- `sw_component_replace` replaces components' file with another part or assembly by selection, with mates
+  re-attached, in the configuration given or the file's active one. `all_instances` replaces every top-level instance of
+  the same file. Each mate that used them is listed `kept` or `broken`. A broken mate puts the old file back unless
+  `allow_broken_mates` is true, so broken mates are never left silently. The result says which old component became
+  which: SOLIDWORKS renames a replaced component after its new file, and one replaced back gets a new instance number.
+- **On SOLIDWORKS 2027 SP0 a replace usually breaks mates**, even with a part of the same shape. In testing, a
+  concentric and a coincident mate both broke when a pin was replaced by a pin of the same diameter. Expect
+  `verification_failed`, and pass `allow_broken_mates` only when you will fix the mates yourself.
+- Mirroring components is not offered. SOLIDWORKS 2027 SP0's `MirrorComponents3` made nothing, neither copies (#76) nor
+  opposite-hand parts (#77), by any selection tried.
+- Assembly changes tolerate the rebuild errors a request allows.
+
+### Auxiliary, break and crop views
+
+- `sw_view_auxiliary` makes an auxiliary view square to a straight edge a view shows, aligned on its projection line or placed freely; checked by its facing (square to the edge, in its parent's view plane, 0.01°), its place, what it draws and no command left open (SOLIDWORKS 2027 leaves its Auxiliary View command open; the add-in ends it). On SOLIDWORKS 2027 SP0 `label` (#91) and `flip` (#92) do not read back and are refused.
+- `sw_view_break` breaks a model, projected or auxiliary view across a band of its model, in a style; checked by the break's positions and style read back and its dimensions keeping their values. A broken view's drawn edges do not read on 2027, so its drawn length is not measured; `gap_mm` is refused (#93). One break per view (#95). `sw_view_set` takes a break out (`broken: false`).
+- `sw_view_crop` and `sw_view_set` `cropped: false` are refused on SOLIDWORKS 2027 SP0: nothing takes a crop off again, so a failed crop could not be rolled back (#94).
+- A view's type reads `auxiliary`, and views read `broken` and `cropped`. The default drawing template is Letter (279.4 x 215.9 mm); views are placed against the sheet's real size.
+
+### Revision and hole tables
+
+- `sw_table_revision` puts a revision table on a sheet (one per sheet). `sw_table_add_revision` adds a revision (the next letter or number when none is given) with its description, date and approval, each read back from its new row. A failed row is deleted with its symbols.
+- `sw_table_hole` makes a hole table of a view of a part from an origin vertex and its holes or a face. Each row's X, Y and size is checked against the model as numbers in the drawing's unit, to the precision the cell shows. Same-size holes are not combined.
+- `sw_table_read` and `sw_table_delete` read and delete revision and hole tables (`kind: revision`, `kind: hole`; a revision table's `current_revision`).
+- Any command SOLIDWORKS leaves open after a table call is ended, and the call fails if one stays open.
+- On SOLIDWORKS 2027 SP0 a revision table does not update the drawing's Revision property, and its current revision lags after a row is deleted (#97): `sw_table_add_revision` reports the property but does not check it.
+- `sw_table_hole` refuses a view of an assembly (#98).
+
+### Known limits
+
+- 3DEXPERIENCE: on R2027x no route binds the PLM Services add-in's API (#58), so whole-bookmark download, revisions,
+  maturity and bookmark listing are unavailable. Platform items open read-only by PLM id and export one at a time with
+  `sw_platform_export`. swmcp never writes to the platform.
+- Refused on SOLIDWORKS 2027 SP0, each naming its issue: width (#61), rack-and-pinion (#69), hinge (#68) and cam (#67)
+  mates; driving limit mates (#60) and gear mates (#70); a slot mate's percent (#72); mirrored components, copies
+  (#76) and opposite hand (#77); split lines (#73); capped surface-extrude ends (#78); surface trims (#81); a weldment
+  member's gap, mirror and alignment, and a second group of segments in one call (#86); a trim's weld gap (#87);
+  chamfered end caps (#88); polygonal or chamfered gussets (#89); an auxiliary view's label (#91) and flip (#92); a
+  break's gap (#93) and a second break in a view (#95); crops (#94); hole tables of assembly views (#98); Pack and Go's
+  `flatten: false`.
+- A revision table does not drive the drawing's Revision property on SOLIDWORKS 2027 SP0, and its current revision
+  lags after a row is deleted (#97).
+- Appearances: once a part has its own colour in one configuration, the others show their material's colour as their
+  own (#65).
+- A component replace usually breaks mates on SOLIDWORKS 2027 SP0; broken mates put the old file back unless
+  `allow_broken_mates` is true.
+- Drawings: sheets, views, annotations and tables are named by name (SOLIDWORKS gives them no persistent id), so a
+  renamed one no longer resolves; no sheet-format or title-block geometry editing, automatic dimensioning,
+  broken-out, half or aligned sections, or weldment tables (`sw_api_call` reaches them); a bill with a component
+  excluded by hand is refused; projected, section and detail views are not shown exploded; a DWG is checked by its
+  header and size only.
+- Assemblies: no editing a component in the assembly's context, or subassembly forming or dissolving (`sw_api_call`
+  reaches them); `sw_assembly_dof` counts free motion only for fixed, fully defined and unmated components; an
+  exploded view cannot be renamed or deleted through SOLIDWORKS' API, so `sw_explode_delete` leaves it empty, and a
+  step cannot be turned.
+- Sheet metal: teardrop and rolled hems stay refused (#42); no corners, jogs, lofted bends, cross breaks, rips,
+  gussets, tabs and slots, vents, forming tools, bend or gauge tables, or more than one sheet-metal body.
+- SOLIDWORKS 2027 (any service pack), started from the 3DEXPERIENCE dashboard; tested on 2027 SP0. swmcp never
+  starts SOLIDWORKS.
+- The binaries are not signed.
+- The dialog watcher can match a 3DEXPERIENCE sign-in window that opens while it is looking for another dialog,
+  and close it (#10). Sign in before you start an agent.
+- Right after SOLIDWORKS starts, wait for the "connected to your 3DEXPERIENCE platform" notice before platform calls
+  (#103, #106).
+- For contributors: some tests fail now and then in CI (#34, #48, #84); a rerun passes. The released binaries are not
+  affected.
+
+### Fixed before release
+
+- `sw_view_auxiliary` ends the Auxiliary View command SOLIDWORKS can leave open on every path, also when SOLIDWORKS
+  makes no view, so a failed call no longer leaves later calls refused as the user's; a command that stays open is
+  named in the error (`command_open`) (#100).
+- `sw_view_entities` names the edges and vertices of a projected top (or any non-front) view that SOLIDWORKS has
+  activated, so `sw_table_hole`, dimensions and notes accept them; SOLIDWORKS shifts an activated view's entities by
+  the view's place on the sheet, which was matched only for views facing the front (#102).
+- `sw_platform_export` logs each SOLIDWORKS step of each item (open by PLM id, the documents it uses, Pack and Go,
+  close, the reference check) before it starts and when it returns, and checks the deadline before each step rather
+  than only between items, so an item that runs long is stopped with a reason and the next is not started. A single
+  SOLIDWORKS call that never returns still cannot be interrupted; the log now names it (#101).
+- A call that could not start because SOLIDWORKS' UI thread stopped taking requests after the last one finished (a
+  dialog, a hang, or SOLIDWORKS closing after a crash) now says so, and that nothing of swmcp's was running, instead of
+  naming the finished call as still busy (#104).
+- Right after a start from the 3DEXPERIENCE dashboard, SOLIDWORKS reads as online but answers "not found" to every
+  open by PLM id until its connection to the platform completes. In SOLIDWORKS' first 5 minutes, `sw_document_open`
+  with `plm_id` and `sw_platform_export` now answer `platform_unavailable` (reason `connecting`, safe to retry) instead
+  of blaming the id. This is judged by how long SOLIDWORKS has run, as no API says when the connection is ready, so a
+  wrong PLM id in those minutes reads as connecting too; the message says to check the id if it persists (#103).
 
 ## 0.5.0 (2026-11-28)
 

@@ -54,6 +54,8 @@ sealed partial class FakeDrawing
     {
         Calls.Add($"auxiliary {parent} {label}");
         Recipes.Add($"auxiliary {recipe}");
+        // SOLIDWORKS can leave its Auxiliary View command open whether or not it made a view (#100).
+        if (AuxiliaryLeavesCommand != null && Sw != null) Sw.OpenCommandTitle = AuxiliaryLeavesCommand;
         if (AuxiliaryFails || CreateFails) return null;
         var p = View(parent);
         var sheet = Sheets.Single(s => s.Views.Contains(p));

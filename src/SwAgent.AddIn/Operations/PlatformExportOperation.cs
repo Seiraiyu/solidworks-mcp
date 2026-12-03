@@ -32,6 +32,10 @@ public sealed class PlatformExportOperation : Operation<PlatformExportRequest, P
 
     protected override PlatformExportResult Run(PlatformExportRequest request, IOperationContext context)
     {
+        // One instance serves every call for the add-in's life (6.A review): what a call counts starts from nothing.
+        _connecting = 0;
+        _connectingAge = null;
+        _deadlineStopped = false;
         var items = Items(request);
         string target = PlatformExportRules.Target(request.Target);
         var state = _services.SolidWorks.ReadPlatformState();
@@ -60,10 +64,51 @@ public sealed class PlatformExportOperation : Operation<PlatformExportRequest, P
                 result.Complete = false;
                 continue;
             }
-            result.Items.Add(ExportOne(item, target, folders, request.IncludeDrawings ?? true, result.Files, context));
+            var outcome = ExportOne(item, target, folders, request.IncludeDrawings ?? true, result.Files, context);
+            if (outcome.Outcome == PlatformExportStatus.NotStarted || _deadlineStopped) result.Complete = false;
+            result.Items.Add(outcome);
         }
+        // #103: when no item could be opened because SOLIDWORKS is likely still connecting, the call as a whole is to be retried.
+        if (_connecting == items.Count && _connectingAge is TimeSpan age)
+            throw PlatformConnecting.Error(age, items.Count == 1 ? "the item" : $"each of the {items.Count} items");
         return result;
     }
+
+    /// <summary>How many items answered not-found while SOLIDWORKS was likely still connecting (#103), and its age then.</summary>
+    int _connecting;
+    TimeSpan? _connectingAge;
+
+    /// <summary>Set when an item was stopped before one of its steps because the request's deadline was near.</summary>
+    bool _deadlineStopped;
+
+    /// <summary>The request's deadline is near before a step of an item (#101): the item stops there, with what it had done.</summary>
+    sealed class DeadlineNear : Exception
+    {
+        public DeadlineNear(string step)
+            : base(step)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Before each SOLIDWORKS step of an item (#101): refuses to start it when the request's deadline is near, and logs it,
+    /// so a step SOLIDWORKS never returns from is named in the add-in log. A step that never returns cannot be interrupted
+    /// from inside SOLIDWORKS; the client's deadline then answers timeout while the add-in stays busy with it.
+    /// </summary>
+    DateTime Step(string plmId, string step, IOperationContext context)
+    {
+        var now = _services.Runtime.UtcNow();
+        if (now + Reserve >= context.DeadlineUtc) throw new DeadlineNear(step);
+        context.Log.Info($"platform.export: {plmId}: {step}");
+        return now;
+    }
+
+    /// <summary>Logs that a step returned, with how long it took.</summary>
+    void Done(string plmId, string step, DateTime started, IOperationContext context) =>
+        context.Log.Info($"platform.export: {plmId}: {step} done in {(long)(_services.Runtime.UtcNow() - started).TotalMilliseconds} ms");
+
+    static string NearReason(string step) =>
+        $"the request's deadline was near before {step}, so the item was stopped there; export it in another call, into a new empty target";
 
     static List<string> Items(PlatformExportRequest request)
     {
@@ -84,7 +129,28 @@ public sealed class PlatformExportOperation : Operation<PlatformExportRequest, P
             outcome.Title = open.Info().Title;
             return Skip(outcome, $"{outcome.Title} is open in SOLIDWORKS; platform.export packs only what it opens itself, so close it and export again");
         }
+        DateTime started;
+        try
+        {
+            started = Step(plmId, "opening it by its PLM id", context);
+        }
+        catch (DeadlineNear near)
+        {
+            outcome.Outcome = PlatformExportStatus.NotStarted;
+            outcome.Reason = NearReason(near.Message);
+            return outcome;
+        }
         var opened = _services.SolidWorks.OpenByPlmId(plmId, readOnly: true);
+        Done(plmId, "opening it by its PLM id", started, context);
+        if (opened.Document == null && PlatformConnecting.Age(_services, opened.Errors) is TimeSpan age)
+        {
+            // #103: SOLIDWORKS may still be connecting; the call answers platform_unavailable if every item met this.
+            _connecting++;
+            _connectingAge = age;
+            outcome.Outcome = PlatformExportStatus.Failed;
+            outcome.Reason = PlatformConnecting.Error(age, "it").Message;
+            return outcome;
+        }
         if (opened.Document == null)
         {
             outcome.Outcome = PlatformExportStatus.Failed;
@@ -99,13 +165,17 @@ public sealed class PlatformExportOperation : Operation<PlatformExportRequest, P
             var info = doc.Info();
             outcome.Title = info.Title;
             // Pack and Go marks what it packs changed (8.B route probe): it never touches a document the user had open.
+            started = Step(plmId, $"reading the documents {info.Title} uses", context);
             var shared = DocumentUse.Used(_services.SolidWorks, doc).Select(d => d.Info()).FirstOrDefault(i => _openBefore.ContainsKey(DocumentKeys.Of(i)));
+            Done(plmId, $"reading the documents {info.Title} uses", started, context);
             if (shared != null)
                 return Skip(outcome, $"it uses {shared.Title}, which is open in SOLIDWORKS; platform.export packs only what it opens itself, so close it and export again");
             folder = Path.Combine(target, PlatformExportRules.Subfolder(info.Title, folders));
             Directory.CreateDirectory(folder);
             outcome.Folder = folder;
+            started = Step(plmId, $"packing {info.Title} with Pack and Go into {folder}", context);
             var packed = doc.PackAndGo(new PackAndGoSpec { Folder = folder, IncludeDrawings = drawings, IncludeToolbox = true });
+            Done(plmId, $"packing {info.Title} with Pack and Go", started, context);
             foreach (var f in packed.Files.Where(f => f.Status == PackAndGoStatus.Succeed && File.Exists(f.SavedTo)))
             {
                 files.Add(new PlatformExportFile
@@ -125,6 +195,14 @@ public sealed class PlatformExportOperation : Operation<PlatformExportRequest, P
                 return outcome;
             }
         }
+        catch (DeadlineNear near)
+        {
+            context.Log.Warn($"platform.export: {plmId}: stopped before {near.Message}: the request's deadline was near");
+            _deadlineStopped = true;
+            outcome.Outcome = PlatformExportStatus.Failed;
+            outcome.Reason = NearReason(near.Message);
+            return outcome;
+        }
         catch (Exception e) when (e is SwAgentException || e is COMException)
         {
             context.Log.Warn($"platform.export: {plmId} failed: {e.Message}");
@@ -134,11 +212,26 @@ public sealed class PlatformExportOperation : Operation<PlatformExportRequest, P
         }
         finally
         {
-            // Closed without saving: whatever Pack and Go marked changed is discarded with it.
+            // Closed without saving: whatever Pack and Go marked changed is discarded with it. Always, deadline or not.
+            context.Log.Info($"platform.export: {plmId}: closing it without saving");
+            var closing = _services.Runtime.UtcNow();
             _services.SolidWorks.Close(doc);
+            Done(plmId, "closing it", closing, context);
         }
         // Checked once the item is closed, so SOLIDWORKS resolves the copy's references on disk, not to what it holds open.
         List<string> outside;
+        try
+        {
+            started = Step(plmId, "checking the copy's references", context);
+        }
+        catch (DeadlineNear near)
+        {
+            context.Log.Warn($"platform.export: {plmId}: stopped before {near.Message}: the request's deadline was near");
+            _deadlineStopped = true;
+            outcome.Outcome = PlatformExportStatus.Failed;
+            outcome.Reason = NearReason(near.Message);
+            return outcome;
+        }
         try
         {
             outside = Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
@@ -153,6 +246,7 @@ public sealed class PlatformExportOperation : Operation<PlatformExportRequest, P
             outcome.Reason = "the copy's references could not be checked: " + Reason(e);
             return outcome;
         }
+        Done(plmId, "checking the copy's references", started, context);
         if (outside.Count > 0)
         {
             outcome.Outcome = PlatformExportStatus.Failed;

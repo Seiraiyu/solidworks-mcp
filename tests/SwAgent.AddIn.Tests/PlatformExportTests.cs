@@ -24,6 +24,29 @@ public class PlatformExportTests : IDisposable
         public ILog Log => NullLog.Instance;
     }
 
+    sealed class LinesLog : ILog
+    {
+        public System.Collections.Generic.List<string> Lines { get; } = new System.Collections.Generic.List<string>();
+        public bool IsDebugEnabled => false;
+        public void Debug(string message) { }
+        public void Info(string message) => Lines.Add("INFO " + message);
+        public void Warn(string message) => Lines.Add("WARN " + message);
+        public void Error(string message, Exception? exception = null) => Lines.Add("ERROR " + message);
+    }
+
+    sealed class Recorded : IOperationContext
+    {
+        public Recorded(DateTime deadlineUtc)
+        {
+            DeadlineUtc = deadlineUtc;
+        }
+
+        public string Method => "platform.export";
+        public DateTime DeadlineUtc { get; }
+        public LinesLog Lines { get; } = new LinesLog();
+        public ILog Log => Lines;
+    }
+
     public PlatformExportTests()
     {
         _services = new AddInServices(_sw, "0.1.0-test") { PlatformAddInPath = () => null };
@@ -160,6 +183,111 @@ public class PlatformExportTests : IDisposable
         Assert.False(result.Complete);
         Assert.Equal(PlatformExportStatus.NotStarted, Assert.Single(result.Items).Outcome);
         Assert.Empty(_sw.OpenedByPlmId);
+    }
+
+    [Fact]
+    public void Every_SOLIDWORKS_step_of_an_item_is_logged_before_it_starts_and_when_it_returns()
+    {
+        // #101: platform.export blocked for 4 minutes with no log line after it started, so nothing said which step.
+        var context = new Recorded(DateTime.UtcNow.AddMinutes(10));
+        Export(new PlatformExportRequest { PlmIds = { AsmId } }, context);
+        var lines = context.Lines.Lines;
+        string[] steps = { "opening it by its PLM id", "reading the documents swmcp-assembly.SLDASM uses", "packing swmcp-assembly.SLDASM with Pack and Go", "closing it", "checking the copy's references" };
+        int last = -1;
+        foreach (var step in steps)
+        {
+            int before = lines.FindIndex(l => l.StartsWith($"INFO platform.export: {AsmId}: {step}") && !l.Contains(" done in "));
+            int after = lines.FindIndex(l => l.StartsWith($"INFO platform.export: {AsmId}: {step}") && l.Contains(" done in "));
+            Assert.True(before > last, $"'{step}' not logged before it started, in order: {string.Join(" | ", lines)}");
+            Assert.True(after > before, $"'{step}' not logged when it returned: {string.Join(" | ", lines)}");
+            last = after;
+        }
+    }
+
+    [Fact]
+    public void A_deadline_that_nears_inside_an_item_stops_it_before_its_next_step_and_the_next_item_is_not_started()
+    {
+        // #101: the deadline was checked only between items, so an item that ran long went on step after step.
+        var now = DateTime.UtcNow;
+        var services = new AddInServices(_sw, "0.1.0-test", new AgentRuntime("0.1.0-test", 0, NullLog.Instance, () => now)) { PlatformAddInPath = () => null };
+        var deadline = now.AddMinutes(2);
+        _sw.PlatformItems[AsmId].Packed = () => now = deadline.AddSeconds(-5);
+        var request = new PlatformExportRequest { PlmIds = { AsmId, PartId }, Target = _target };
+        var context = new Recorded(deadline);
+        IOperation op = new PlatformExportOperation(services);
+        var result = (PlatformExportResult)op.Run(request, context);
+        op.Verify(request, result, context);
+        Assert.False(result.Complete);
+        var asm = result.Items[0];
+        Assert.Equal(PlatformExportStatus.Failed, asm.Outcome);
+        Assert.Contains("deadline was near before checking the copy's references", asm.Reason);
+        Assert.Contains("swmcp-assembly.SLDASM", _sw.ClosedTitles);
+        Assert.Equal(PlatformExportStatus.NotStarted, result.Items[1].Outcome);
+        Assert.Equal(new[] { (AsmId, true) }, _sw.OpenedByPlmId.ToArray());
+        Assert.Contains(context.Lines.Lines, l => l.StartsWith("WARN platform.export: " + AsmId + ": stopped before checking the copy's references"));
+        Assert.Empty(_sw.Docs);
+    }
+
+    [Fact]
+    public void Items_not_found_in_SOLIDWORKS_first_minutes_are_platform_unavailable_connecting()
+    {
+        // #103: the e2e's fresh-start run had both items answer swFileNotFoundError while SOLIDWORKS was still connecting.
+        _services.SolidWorksStartedUtc = () => DateTime.UtcNow.AddSeconds(-20);
+        _sw.PlatformItems.Clear();
+        var e = Assert.Throws<SwAgentException>(() => Export(new PlatformExportRequest { PlmIds = { AsmId, PartId } }));
+        Assert.Equal(ErrorCode.PlatformUnavailable, e.Code);
+        Assert.Equal("connecting", e.Error.Details!["reason"]);
+        Assert.Contains("may still be connecting to 3DEXPERIENCE", e.Message);
+    }
+
+    [Fact]
+    public void An_item_not_found_later_in_the_session_fails_that_item_only()
+    {
+        _services.SolidWorksStartedUtc = () => DateTime.UtcNow.AddMinutes(-10);
+        _sw.PlatformItems.Remove(AsmId);
+        var result = Export(new PlatformExportRequest { PlmIds = { AsmId, PartId } });
+        Assert.Equal(PlatformExportStatus.Failed, result.Items[0].Outcome);
+        Assert.Contains("swFileNotFoundError", result.Items[0].Reason);
+        Assert.Equal(PlatformExportStatus.Exported, result.Items[1].Outcome);
+    }
+
+    [Fact]
+    public void One_instance_retried_after_connecting_exports_once_SOLIDWORKS_finds_the_items()
+    {
+        // 6.A review: the registry keeps one operation instance for the add-in's life, so a retry after 'connecting'
+        // must not inherit the first call's count.
+        _services.SolidWorksStartedUtc = () => DateTime.UtcNow.AddSeconds(-20);
+        var items = _sw.PlatformItems.ToDictionary(p => p.Key, p => p.Value);
+        _sw.PlatformItems.Clear();
+        IOperation op = new PlatformExportOperation(_services);
+        var first = new PlatformExportRequest { PlmIds = { PartId }, Target = _target };
+        Assert.Equal(ErrorCode.PlatformUnavailable, Assert.Throws<SwAgentException>(() => op.Run(first, new TestContext())).Code);
+        foreach (var p in items) _sw.PlatformItems[p.Key] = p.Value;
+        var again = new PlatformExportRequest { PlmIds = { PartId }, Target = _target };
+        var result = (PlatformExportResult)op.Run(again, new TestContext());
+        op.Verify(again, result, new TestContext());
+        Assert.True(result.Complete);
+        Assert.Equal(PlatformExportStatus.Exported, Assert.Single(result.Items).Outcome);
+    }
+
+    [Fact]
+    public void One_instance_after_a_deadline_stop_reports_the_next_export_complete()
+    {
+        var now = DateTime.UtcNow;
+        var services = new AddInServices(_sw, "0.1.0-test", new AgentRuntime("0.1.0-test", 0, NullLog.Instance, () => now)) { PlatformAddInPath = () => null };
+        IOperation op = new PlatformExportOperation(services);
+        var deadline = now.AddMinutes(2);
+        _sw.PlatformItems[AsmId].Packed = () => now = deadline.AddSeconds(-5);
+        var stopped = new PlatformExportRequest { PlmIds = { AsmId }, Target = _target };
+        var first = (PlatformExportResult)op.Run(stopped, new Recorded(deadline));
+        Assert.False(first.Complete);
+        _sw.PlatformItems[AsmId].Packed = null;
+        now = DateTime.UtcNow;
+        var normal = new PlatformExportRequest { PlmIds = { PartId }, Target = Path.Combine(_target, "second") };
+        var second = (PlatformExportResult)op.Run(normal, new Recorded(now.AddMinutes(10)));
+        op.Verify(normal, second, new TestContext());
+        Assert.True(second.Complete);
+        Assert.Equal(PlatformExportStatus.Exported, Assert.Single(second.Items).Outcome);
     }
 
     [Fact]
