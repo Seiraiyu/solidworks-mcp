@@ -276,6 +276,9 @@ the new add-in.
   close, the reference check) before it starts and when it returns, and checks the deadline before each step rather
   than only between items, so an item that runs long is stopped with a reason and the next is not started. A single
   SOLIDWORKS call that never returns still cannot be interrupted; the log now names it (#101).
+- A call that could not start because SOLIDWORKS' UI thread stopped taking requests after the last one finished (a
+  dialog, a hang, or SOLIDWORKS closing after a crash) now says so, and that nothing of swmcp's was running, instead of
+  naming the finished call as still busy (#104).
 
 ## 0.5.0 (2026-11-28)
 
