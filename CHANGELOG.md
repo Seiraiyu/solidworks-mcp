@@ -261,6 +261,8 @@ the new add-in.
 - The binaries are not signed.
 - The dialog watcher can match a 3DEXPERIENCE sign-in window that opens while it is looking for another dialog,
   and close it (#10). Sign in before you start an agent.
+- Right after SOLIDWORKS starts, wait for the "connected to your 3DEXPERIENCE platform" notice before platform calls
+  (#103, #106).
 - For contributors: some tests fail now and then in CI (#34, #48, #84); a rerun passes. The released binaries are not
   affected.
 
