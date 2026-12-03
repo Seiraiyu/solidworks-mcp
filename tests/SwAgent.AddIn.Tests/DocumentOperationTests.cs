@@ -692,6 +692,29 @@ public class DocumentOpenByPlmIdTests : DocumentTestBase
     }
 
     [Fact]
+    public void Not_found_in_SOLIDWORKS_first_minutes_is_platform_unavailable_connecting_and_retryable()
+    {
+        // #103: right after a dashboard start, SOLIDWORKS reads online but answers swFileNotFoundError for every item
+        // until its 3DEXPERIENCE connection completes.
+        Services.SolidWorksStartedUtc = () => DateTime.UtcNow.AddSeconds(-20);
+        var e = Fails(() => Open(new DocumentOpenRequest { PlmId = "FEDCBA9876543210FEDCBA9876543210" }));
+        Assert.Equal(ErrorCode.PlatformUnavailable, e.Code);
+        Assert.Equal("connecting", e.Error.Details!["reason"]);
+        Assert.Contains("may still be connecting to 3DEXPERIENCE", e.Message);
+        Assert.Contains("try again", e.Message);
+        Assert.Contains("PLM id", e.Message);
+    }
+
+    [Fact]
+    public void Not_found_once_SOLIDWORKS_has_run_a_while_is_operation_failed_naming_the_id()
+    {
+        Services.SolidWorksStartedUtc = () => DateTime.UtcNow.AddMinutes(-10);
+        var e = Fails(() => Open(new DocumentOpenRequest { PlmId = "FEDCBA9876543210FEDCBA9876543210" }));
+        Assert.Equal(ErrorCode.OperationFailed, e.Code);
+        Assert.Contains("swFileNotFoundError", e.Message);
+    }
+
+    [Fact]
     public void Read_only_false_is_refused_before_SOLIDWORKS_is_asked()
     {
         var e = Fails(() => Open(new DocumentOpenRequest { PlmId = PartId, ReadOnly = false }));
@@ -764,6 +787,8 @@ public class DocumentOpenByPlmIdTests : DocumentTestBase
     public void An_item_SOLIDWORKS_cannot_open_is_operation_failed_naming_the_id()
     {
         const string Unknown = "FEDCBA9876543210FEDCBA9876543210";
+        // SOLIDWORKS has run past its first minutes, when a not-found would read as still connecting (#103).
+        Services.SolidWorksStartedUtc = () => DateTime.UtcNow.AddHours(-1);
         var e = Fails(() => Open(new DocumentOpenRequest { PlmId = Unknown }));
         Assert.Equal(ErrorCode.OperationFailed, e.Code);
         Assert.Equal(Unknown, e.Error.Details!["plm_id"]);

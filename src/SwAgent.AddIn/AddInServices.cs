@@ -48,6 +48,22 @@ public sealed class AddInServices
     PlatformState _platformState;
 
     /// <summary>
+    /// When SOLIDWORKS' process started (the add-in runs inside it), or null when it cannot be read: how long SOLIDWORKS
+    /// has had to connect to 3DEXPERIENCE (#103, PlatformConnecting).
+    /// </summary>
+    public Func<DateTime?> SolidWorksStartedUtc { get; set; } = () =>
+    {
+        try
+        {
+            return System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime();
+        }
+        catch (Exception e) when (e is InvalidOperationException || e is System.ComponentModel.Win32Exception || e is NotSupportedException)
+        {
+            return null;
+        }
+    };
+
+    /// <summary>
     /// The PLM Services add-in's API (design 1124), bound on first use on the UI thread over the measured routes
     /// (PlatformEntryRoutes.Measured), and bound again when SOLIDWORKS' platform state changes or a call finds the
     /// add-in's objects gone (issue #54); platform_unavailable when it cannot be bound. Replaced by tests.

@@ -279,6 +279,11 @@ the new add-in.
 - A call that could not start because SOLIDWORKS' UI thread stopped taking requests after the last one finished (a
   dialog, a hang, or SOLIDWORKS closing after a crash) now says so, and that nothing of swmcp's was running, instead of
   naming the finished call as still busy (#104).
+- Right after a start from the 3DEXPERIENCE dashboard, SOLIDWORKS reads as online but answers "not found" to every
+  open by PLM id until its connection to the platform completes. In SOLIDWORKS' first 5 minutes, `sw_document_open`
+  with `plm_id` and `sw_platform_export` now answer `platform_unavailable` (reason `connecting`, safe to retry) instead
+  of blaming the id. This is judged by how long SOLIDWORKS has run, as no API says when the connection is ready, so a
+  wrong PLM id in those minutes reads as connecting too; the message says to check the id if it persists (#103).
 
 ## 0.5.0 (2026-11-28)
 

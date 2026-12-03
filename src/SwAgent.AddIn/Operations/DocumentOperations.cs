@@ -273,6 +273,8 @@ public sealed class DocumentOpenOperation : Operation<DocumentOpenRequest, Docum
                     : "SOLIDWORKS has no 3DEXPERIENCE session; sign in from the 3DEXPERIENCE dashboard and open it again");
         }
         var outcome = _services.SolidWorks.OpenByPlmId(plmId, readOnly: true);
+        if (outcome.Document == null && PlatformConnecting.Age(_services, outcome.Errors) is TimeSpan age)
+            throw PlatformConnecting.Error(age, "the 3DEXPERIENCE item " + plmId);
         if (outcome.Document != null && !outcome.Document.Info().Visible) outcome.Document.Activate();
         if (_itemLoadedBefore && outcome.Document != null && !outcome.Document.ReadOnly)
         {

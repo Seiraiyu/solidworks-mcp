@@ -229,6 +229,29 @@ public class PlatformExportTests : IDisposable
     }
 
     [Fact]
+    public void Items_not_found_in_SOLIDWORKS_first_minutes_are_platform_unavailable_connecting()
+    {
+        // #103: the e2e's fresh-start run had both items answer swFileNotFoundError while SOLIDWORKS was still connecting.
+        _services.SolidWorksStartedUtc = () => DateTime.UtcNow.AddSeconds(-20);
+        _sw.PlatformItems.Clear();
+        var e = Assert.Throws<SwAgentException>(() => Export(new PlatformExportRequest { PlmIds = { AsmId, PartId } }));
+        Assert.Equal(ErrorCode.PlatformUnavailable, e.Code);
+        Assert.Equal("connecting", e.Error.Details!["reason"]);
+        Assert.Contains("may still be connecting to 3DEXPERIENCE", e.Message);
+    }
+
+    [Fact]
+    public void An_item_not_found_later_in_the_session_fails_that_item_only()
+    {
+        _services.SolidWorksStartedUtc = () => DateTime.UtcNow.AddMinutes(-10);
+        _sw.PlatformItems.Remove(AsmId);
+        var result = Export(new PlatformExportRequest { PlmIds = { AsmId, PartId } });
+        Assert.Equal(PlatformExportStatus.Failed, result.Items[0].Outcome);
+        Assert.Contains("swFileNotFoundError", result.Items[0].Reason);
+        Assert.Equal(PlatformExportStatus.Exported, result.Items[1].Outcome);
+    }
+
+    [Fact]
     public void Bad_requests_are_refused_before_anything_opens()
     {
         Assert.Equal(ErrorCode.InvalidArgument, Assert.Throws<SwAgentException>(() => Export(new PlatformExportRequest())).Code);

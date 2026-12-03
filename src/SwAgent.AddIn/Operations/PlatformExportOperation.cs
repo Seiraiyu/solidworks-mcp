@@ -64,8 +64,15 @@ public sealed class PlatformExportOperation : Operation<PlatformExportRequest, P
             if (outcome.Outcome == PlatformExportStatus.NotStarted || _deadlineStopped) result.Complete = false;
             result.Items.Add(outcome);
         }
+        // #103: when no item could be opened because SOLIDWORKS is likely still connecting, the call as a whole is to be retried.
+        if (_connecting == items.Count && _connectingAge is TimeSpan age)
+            throw PlatformConnecting.Error(age, items.Count == 1 ? "the item" : $"each of the {items.Count} items");
         return result;
     }
+
+    /// <summary>How many items answered not-found while SOLIDWORKS was likely still connecting (#103), and its age then.</summary>
+    int _connecting;
+    TimeSpan? _connectingAge;
 
     /// <summary>Set when an item was stopped before one of its steps because the request's deadline was near.</summary>
     bool _deadlineStopped;
@@ -131,6 +138,15 @@ public sealed class PlatformExportOperation : Operation<PlatformExportRequest, P
         }
         var opened = _services.SolidWorks.OpenByPlmId(plmId, readOnly: true);
         Done(plmId, "opening it by its PLM id", started, context);
+        if (opened.Document == null && PlatformConnecting.Age(_services, opened.Errors) is TimeSpan age)
+        {
+            // #103: SOLIDWORKS may still be connecting; the call answers platform_unavailable if every item met this.
+            _connecting++;
+            _connectingAge = age;
+            outcome.Outcome = PlatformExportStatus.Failed;
+            outcome.Reason = PlatformConnecting.Error(age, "it").Message;
+            return outcome;
+        }
         if (opened.Document == null)
         {
             outcome.Outcome = PlatformExportStatus.Failed;
